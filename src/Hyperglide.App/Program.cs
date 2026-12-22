@@ -27,6 +27,14 @@ internal static class Program
 
         using var instance = new Mutex(false, @"Local\" + InstanceName);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + InstanceName + "-show");
+        using var quit = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\" + InstanceName + "-quit");
+        if (args.Contains("--quit")) // Setup, before it replaces or removes the files.
+        {
+            quit.Set();
+            try { if (!instance.WaitOne(TimeSpan.FromSeconds(15))) return 1; } catch (AbandonedMutexException) { }
+            instance.ReleaseMutex();
+            return 0;
+        }
         bool owned;
         // After "restart as administrator" the old instance is still closing.
         try { owned = instance.WaitOne(args.Contains("--restarted") ? TimeSpan.FromSeconds(15) : TimeSpan.Zero); }
@@ -58,8 +66,11 @@ internal static class Program
             app.Exit += (_, _) => running?.Dispose();
             var waiting = ThreadPool.RegisterWaitForSingleObject(show,
                 (_, _) => app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => running?.ShowPanel()), null, Timeout.Infinite, false);
+            quit.Reset();
+            var quitting = ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => app.Dispatcher.BeginInvoke(() => app.Shutdown()), null, Timeout.Infinite, true);
             int code = app.Run();
             waiting.Unregister(null);
+            quitting.Unregister(null);
             return code;
         }
         finally { instance.ReleaseMutex(); }

@@ -24,7 +24,9 @@ Hyperglide for Windows is under the MIT license (see [LICENSE](LICENSE)). This f
 | org.k2fsa.sherpa.onnx and its Windows runtime | 2.0.4 | https://github.com/k2-fsa/sherpa-onnx | Apache-2.0 ([text](#apache-license-20)), Copyright 2019-2023 Xiaomi Corporation |
 | ONNX Runtime (`onnxruntime.dll`, comes with sherpa-onnx) | | https://github.com/microsoft/onnxruntime | MIT ([text](#mit-license)), Copyright (c) Microsoft Corporation; [its own third-party notices](https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt) |
 
-The program runs on .NET and Windows Presentation Foundation, which are installed separately (MIT ([text](#mit-license)), © .NET Foundation and Contributors).
+The program includes the .NET runtime and Windows Presentation Foundation (https://github.com/dotnet/runtime, https://github.com/dotnet/wpf): MIT ([text](#mit-license)), © .NET Foundation and Contributors; [the runtime's own third-party notices](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT).
+
+The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php), Copyright © 1997-2026 Jordan Russell, portions Copyright © 2000-2026 Martijn Laan.
 
 Microsoft.Windows.CsWin32 0.3.298 (MIT ([text](#mit-license)), © Microsoft Corporation) generates source code during the build. The package itself isn't part of the program.
 

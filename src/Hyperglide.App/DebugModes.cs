@@ -14,6 +14,7 @@ namespace Hyperglide.App;
 /// --run-task "task" [--model id]                  one real task with real clicks; every question is declined
 /// --list-models provider                          the models a provider offers
 /// --transcribe-bench …                            see TranscribeBench
+/// --open app                                      open that app first; nothing is read unless it is then in front
 /// --delay seconds                                 wait first, to bring another app to the front</summary>
 internal static class DebugModes
 {
@@ -55,6 +56,13 @@ internal static class DebugModes
         using var tracker = new ForegroundTracker();
         using var perception = new PerceptionEngine(settings, tracker);
         await Task.Delay(TimeSpan.FromSeconds(double.TryParse(Value(args, "--delay"), System.Globalization.CultureInfo.InvariantCulture, out var s) ? s : 0.3));
+        if (Value(args, "--open") is { } app)
+        {
+            var opened = await new AppLauncher().OpenAsync(app, _ => throw new OperationCanceledException("needs a confirmation"), CancellationToken.None);
+            Console.WriteLine(opened.Message);
+            await Task.Delay(500);
+            if (opened.NotInFront is not null || ForegroundTracker.FrontApp?.Pid != opened.Pid) { Console.WriteLine($"not in front: {app} ({opened.Pid}), but {ForegroundTracker.FrontApp?.AppId}"); return 2; }
+        }
         var clock = Stopwatch.StartNew();
         if (mode == "--dump-screen")
         {

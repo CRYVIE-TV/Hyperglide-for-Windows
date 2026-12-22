@@ -344,7 +344,9 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             case nameof(AppSettings.CodexEfforts): case nameof(AppSettings.CustomInstructions): case nameof(AppSettings.ProviderBaseUrls): case nameof(AppSettings.ProviderImageModes):
                 settingsTimer.Stop();
                 settingsTimer.Start();
+                shelfClaude.SyncConfiguration();
                 break;
+            case nameof(AppSettings.ModelInterpretsCommands): shelfClaude.SyncConfiguration(); break;
             case nameof(AppSettings.VoiceAccuracy): case nameof(AppSettings.VoiceLocale):
                 if (IsVoiceActive) CancelVoice();
                 speech.CancelPendingDeliveries();
