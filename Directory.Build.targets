@@ -4,4 +4,8 @@
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
   </ItemGroup>
+  <!-- Otherwise MSBuild reads ".en.json" as a culture and moves the tables into satellite assemblies. -->
+  <ItemGroup>
+    <EmbeddedResource Update="Strings\*.json" WithCulture="false" />
+  </ItemGroup>
 </Project>
