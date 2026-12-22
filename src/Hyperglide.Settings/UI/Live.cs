@@ -46,6 +46,7 @@ internal sealed class Live
             string? focused = host.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject f ? FocusKey(f) : null;
             inner = new Live();
             host.Child = build(inner);
+            host.Visibility = host.Child is null ? Visibility.Collapsed : Visibility.Visible; // Its margin goes too.
             if (focused is not null) RestoreFocus(host, focused);
         });
         return host;
@@ -152,7 +153,7 @@ internal sealed class Live
                 c.Items.Clear();
                 foreach (var o in now)
                 {
-                    var item = new ComboBoxItem { Content = Ui.Text(o.Text, 13, "Ink", wrap: false), Tag = o };
+                    var item = new ComboBoxItem { Content = o.Text, Tag = o };
                     AutomationProperties.SetName(item, o.Text);
                     TextSearch.SetText(item, o.Text);
                     c.Items.Add(item);

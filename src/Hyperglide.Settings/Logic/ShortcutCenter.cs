@@ -36,6 +36,9 @@ public sealed class ShortcutCenter
     /// <summary>A shortcut was registered, released or replaced: a press in progress on the old one is void.</summary>
     public event Action<ShortcutRole>? RegistrationChanged;
 
+    /// <summary>A shortcut that works was pressed (the setup window's try-out).</summary>
+    public event Action<ShortcutRole>? Pressed;
+
     public void SetHandlers(ShortcutRole role, Action down, Action up) => handlers[role] = (down, up);
     public HotKeyCombo? Combo(ShortcutRole role) => settings.HotKey(role);
     public bool IsWanted(ShortcutRole role) => role != ShortcutRole.AstraClip || AstraClipWanted();
@@ -118,7 +121,7 @@ public sealed class ShortcutCenter
     private string Fail(ShortcutRole role, string problem) { problems[role] = problem; Changed?.Invoke(); return problem; }
     private bool Register(ShortcutRole role, HotKeyCombo combo)
     {
-        if (keys.Set(role, combo, () => { if (handlers.TryGetValue(role, out var h)) h.Down(); }, () => { if (handlers.TryGetValue(role, out var h)) h.Up(); }) is not null) return false;
+        if (keys.Set(role, combo, () => { Pressed?.Invoke(role); if (handlers.TryGetValue(role, out var h)) h.Down(); }, () => { if (handlers.TryGetValue(role, out var h)) h.Up(); }) is not null) return false;
         registered[role] = combo;
         RegistrationChanged?.Invoke(role);
         return true;

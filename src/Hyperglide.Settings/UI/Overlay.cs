@@ -31,7 +31,7 @@ internal sealed class Overlay : Grid
     {
         var card = new Border
         {
-            Width = width, Background = Ui.Brush("Elevated"), BorderBrush = Ui.Brush("Border"), BorderThickness = new(1), CornerRadius = new(14), Padding = new(24), Child = body,
+            Width = width, MaxWidth = Math.Max(320, ActualWidth - 40), Background = Ui.Brush("Elevated"), BorderBrush = Ui.Brush("Border"), BorderThickness = new(1), CornerRadius = new(14), Padding = new(24), Child = body,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new(20),
             Effect = new DropShadowEffect { BlurRadius = 40, ShadowDepth = 12, Opacity = 0.55, Direction = 270 },
         };
@@ -66,7 +66,7 @@ internal sealed class Overlay : Grid
         var answer = new TaskCompletionSource<bool>();
         Action close = null!;
         void Say(bool yes) { close(); answer.TrySetResult(yes); }
-        var yes = new Button { Content = confirm, Style = Ui.Style(destructive ? "ButtonDanger" : "ButtonAccent"), Margin = new(8, 0, 0, 0), IsDefault = !destructive };
+        var yes = new Button { Content = confirm, Style = Ui.Style(destructive ? "ButtonDanger" : "ButtonAccent"), IsDefault = !destructive };
         var no = new Button { Content = cancel ?? L10n.Tr("provider.key.cancel"), Style = Ui.Style("ButtonBase") };
         AutomationProperties.SetAutomationId(yes, "dialog.confirm"); AutomationProperties.SetAutomationId(no, "dialog.cancel");
         yes.Click += (_, _) => Say(true);
@@ -74,7 +74,7 @@ internal sealed class Overlay : Grid
         var head = Ui.Text(title, 16, "Ink", FontWeights.SemiBold);
         AutomationProperties.SetHeadingLevel(head, AutomationHeadingLevel.Level1);
         var text = Ui.Text(message, 13, "Ink2"); text.Margin = new(0, 8, 0, 20); text.LineHeight = 19;
-        var buttons = Ui.Line(0, no, yes); buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        var buttons = Ui.Line(8, no, yes); buttons.HorizontalAlignment = HorizontalAlignment.Right;
         AutomationProperties.SetHelpText(no, message);
         close = Show(Ui.Stack(head, text, buttons), title, () => Say(false), 420);
         return answer.Task;

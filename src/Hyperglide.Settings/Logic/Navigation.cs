@@ -58,7 +58,8 @@ internal sealed record AstraClipCheck(ClipCheckKind Kind, string Title, string V
             Make(ClipCheckKind.Model, ModelChoice.Named(s.Model).MenuTitle, s.IsAstraClipModelSelected()),
             Make(ClipCheckKind.Screenshots, L10n.Tr("settings.astra.value." + s.ScreenshotPolicy.ToString().ToLowerInvariant()), s.ScreenshotPolicy != ScreenshotPolicy.Never),
             Make(ClipCheckKind.Images, OnOff(s.CodexAcceptsImages()), s.CodexAcceptsImages()),
-            Make(ClipCheckKind.Shortcut, s.HotKey(ShortcutRole.AstraClip)?.DisplayName ?? OnOff(false), shortcuts.Registered.ContainsKey(ShortcutRole.AstraClip)),
+            Make(ClipCheckKind.Shortcut, s.HotKey(ShortcutRole.AstraClip)?.DisplayName ?? OnOff(false), // Windows is asked for it only once clips are in use; until then a chosen one is no problem.
+                shortcuts.Registered.ContainsKey(ShortcutRole.AstraClip) || s.HotKey(ShortcutRole.AstraClip) is not null && !s.HoldsAstraClipShortcut()),
         ];
     }
 }

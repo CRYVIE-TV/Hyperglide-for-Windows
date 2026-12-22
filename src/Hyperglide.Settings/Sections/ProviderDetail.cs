@@ -70,7 +70,7 @@ internal sealed class ProviderDetail(SettingsContext context, ProviderCenter cen
         if (!listed) Add(CustomModel(l, p));
         if (!compact || listed || p.Models.Count == 0) Add(ModelList(l, p, listed));
         Add(EffortRow.Create(l, () => S, "provider.effort"));
-        if (!compact) Add(l.Slot(HasSelection, i => HasSelection() ? i.Row(() => L10n.Tr("provider.ui.image_input"), i.Segmented(Enum.GetValues<ProviderImageMode>(), m => m.DisplayName(), () => S.ImageMode(p), v => S.SetImageMode(v, p), "provider.images"), () => center.ImageSupport?.Detail ?? "") : null));
+        if (!compact) Add(l.Slot(() => HasSelection(), i => HasSelection() ? i.Row(() => L10n.Tr("provider.ui.image_input"), i.Segmented(Enum.GetValues<ProviderImageMode>(), m => m.DisplayName(), () => S.ImageMode(p), v => S.SetImageMode(v, p), "provider.images"), () => center.ImageSupport?.Detail ?? "") : null));
         Add(l.Slot(() => HasSelection() || Draft.IsTesting(S.CurrentModel(p)), i => HasSelection() || Draft.IsTesting(S.CurrentModel(p)) ? Test(i, p) : null));
         return Ui.Stack(AiSection.Header(l, "provider.detail.configuration"), new Border { Background = Ui.Brush("Card"), BorderBrush = Ui.Brush("Hairline"), BorderThickness = new(1), CornerRadius = new(12), Child = rows },
             l.Detail(() => S.PrivacyNote(p)).With(t => t.Margin = new(4, 8, 4, 18)));
@@ -183,7 +183,7 @@ internal sealed class ProviderDetail(SettingsContext context, ProviderCenter cen
         return Ui.RowBox(Ui.Stack(Ui.Line(9, refresh, Busy(l, () => Draft.IsListing, () => { Draft.CancelList(); context.Announce(L10n.Tr("provider.ui.refresh_cancelled")); }, "provider.refresh.cancel")),
             l.Message(() => ListStatus(p, listed).Text, () => ListStatus(p, listed).Tone).With(m => m.Margin = new(0, 8, 0, 0))));
     }
-    private static FrameworkElement Busy(Live l, Func<bool> busy, Action cancel, string id) => l.Slot(busy, i => busy() ? Ui.Line(9, Ui.Spinner(), i.Button(() => L10n.Tr("provider.key.cancel"), cancel, id: id)) : null);
+    private static FrameworkElement Busy(Live l, Func<bool> busy, Action cancel, string id) => l.Slot(() => busy(), i => busy() ? Ui.Line(9, Ui.Spinner(), i.Button(() => L10n.Tr("provider.key.cancel"), cancel, id: id)) : null);
 
     // ---- Test
 
@@ -298,7 +298,7 @@ internal sealed class CodexPanel(SettingsContext context, ProviderCenter center,
             case CodexAccountAction.Check: model.Check(false); break;
             case CodexAccountAction.CheckAgain: model.Check(true); break;
             case CodexAccountAction.Cancel: model.Cancel(); break;
-            case CodexAccountAction.UseOpenAIAPI: center.Inspect(ModelPreset.OpenAI.Id); break;
+            case CodexAccountAction.UseOpenAIAPI: center.Inspect(ModelPreset.Openai.Id); break;
             case CodexAccountAction.SignIn:
                 // Codex's session is shared with its own CLI: replacing another account needs a yes.
                 var question = model.ReplacementQuestion;

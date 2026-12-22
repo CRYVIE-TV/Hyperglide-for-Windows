@@ -1,0 +1,332 @@
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Hyperglide.Backends;
+using Hyperglide.Settings.Sections;
+using Hyperglide.Settings.Testing;
+namespace Hyperglide.Settings.Tests;
+
+/// <summary>The settings and setup windows' content, laid out without a window (upstream SettingsWindow, SettingsNavigation,
+/// LocalizationUI, onboarding).</summary>
+public partial class ViewTests
+{
+    private static void Lay(FrameworkElement v, double width = 900, double height = 2400)
+    {
+        v.Measure(new(width, height)); v.Arrange(new(0, 0, width, height)); v.UpdateLayout();
+    }
+    private static IEnumerable<DependencyObject> All(DependencyObject o)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+        {
+            var c = VisualTreeHelper.GetChild(o, i);
+            if (c is UIElement { Visibility: not Visibility.Visible }) continue;
+            yield return c;
+            foreach (var d in All(c)) yield return d;
+        }
+    }
+    private static T? Find<T>(FrameworkElement v, string id) where T : FrameworkElement => All(v).OfType<T>().FirstOrDefault(e => AutomationProperties.GetAutomationId(e) == id);
+    private static T Get<T>(FrameworkElement v, string id) where T : FrameworkElement => Find<T>(v, id) ?? throw new KeyNotFoundException(id);
+    private static async Task Click(FrameworkElement v, string id)
+    {
+        Lay(v);
+        ((IInvokeProvider)new ButtonAutomationPeer(Get<Button>(v, id)).GetPattern(PatternInterface.Invoke)).Invoke();
+        await Ui.Settle(); Lay(v);
+    }
+    private static async Task Turn(FrameworkElement v, string id)
+    {
+        Lay(v);
+        ((IToggleProvider)new CheckBoxAutomationPeer(Get<CheckBox>(v, id)).GetPattern(PatternInterface.Toggle)).Toggle();
+        await Ui.Settle();
+    }
+    private static string Texts(FrameworkElement v) => string.Join("\n", All(v).OfType<TextBlock>().Select(t => t.Text));
+
+    [GeneratedRegex(@"^[a-z][a-z_0-9]*(\.[a-z_0-9]+)+$")] private static partial Regex RawKey();
+    [GeneratedRegex(@"\bMacu?\b|macOS (System|Notes)|[⌘⌥⌃⇧]|Keychain|[Pp]ęk[iu] kluczy|menu bar|Finder")] private static partial Regex MacWording();
+    /// <summary>What must hold for everything shown: no missing or mac text, a name for every control, nothing cut at the side.</summary>
+    private static void CheckShown(FrameworkElement v, double width, string where)
+    {
+        foreach (var t in All(v).OfType<TextBlock>())
+        {
+            if (t.Text.Length == 0) continue;
+            Assert.False(RawKey().IsMatch(t.Text) && L10n.Tr(t.Text) == t.Text && !t.Text.Contains("astra"), $"{where}: {t.Text}");
+            Assert.False(MacWording().IsMatch(t.Text), $"{where}: {t.Text}");
+        }
+        foreach (var c in All(v).OfType<Control>().Where(c => c is ButtonBase or ComboBox or TextBox or PasswordBox or Slider && c.TemplatedParent is null && c.Focusable))
+        {
+            var name = UIElementAutomationPeer.CreatePeerForElement(c)?.GetName();
+            Assert.False(string.IsNullOrWhiteSpace(name), $"{where}: {c.GetType().Name} {AutomationProperties.GetAutomationId(c)} has no name");
+            var right = c.TransformToAncestor(v).Transform(new(c.ActualWidth, 0)).X;
+            Assert.True(right <= width + 0.5, $"{where}: {AutomationProperties.GetAutomationId(c)} ends at {right}");
+        }
+    }
+
+    [Theory]
+    [InlineData(InterfaceLanguage.English, 900)] [InlineData(InterfaceLanguage.English, 640)] [InlineData(InterfaceLanguage.Polish, 900)] [InlineData(InterfaceLanguage.Polish, 640)]
+    public void EverySectionIsNamedTranslatedAndFits(InterfaceLanguage language, double width) => Ui.Run(async b =>
+    {
+        L10n.SetSelection(language);
+        b.Use("sonnet");
+        b.VoiceModels.States[VoiceAccuracy.ParakeetV3] = new(VoiceModelPhase.Downloading, 0.3);
+        b.Settings.CommandAliases = [new() { Phrase = "raport", TargetId = "agent", Instruction = "x" }];
+        var v = new SettingsView(b.Services);
+        foreach (var s in SettingsSections.All)
+        {
+            v.Select(s);
+            Lay(v, width); await Ui.Settle(); Lay(v, width);
+            Assert.Contains(s.Title(), Texts(v));
+            CheckShown(v, width, $"{s} {language} {width}");
+        }
+        foreach (var e in ProviderCatalog.Entries)
+        {
+            v.Navigate(null, SettingsAITarget.Provider(e.Id));
+            await Ui.Settle(); Lay(v, width);
+            Assert.Contains(e.LocalizedTitle, Texts(v));
+            CheckShown(v, width, $"{e.Id} {language} {width}");
+        }
+        v.Detach();
+    });
+    [Fact] public void SectionsStepAndHaveTheirNumbers()
+    {
+        Assert.Equal(Enumerable.Range(1, 9), SettingsSections.All.Select(s => s.ShortcutNumber()));
+        Assert.Equal((SettingsSection?)SettingsSection.Voice, SettingsSections.ForNumber(2));
+        Assert.Null(SettingsSections.ForNumber(0)); Assert.Null(SettingsSections.ForNumber(10));
+        Assert.Equal(SettingsSection.Ai, SettingsSection.Ai.Stepped(-1));
+        Assert.Equal(SettingsSection.About, SettingsSection.About.Stepped(1));
+        Assert.All(SettingsSections.All, s => { Assert.NotEqual("", s.Glyph()); Assert.DoesNotContain("settings.", s.Title() + s.Subtitle()); });
+    }
+    [Fact] public void AScreenReaderCanSwitchSections() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services);
+        Lay(v);
+        ((ISelectionItemProvider)new RadioButtonAutomationPeer(Get<RadioButton>(v, "section.Voice")).GetPattern(PatternInterface.SelectionItem)).Select();
+        await Ui.Settle();
+        Assert.Equal(SettingsSection.Voice, v.Selected);
+        v.Detach();
+    });
+    [Fact] public void LeavingAsksFirstAndTheAnswerCounts() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services);
+        v.Center.Inspect("openai");
+        v.Center.Draft.KeyText = "k";
+        v.Select(SettingsSection.Voice);
+        await Ui.Settle();
+        Assert.Equal((true, SettingsSection.Ai), (v.Dialogs.IsOpen, v.Selected));
+        await Click(v, "dialog.cancel");
+        Assert.Equal((false, "k"), (v.Dialogs.IsOpen, v.Center.Draft.KeyText));
+        v.Select(SettingsSection.Voice);
+        await Ui.Settle();
+        await Click(v, "dialog.confirm");
+        Assert.Equal((SettingsSection.Voice, ""), (v.Selected, v.Center.Draft.KeyText));
+        v.Detach();
+    });
+    [Fact] public void ChangingTheSectionOrClosingEndsRecording() => Ui.Run(b =>
+    {
+        b.Shortcuts.Start();
+        var v = new SettingsView(b.Services, SettingsSection.Shortcuts);
+        b.Shortcuts.BeginRecording(ShortcutRole.Glide);
+        v.Select(SettingsSection.Voice);
+        Assert.False(b.HotKeys.Suspended);
+        b.Shortcuts.BeginRecording(ShortcutRole.Glide);
+        v.Detach();
+        Assert.False(b.HotKeys.Suspended);
+    });
+    [Fact] public void TheLanguageChangesInPlace() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Behavior);
+        Lay(v);
+        Assert.Contains("Mouse speed", Texts(v));
+        L10n.SetSelection(InterfaceLanguage.Polish);
+        await Ui.Settle(); Lay(v);
+        Assert.Contains("Szybkość kursora", Texts(v));
+        Assert.DoesNotContain("Mouse speed", Texts(v));
+        Assert.Equal(SettingsSection.Behavior, v.Selected);
+        v.Detach();
+    });
+    [Fact] public void SwitchesWriteTheSettingsAtOnceAndFollowThem() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Behavior);
+        Lay(v);
+        List<(string Id, Func<bool> Value)> all =
+        [
+            .. All(v).OfType<CheckBox>().Select(c => (AutomationProperties.GetAutomationId(c), (Func<bool>)(() => c.IsChecked == true))),
+        ];
+        Assert.True(all.Count >= 8);
+        var draft = b.Settings.MakeDraft();
+        foreach (var (id, value) in all) { bool was = value(); await Turn(v, id); Assert.Equal(!was, value()); }
+        Assert.NotEqual((draft.ConfirmEveryChange, draft.PauseOnUserInput, draft.InstantCommands, draft.PresentationMode, draft.DismissOnMouseMove, draft.CropScreenshotsToWindow),
+            (b.Settings.ConfirmEveryChange, b.Settings.PauseOnUserInput, b.Settings.InstantCommands, b.Settings.PresentationMode, b.Settings.DismissOnMouseMove, b.Settings.CropScreenshotsToWindow));
+        Assert.True(b.Login.IsEnabled);
+        Assert.Equal((true, false, true), (b.Settings.ConfirmEveryChange, b.Settings.PauseOnUserInput, b.Settings.PresentationMode));
+        v.Detach();
+    });
+    [Fact] public void ASavedKeyIsNowhereInTheWindow() => Ui.Run(async b =>
+    {
+        b.Keys.Save("sk-very-secret", "openai", ModelPreset.Openai.BaseURL);
+        var v = new SettingsView(b.Services);
+        v.Center.Inspect("openai");
+        Lay(v); await Ui.Settle(); Lay(v);
+        Assert.DoesNotContain("very-secret", Texts(v));
+        Assert.All(All(v).OfType<PasswordBox>(), p => Assert.Equal("", p.Password));
+        Assert.All(All(v).OfType<TextBox>(), t => Assert.DoesNotContain("very-secret", t.Text));
+        Assert.All(All(v).OfType<FrameworkElement>(), e => Assert.DoesNotContain("very-secret", AutomationProperties.GetName(e) + AutomationProperties.GetHelpText(e) + e.ToolTip));
+        v.Detach();
+    });
+    [Fact] public void TheObsPasswordGoesOnlyToTheSecretStore() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Behavior);
+        Lay(v);
+        var field = All(v).OfType<PasswordBox>().Single();
+        field.Password = "obs-pass"; await Ui.Settle();
+        await Click(v, "obs.save");
+        Assert.Equal("obs-pass", b.Vault.Values[ObsConnection.SecretName]);
+        Assert.DoesNotContain("obs-pass", b.Settings.ObsAddress + Texts(v));
+        v.Detach();
+        var again = new SettingsView(b.Services, SettingsSection.Behavior);
+        Lay(again);
+        Assert.Equal("", All(again).OfType<PasswordBox>().Single().Password);
+        again.Detach();
+    });
+    [Fact] public void ACommandIsTurnedOffOnAndConflictsAreAskedAbout() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Commands);
+        var hide = Commands.CommandCatalog.Groups.SelectMany(g => g.Variants).First(x => x.Entries.Any(e => e.Id == "hideBar"));
+        var on = "command.on." + hide.Family;
+        await Turn(v, on);
+        Assert.Contains(hide.Family, b.Settings.DisabledCommands);
+        var phrase = hide.Entries[0].Phrase;
+        b.Settings.CommandAliases = [new() { Phrase = phrase, TargetId = "agent", Instruction = "x" }];
+        await Turn(v, on);
+        Assert.True(v.Dialogs.IsOpen);
+        Assert.Contains(hide.Family, b.Settings.DisabledCommands);
+        await Click(v, "dialog.confirm");
+        Assert.DoesNotContain(hide.Family, b.Settings.DisabledCommands);
+        Assert.Empty(b.Settings.CommandAliases);
+        v.Detach();
+    });
+    [Fact] public void AnOwnPhraseIsAddedOnlyWhenItIsAllowed() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Commands);
+        await Click(v, "commands.add");
+        Assert.False(Get<Button>(v, "editor.save").IsEnabled);
+        Get<TextBox>(v, "alias.phrase").Text = "stop";
+        Assert.False(Get<Button>(v, "editor.save").IsEnabled); // What stops a task can't be taken.
+        Get<TextBox>(v, "alias.phrase").Text = "myśl mocniej";
+        await Click(v, "editor.save");
+        Assert.Equal("myśl mocniej", Assert.Single(b.Settings.CommandAliases).Phrase);
+        Assert.False(v.Dialogs.IsOpen);
+        v.Detach();
+    });
+    [Fact] public void VoiceModelsAreDownloadedCancelledAndChosen() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Transcription);
+        Lay(v);
+        var get = All(v).OfType<Button>().Select(AutomationProperties.GetAutomationId).First(i => i.Contains("WhisperTurbo"));
+        await Click(v, get);
+        Assert.Equal((VoiceModelPhase.Downloading, VoiceAccuracy.WhisperTurbo), (b.VoiceModels.State(VoiceAccuracy.WhisperTurbo).Phase, b.Settings.VoiceAccuracy));
+        Assert.Contains("42", Texts(v));
+        v.Detach();
+    });
+    [Fact] public void LicensesAreInsideTheProgram() => Ui.Run(async b =>
+    {
+        foreach (var (file, _) in Licenses.Documents) { Assert.False(string.IsNullOrWhiteSpace(Licenses.Read(file))); Assert.NotNull(Licenses.PathOf(file)); }
+        Assert.Null(Licenses.Read("nothing"));
+        Assert.Contains("Glide contributors", Licenses.Read("LICENSE"));
+        var v = new SettingsView(b.Services, SettingsSection.About);
+        await Click(v, "about.licenses");
+        Assert.Contains("MIT License", Get<TextBox>(v, "licenses.text").Text);
+        await Click(v, "licenses.close");
+        Assert.False(v.Dialogs.IsOpen);
+        v.Detach();
+    });
+
+    [GeneratedRegex("<PackageReference Include=\"([^\"]+)\" Version=\"([^\"]+)\"")] private static partial Regex Package();
+    [Fact] public void EveryPackageOfTheProgramIsInTheNoticesWithItsVersion()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "Hyperglide.slnx"))) root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        var notices = Licenses.Read("THIRD_PARTY_NOTICES.md")!.Split('\n');
+        var packages = Directory.GetDirectories(Path.Combine(root, "src")).SelectMany(d => Directory.GetFiles(d, "*.csproj")).SelectMany(f => Package().Matches(File.ReadAllText(f)).Select(m => (m.Groups[1].Value, m.Groups[2].Value))).Distinct().ToList();
+        Assert.NotEmpty(packages);
+        Assert.All(packages, p => Assert.Contains(notices, l => l.Contains(p.Item1) && l.Contains(p.Item2)));
+    }
+
+    // ---- Setup
+
+    [Theory]
+    [InlineData(InterfaceLanguage.English)] [InlineData(InterfaceLanguage.Polish)]
+    public void EverySetupStepIsNamedTranslatedAndFits(InterfaceLanguage language) => Ui.Run(async b =>
+    {
+        L10n.SetSelection(language);
+        b.Shortcuts.Start();
+        foreach (var p in Enum.GetValues<OnboardingPage>())
+        {
+            var v = new OnboardingView(b.Services, p);
+            Lay(v, 560); await Ui.Settle(); Lay(v, 560);
+            CheckShown(v, 560, $"{p} {language}");
+            v.Detach();
+        }
+    });
+    [Fact] public void SetupWithoutAiGoesThroughAndIsRememberedAsSkipped() => Ui.Run(async b =>
+    {
+        b.Shortcuts.Start();
+        var v = new OnboardingView(b.Services);
+        bool finished = false; v.Finished += () => finished = true;
+        await Click(v, "onboarding.next");
+        Assert.Equal(OnboardingPage.Ai, v.Page);
+        Assert.False(Get<Button>(v, "onboarding.next").IsEnabled);
+        await Click(v, "onboarding.skip");
+        Assert.Equal((OnboardingPage.Microphone, AIActivationState.Skipped), (v.Page, b.Settings.AiActivationState));
+        Assert.Equal(OnboardingPage.Microphone, OnboardingView.Resume(b.Settings)); // Closed here, it goes on here.
+        await Click(v, "onboarding.next");
+        b.HotKeys.Down[ShortcutRole.Glide]();
+        await Ui.Settle(); Lay(v);
+        Assert.Contains(L10n.Tr("onboarding.shortcut.worked"), Texts(v));
+        await Click(v, "onboarding.next");
+        Assert.False(b.Settings.HasCompletedOnboarding);
+        await Click(v, "onboarding.next");
+        Assert.True(finished && b.Settings.HasCompletedOnboarding);
+        Assert.Equal(OnboardingPage.Welcome, OnboardingView.Resume(b.Settings));
+        v.Detach();
+    });
+    [Fact] public void SetupChecksOnlyAnInstalledClaudeAndNeverActivatesByItself() => Ui.Run(async b =>
+    {
+        var v = new OnboardingView(b.Services, OnboardingPage.Ai);
+        await Ui.Settle();
+        Assert.Equal(0, b.ClaudeChecks);
+        v.Detach();
+        b.Installed = ["claude"];
+        v = new(b.Services, OnboardingPage.Ai);
+        await Ui.Settle();
+        Assert.Equal((1, AIActivationState.Unconfigured), (b.ClaudeChecks, b.Settings.AiActivationState));
+        v.Detach();
+    });
+    [Fact] public void AnEditedProviderInSetupIsAskedAboutBeforeSkipping() => Ui.Run(async b =>
+    {
+        var v = new OnboardingView(b.Services, OnboardingPage.Ai);
+        v.Center.Inspect("openai");
+        v.Center.Draft.KeyText = "k";
+        await Click(v, "onboarding.skip");
+        Assert.Equal((OnboardingPage.Ai, AIActivationState.Unconfigured), (v.Page, b.Settings.AiActivationState));
+        await Click(v, "dialog.cancel");
+        Assert.Equal("k", v.Center.Draft.KeyText);
+        Assert.True(v.Center.SaveAndUse(), v.Center.SaveError);
+        await Ui.Settle(); Lay(v);
+        Assert.True(Get<Button>(v, "onboarding.next").IsEnabled);
+        v.Detach();
+    });
+    [Fact] public void SetupStaysWhileATaskRuns() => Ui.Run(async b =>
+    {
+        b.Models.IsActivationBusy = () => true;
+        var v = new OnboardingView(b.Services, OnboardingPage.Ai);
+        await Click(v, "onboarding.skip");
+        Assert.Equal(OnboardingPage.Ai, v.Page);
+        Assert.Contains(L10n.Tr("local_cmd.busy_task"), Texts(v));
+        v.Detach();
+    });
+}

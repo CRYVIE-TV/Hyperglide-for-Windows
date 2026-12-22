@@ -160,6 +160,12 @@ internal sealed class AstraClipsSection : Section
     }
 }
 
+internal static class LanguagePicker
+{
+    public static FrameworkElement Create(Live l, AppSettings s, string id) => l.Combo<InterfaceLanguage>(() => [new(InterfaceLanguage.System, L10n.Tr("settings.language.option.system")), new(InterfaceLanguage.Polish, "Polski"), new(InterfaceLanguage.English, "English")],
+        () => s.InterfaceLanguage, v => { s.InterfaceLanguage = v; if (L10n.Selection != v) L10n.SetSelection(v); }, id);
+}
+
 /// <summary>A readiness check in progress with Cancel, or why it failed with a way to the provider.</summary>
 internal static class SelectionStatus
 {
@@ -192,8 +198,7 @@ internal sealed class BehaviorSection : Section
         FrameworkElement Toggle(string key, Func<bool> get, Action<bool> set, string id) => l.ToggleRow(() => L10n.Tr(key), get, set, id);
         return Ui.Stack(
             l.Card(() => L10n.Tr("settings.language.section_title"), () => L10n.Format("settings.language.footer", L10n.Tr(L10n.Language == "pl" ? "settings.language.name.pl" : "settings.language.name.en")),
-                l.Row(() => L10n.Tr("settings.language.picker"), l.Combo<InterfaceLanguage>(() => [new(InterfaceLanguage.System, L10n.Tr("settings.language.option.system")), new(InterfaceLanguage.Polish, "Polski"), new(InterfaceLanguage.English, "English")],
-                    () => s.InterfaceLanguage, v => { s.InterfaceLanguage = v; if (L10n.Selection != v) L10n.SetSelection(v); }, "behavior.language"))),
+                l.Row(() => L10n.Tr("settings.language.picker"), LanguagePicker.Create(l, s, "behavior.language"))),
             l.Card(() => L10n.Tr("settings.behavior.confirm_every_change.header"), () => L10n.Tr(s.ConfirmEveryChange ? "settings.behavior.confirm_every_change.footer_on" : "settings.behavior.confirm_every_change.footer_off"),
                 Toggle("settings.behavior.confirm_every_change.toggle", () => s.ConfirmEveryChange, v => s.ConfirmEveryChange = v, "behavior.confirm")),
             l.Card(() => L10n.Tr("settings.behavior.startup_header"), () => L10n.Tr("settings.behavior.login_footer"),
@@ -201,7 +206,7 @@ internal sealed class BehaviorSection : Section
                 l.Slot(() => loginProblem, i => loginProblem is null ? null : Ui.RowBox(i.Message(() => loginProblem, () => Tone.Danger))),
                 l.Row(() => L10n.Tr("settings.behavior.bar_position"), l.Segmented([BarAnchor.Leading, BarAnchor.Center, BarAnchor.Trailing], a => L10n.Tr("settings.behavior.bar_position." + a.ToString().ToLowerInvariant()), () => s.BarAnchor, v => s.BarAnchor = v, "behavior.anchor"))),
             l.Card(() => L10n.Tr("settings.behavior.pointer_header"), () => L10n.Tr("settings.behavior.screenshots_footer"),
-                l.Row(() => L10n.Tr("settings.behavior.mouse_speed"), l.Combo<MouseSpeed>(() => [.. Enum.GetValues<MouseSpeed>().Select(m => new Option<MouseSpeed>(m, L10n.Tr("settings.mouse_speed." + m.ToString().ToLowerInvariant())))], () => s.MouseSpeed, v => s.MouseSpeed = v, "behavior.mouse")),
+                l.Row(() => L10n.Tr("settings.behavior.mouse_speed"), l.Combo<MouseSpeed>(() => [.. Enum.GetValues<MouseSpeed>().Select(m => new Option<MouseSpeed>(m, L10n.Tr("mouse_speed." + m.ToString().ToLowerInvariant())))], () => s.MouseSpeed, v => s.MouseSpeed = v, "behavior.mouse")),
                 l.Row(() => L10n.Tr("settings.behavior.screenshots"), l.Segmented([ScreenshotPolicy.Auto, ScreenshotPolicy.Always, ScreenshotPolicy.Never], p => L10n.Tr("settings.astra.value." + p.ToString().ToLowerInvariant()), () => s.ScreenshotPolicy, v => s.ScreenshotPolicy = v, "behavior.screenshots")),
                 l.Row(() => L10n.Tr("settings.behavior.screenshot_width"), l.Segmented([1024, 1280, 1568], w => L10n.Format("settings.behavior.px_format", w), () => s.ScreenshotWidth, v => s.ScreenshotWidth = v, "behavior.width")),
                 Toggle("settings.behavior.crop_screenshots", () => s.CropScreenshotsToWindow, v => s.CropScreenshotsToWindow = v, "behavior.crop")),
@@ -312,8 +317,9 @@ internal sealed class PermissionsSection : Section
     {
         get
         {
-            int granted = (Now().Item1 == PermissionState.Granted ? 1 : 0) + (Now().Item2 == PermissionState.Granted ? 1 : 0);
-            return (L10n.Format("permissions.header.badge", granted, 2), Now().Item1 == PermissionState.Denied ? Tone.Warning : Tone.Positive);
+            // Administrator mode is an extra, so only the microphone decides.
+            var microphone = Now().Item1;
+            return (L10n.Tr("permissions.header." + (microphone switch { PermissionState.Granted => "ready", PermissionState.Denied => "microphone_off", _ => "microphone_unasked" })), microphone switch { PermissionState.Granted => Tone.Positive, PermissionState.Denied => Tone.Warning, _ => Tone.Neutral });
         }
     }
 
@@ -330,7 +336,7 @@ internal sealed class PermissionsSection : Section
     {
         PermissionState State() => Services.Permissions.State(kind);
         var words = Ui.Stack(Ui.Line(9, l.Text(() => L10n.Tr(key + ".name"), 13, "Ink", FontWeights.Medium),
-            l.Pill(() => L10n.Tr(State() switch { PermissionState.Granted => "permission.status.granted", PermissionState.Denied => "permission.status.denied", _ => "permission.status.not_determined" }),
+            l.Pill(() => L10n.Tr(State() switch { PermissionState.Granted => "permission.status.granted", PermissionState.Denied => kind == PermissionKind.Microphone ? "permission.status.denied" : "permission.status.inactive", _ => "permission.status.not_determined" }),
                 () => State() switch { PermissionState.Granted => Tone.Positive, PermissionState.Denied when kind == PermissionKind.Microphone => Tone.Warning, _ => Tone.Neutral })),
             l.Detail(() => L10n.Tr(key + ".purpose")).With(t => t.Margin = new(0, 3, 0, 0)));
         return new FitRow { Margin = Ui.RowMargin, MinFirst = 260, Children = { Ui.IconText(glyph, words, "Ink2", 16), l.Slot(() => State() == PermissionState.Granted, i => State() == PermissionState.Granted ? null : action(i)) } };

@@ -205,7 +205,7 @@ internal static class CatalogList
                     ? (new(() => L10n.Tr("provider.center.action.restore"), () => L10n.Format("provider.center.action.restore.a11y", e.LocalizedTitle), () => L10n.Tr("provider.center.action.restore.hint")),
                         () => { center.Restore(e.Id); announce(L10n.Format("provider.center.a11y.restored", e.LocalizedTitle)); }) : null, selected?.Invoke(e.Id) == true)));
             if (path == ProviderCatalogPath.ApiKey)
-                all.Children.Add(l.Button(() => L10n.Tr("provider.catalog.api_custom_link"), () => { center.FocusedPath = ProviderCatalogPath.CustomServer; open(ModelPreset.CustomOpenAI.Id); }, Look.Link, id: "catalog.custom").With(b => { b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new(4, 2, 0, 2); }));
+                all.Children.Add(l.Button(() => L10n.Tr("provider.catalog.api_custom_link"), () => { center.FocusedPath = ProviderCatalogPath.CustomServer; open(ModelPreset.CustomOpenAI.Id); }, Look.Link, id: "catalog.custom").With(b => { b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new(4, 2, 0, 8); }));
         }
         return all;
     }

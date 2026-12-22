@@ -3,8 +3,6 @@ namespace Hyperglide.Settings;
 
 /// <summary>Why a provider is on the list of connections and in the bar's menu, strongest first. From local state only.</summary>
 public enum ProviderEvidence { Active, Configured, Detected }
-/// <summary>What the user can do right away about a key that keeps the selected provider from working.</summary>
-public enum ApiKeyRepair { EnterKey, RetryRead }
 
 /// <summary>A provider's configuration without any secret. Equal snapshots of one provider: nothing a draft of it edits
 /// differs.</summary>
@@ -173,11 +171,11 @@ public sealed class AiModels : IModelCatalog
     public string? SelectedSetupProblem() => settings.ApiPreset() is { } p ? SetupProblem(settings, p, ModelChoice.ApiModel(settings.Model), KeyStatus(p), true) : null;
 
     /// <summary>The step that helps when the key is the problem; null when it isn't.</summary>
-    public ApiKeyRepair? KeyRepair(ModelPreset? preset = null)
+    public APIKeyRepair? KeyRepair(ModelPreset? preset = null)
     {
         if ((preset ?? settings.ApiPreset()) is not { UsesSavedKey: true } p || settings.NeedsBaseUrl(p)) return null;
         var status = KeyStatus(p);
-        return status.IsUnreadable() ? ApiKeyRepair.RetryRead : status.IsOtherAddress() || status.IsAbsent() && settings.RequiresApiKey(p) ? ApiKeyRepair.EnterKey : null;
+        return status.IsUnreadable() ? APIKeyRepair.RetryRead : status.IsOtherAddress() || status.IsAbsent() && settings.RequiresApiKey(p) ? APIKeyRepair.EnterKey : null;
     }
 
     /// <summary>The key for a request to the provider's current address, "" when it takes none. Throws for one that can't be used.</summary>

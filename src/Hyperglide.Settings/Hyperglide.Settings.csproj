@@ -4,7 +4,11 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Strings\*.json" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="Licenses.LICENSE" />
+    <EmbeddedResource Include="..\..\THIRD_PARTY_NOTICES.md" LogicalName="Licenses.THIRD_PARTY_NOTICES.md" />
+    <None Include="..\..\LICENSE;..\..\THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     <InternalsVisibleTo Include="Hyperglide.Settings.Tests" />
+    <InternalsVisibleTo Include="Hyperglide.Settings.Demo" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Hyperglide.Abstractions\Hyperglide.Abstractions.csproj" />

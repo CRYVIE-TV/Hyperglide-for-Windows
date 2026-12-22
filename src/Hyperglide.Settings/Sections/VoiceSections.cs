@@ -27,7 +27,7 @@ internal sealed class VoiceSection : Section
         var s = Settings;
         string Bar() => s.HotKey(ShortcutRole.Glide)?.DisplayName ?? "";
         return Ui.Stack(
-            l.Card(() => L10n.Tr("settings.voice.talk_section_header"), () => L10n.Tr("settings.voice.menubar_note"),
+            l.Card(() => L10n.Tr("settings.voice.talk_section_header"), null,
                 Mode(l, true, Bar, () => L10n.Tr(s.PushToTalk ? "settings.voice.mode.ptt_title" : "settings.voice.mode.open_bar_title"), () => L10n.Tr(s.PushToTalk ? "settings.voice.mode.ptt_detail" : "settings.voice.mode.open_bar_detail")),
                 Mode(l, false, () => "Ctrl+D", () => L10n.Tr("settings.voice.mode.talk_title"),
                     () => L10n.Format("settings.voice.mode.talk_detail", s.HotKey(ShortcutRole.Conversation) is { } k ? L10n.Format("settings.voice.mode.talk_global_hint", k.DisplayName) : "")),
@@ -39,8 +39,8 @@ internal sealed class VoiceSection : Section
             l.Card(() => L10n.Tr("settings.voice.input_header"), () => L10n.Tr("settings.voice.input_footer"),
                 l.Row(() => L10n.Tr("settings.voice.language_label"), l.Combo(LanguageOptions, () => s.VoiceLocale, v => s.VoiceLocale = v, "voice.language")),
                 l.Row(() => L10n.Tr("settings.voice.microphone_label"), l.Combo(MicrophoneOptions, () => s.VoiceInputDeviceId, PickMicrophone, "voice.microphone", 300)),
-                l.Slot(IsMissing, _ => IsMissing() ? l.Row(() => L10n.Tr("settings.voice.mic_using_now"), l.Detail(() => VoiceCopy.ActiveMicrophone(s.VoiceInputDeviceId, s.VoiceInputDeviceName, devices))) : null),
-                Test(l)));
+                l.Slot(() => IsMissing(), _ => IsMissing() ? l.Row(() => L10n.Tr("settings.voice.mic_using_now"), l.Detail(() => VoiceCopy.ActiveMicrophone(s.VoiceInputDeviceId, s.VoiceInputDeviceName, devices))) : null),
+                MicrophoneTestRow.Create(l, test, Reload)));
     }
 
     private FrameworkElement Pause(Live l)
@@ -55,17 +55,7 @@ internal sealed class VoiceSection : Section
         return Ui.Line(8, slider, value);
     }
 
-    private FrameworkElement Test(Live l)
-    {
-        var level = new ProgressBar { Maximum = 1, VerticalAlignment = VerticalAlignment.Center, Margin = new(14, 0, 8, 0) };
-        l.Do(() => { level.Value = Math.Sqrt(test.Level); AutomationProperties.SetName(level, L10n.Tr("mic_check.level_a11y")); });
-        var run = l.Button(() => L10n.Tr(test.Phase == MicrophoneTestPhase.Idle ? "mic_check.button.idle" : "mic_check.button.cancel"), () => { if (test.Phase == MicrophoneTestPhase.Idle) _ = test.StartAsync(); else test.Cancel(); }, id: "voice.test");
-        var reload = l.IconButton(Glyphs.Refresh, () => L10n.Tr("mic_check.refresh_a11y"), () => { test.Cancel(); devices = test.Devices(); Refresh(); }, id: "voice.reload", help: () => L10n.Tr("mic_check.refresh_help"));
-        DockPanel.SetDock(run, Dock.Left); DockPanel.SetDock(reload, Dock.Right);
-        var message = l.Message(() => test.Message, () => test.Tone); message.Margin = new(0, 8, 0, 0);
-        return new StackPanel { Margin = Ui.RowMargin, Children = { new DockPanel { Children = { run, reload, level } }, message } };
-    }
-
+    private void Reload() { devices = test.Devices(); Refresh(); }
     private void PickMicrophone(string id)
     {
         test.Cancel();
@@ -129,6 +119,22 @@ internal sealed class TranscriptionSection : Section
             Ui.InfoRow(Glyphs.Lock, () => L10n.Tr("settings.transcription.local.title"), () => L10n.Tr("settings.transcription.local.detail"), l),
             Ui.InfoRow(Glyphs.Chat, () => L10n.Tr("settings.transcription.text.title"), () => L10n.Tr("settings.transcription.text.detail"), l),
             Ui.InfoRow(Glyphs.Clip, () => L10n.Tr("settings.transcription.clips.title"), () => L10n.Tr("settings.transcription.clips.detail"), l)));
+}
+
+/// <summary>The six-second test: a level, then what was heard. Shared with onboarding.</summary>
+internal static class MicrophoneTestRow
+{
+    public static FrameworkElement Create(Live l, MicrophoneTest test, Action reloadDevices)
+    {
+        var level = new ProgressBar { Maximum = 1, VerticalAlignment = VerticalAlignment.Center, Margin = new(14, 0, 8, 0) };
+        // The square root lifts quiet speech to where it can be seen.
+        l.Do(() => { level.Value = Math.Sqrt(test.Level); AutomationProperties.SetName(level, L10n.Tr("mic_check.level_a11y")); });
+        var run = l.Button(() => L10n.Tr(test.Phase == MicrophoneTestPhase.Idle ? "mic_check.button.idle" : "mic_check.button.cancel"), () => { if (test.Phase == MicrophoneTestPhase.Idle) _ = test.StartAsync(); else test.Cancel(); }, id: "voice.test");
+        var reload = l.IconButton(Glyphs.Refresh, () => L10n.Tr("mic_check.refresh_a11y"), () => { test.Cancel(); reloadDevices(); }, id: "voice.reload", help: () => L10n.Tr("mic_check.refresh_help"));
+        DockPanel.SetDock(run, Dock.Left); DockPanel.SetDock(reload, Dock.Right);
+        var message = l.Message(() => test.Message, () => test.Tone); message.Margin = new(0, 8, 0, 0);
+        return new StackPanel { Margin = Ui.RowMargin, Children = { new DockPanel { Children = { run, reload, level } }, message } };
+    }
 }
 
 /// <summary>One speech engine: chosen or not, its files, and what can be done with it. Shared with onboarding.</summary>
