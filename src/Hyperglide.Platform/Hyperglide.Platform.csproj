@@ -3,6 +3,10 @@
     <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework><UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.298" PrivateAssets="all" />
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="Strings\*.json" />
     <InternalsVisibleTo Include="Hyperglide.Platform.Tests" />
   </ItemGroup>

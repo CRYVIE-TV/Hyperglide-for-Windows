@@ -1,0 +1,128 @@
+using System.Runtime.InteropServices.WindowsRuntime;
+using Windows.Media.SpeechSynthesis;
+namespace Hyperglide.Voice;
+
+/// <summary>Reads the agent's replies aloud when "Speak replies" is on, in a voice for the reply's own language. UI thread.</summary>
+public sealed class ReplySpeaker : IReplySpeaker, IDisposable
+{
+    /// <summary>The room and the sound buffers still carry the voice for a moment.</summary>
+    private const double EchoSeconds = 0.3;
+    private readonly AppSettings settings;
+    private readonly ISoundOutput output;
+    private readonly Func<string, string, Task<byte[]?>> synthesize;
+    private readonly Func<double> now;
+    private readonly Lock gate = new();
+    private CancellationTokenSource? speaking;
+    private double silentSince = double.NegativeInfinity;
+
+    public ReplySpeaker(AppSettings settings) : this(settings, new WasapiOutput(), SpeechVoices.SynthesizeAsync, () => Environment.TickCount64 / 1000.0) { }
+    internal ReplySpeaker(AppSettings settings, ISoundOutput output, Func<string, string, Task<byte[]?>> synthesize, Func<double> now)
+    {
+        (this.settings, this.output, this.synthesize, this.now) = (settings, output, synthesize, now);
+        settings.PropertyChanged += SettingsChanged;
+    }
+
+    private void SettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppSettings.SpeakReplies) && !settings.SpeakReplies) Stop();
+    }
+
+    /// <summary>A reply is being read, or was a moment ago: what the microphone hears isn't the user. Any thread.</summary>
+    public bool IsSpeaking { get { lock (gate) return speaking is not null || now() - silentSince < EchoSeconds; } }
+
+    /// <summary>Cuts off anything still being spoken. Does nothing when replies are muted.</summary>
+    public void Speak(string text)
+    {
+        if (!settings.SpeakReplies || string.IsNullOrWhiteSpace(text)) return;
+        Stop();
+        var cancel = new CancellationTokenSource();
+        lock (gate) speaking = cancel;
+        _ = Run(text.Trim(), cancel);
+    }
+
+    private async Task Run(string text, CancellationTokenSource cancel)
+    {
+        try
+        {
+            if (await synthesize(text, ReplyLanguage.Of(text, VoiceLanguages.Locale(settings))) is { } wav && !cancel.IsCancellationRequested)
+                await output.PlayAsync(wav, cancel.Token);
+        }
+        catch (Exception) { } // No voice, no sound: the reply is on screen anyway.
+        finally { End(cancel); }
+    }
+
+    private void End(CancellationTokenSource ended)
+    {
+        lock (gate)
+        {
+            if (speaking != ended) return;
+            (speaking, silentSince) = (null, now());
+        }
+    }
+
+    public void Stop()
+    {
+        CancellationTokenSource? current;
+        lock (gate) current = speaking;
+        if (current is null) return;
+        End(current);
+        current.Cancel();
+    }
+
+    public void Dispose()
+    {
+        settings.PropertyChanged -= SettingsChanged;
+        Stop();
+    }
+}
+
+internal static class ReplyLanguage
+{
+    private static readonly HashSet<string> Polish = [.. "i w z na do nie się to jest że jak już ale po od za co są masz mam gotowe otwarto zrobione dla czy przez oraz albo".Split(' ')];
+    private static readonly HashSet<string> English = [.. "the and is of a an you it in for with are was this that opened done your not have what".Split(' ')];
+
+    /// <summary>"pl" or "en" when the text shows it, else the voice locale.</summary>
+    public static string Of(string text, string locale)
+    {
+        var words = TranscriptWords.Split(text);
+        int pl = words.Count(Polish.Contains) + words.Count(w => w.IndexOfAny([.. "ąćęłńśźż"]) >= 0) * 2, en = words.Count(English.Contains);
+        return pl > en ? "pl-PL" : en > pl ? "en-US" : locale;
+    }
+}
+
+/// <summary>Windows' own voices, all offline: those of Settings › Speech first, then the older desktop ones, as a PC often has
+/// a language in only one of the two.</summary>
+internal static class SpeechVoices
+{
+    /// <summary>A WAV, or null when no voice speaks the language.</summary>
+    public static Task<byte[]?> SynthesizeAsync(string text, string language) => Task.Run(async () =>
+    {
+        var modern = Best(SpeechSynthesizer.AllVoices, v => v.Language, language);
+        if (modern is not null)
+        {
+            using var synthesizer = new SpeechSynthesizer { Voice = modern };
+            synthesizer.Options.SpeakingRate = 1.1; // A touch quicker: replies are short status lines.
+            using var stream = await synthesizer.SynthesizeTextToStreamAsync(text);
+            var buffer = new byte[stream.Size];
+            await stream.ReadAsync(buffer.AsBuffer(), (uint)buffer.Length, Windows.Storage.Streams.InputStreamOptions.None);
+            return buffer;
+        }
+        using var desktop = new System.Speech.Synthesis.SpeechSynthesizer { Rate = 1 };
+        var voice = Best(desktop.GetInstalledVoices().Where(v => v.Enabled).Select(v => v.VoiceInfo), v => v.Culture.Name, language);
+        if (voice is null) return null;
+        desktop.SelectVoice(voice.Name);
+        using var wav = new MemoryStream();
+        desktop.SetOutputToWaveStream(wav);
+        desktop.Speak(text);
+        desktop.SetOutputToNull();
+        return wav.ToArray();
+    });
+
+    /// <summary>The exact locale first, then the same language.</summary>
+    internal static T? Best<T>(IEnumerable<T> voices, Func<T, string> languageOf, string language) where T : class
+    {
+        var all = voices.ToList();
+        string Base(string l) => l.Split('-', '_')[0].ToLowerInvariant();
+        return all.FirstOrDefault(v => string.Equals(languageOf(v), language, StringComparison.OrdinalIgnoreCase)) ?? all.FirstOrDefault(v => Base(languageOf(v)) == Base(language));
+    }
+}

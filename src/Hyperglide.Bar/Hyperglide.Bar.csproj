@@ -5,10 +5,10 @@
   <ItemGroup>
     <EmbeddedResource Include="Strings\*.json" />
     <InternalsVisibleTo Include="Hyperglide.Bar.Tests" />
+    <InternalsVisibleTo Include="Hyperglide.Bar.Demo" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Hyperglide.Abstractions\Hyperglide.Abstractions.csproj" />
-    <ProjectReference Include="..\Hyperglide.Core\Hyperglide.Core.csproj" />
     <ProjectReference Include="..\Hyperglide.Contracts\Hyperglide.Contracts.csproj" />
   </ItemGroup>
 </Project>

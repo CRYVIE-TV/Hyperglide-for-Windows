@@ -1,0 +1,22 @@
+{
+ "voice.model.size": "approx. {0} MB",
+ "voice.model.size.best": "approx. 570 MB",
+ "voice.model.size.parakeet": "approx. 490 MB",
+ "voice.model.detail.installed": "Installed on this PC",
+ "voice.model.detail.preparing": "Preparing the model on this PC…",
+ "voice.model.detail.ready": "Ready · runs on this PC",
+ "voice.model.failed.server": "The download server didn't answer as expected. Try again later.",
+ "voice.model.failed.checksum": "The downloaded file was damaged and has been removed. Try again.",
+ "voice.model.failed.disk_space": "Not enough free disk space for the voice model.",
+ "voice.model.failed.disk": "Couldn't write or delete the model files. Check the disk and try again.",
+ "mic_check.denied": "No microphone access. Check Windows Settings › Privacy & security › Microphone.",
+ "mic_check.decoding": "Recognizing on this PC…",
+ "mic_check.busy": "dictation is using it",
+ "speech.error.mic_denied": "Hyperglide isn't allowed to use the microphone. Turn on access for desktop apps in Windows Settings › Privacy & security › Microphone.",
+ "speech.error.mic_restricted": "Microphone access is blocked on this PC (for example by your organization).",
+ "speech.error.model_missing": "The voice model isn't downloaded yet. Download it in Hyperglide Settings › Voice.",
+ "speech.error.local_not_ready": "The voice model isn't ready yet. Check its status in Hyperglide Settings › Voice.",
+ "speech.error.language_unsupported": "The selected voice model doesn't support this language. Choose another model or language in Hyperglide Settings › Voice.",
+ "speech.error.no_input": "No microphone was found. Connect one or choose an input in Windows Settings › System › Sound.",
+ "astra.capture.error.permission": "Windows doesn't allow screen capture on this PC."
+}

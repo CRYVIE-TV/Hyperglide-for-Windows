@@ -1,0 +1,10 @@
+{
+ "risk.type_sends": "Wpisać „{0}” w {1}? Enter wysyła wiadomość.",
+ "risk.key_return_sends": "Nacisnąć Enter w {0}? To wysyła wiadomość.",
+ "risk.key_mail_send": "Wysłać wiadomość (Alt+S)?",
+ "risk.live_default": "Nacisnąć Enter w {0}? To klika domyślny przycisk „{1}”.",
+ "risk.live_default_warning": "Nacisnąć Enter w {0}? To klika „{1}”, a okno mówi: „{2}”.",
+ "risk.type_shell": "Wpisać „{0}” w {1}? To może zmienić lub usunąć pliki albo ustawienia systemu.",
+ "agent.stopped.failing": "Zatrzymałem się: polecenia ciągle się nie udają. Ostatnie, „{0}”, nie zadziałało: {1}",
+ "agent.stopped.repeating": "Zatrzymałem się: te same kroki powtarzały się i nic nie zmieniały."
+}

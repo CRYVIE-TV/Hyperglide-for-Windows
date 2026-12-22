@@ -1,0 +1,110 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Microsoft.Web.WebView2.Wpf;
+
+// The only window desktop tests may touch. Commands come as lines on standard input, answers go to standard output, so a test
+// can check what really arrived without asking the code under test. The window closes when the test's pipe does.
+static class Program
+{
+    static readonly TextBox Name = new() { Name = "NameField", Margin = new(4), Width = 260 }, Notes = new() { Name = "Notes", AcceptsReturn = true, AcceptsTab = false, Height = 80, Margin = new(4), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    static readonly PasswordBox Secret = new() { Name = "Secret", Margin = new(4), Width = 260 };
+    static readonly List<string> Log = [];
+    static WebView2? web;
+    static ScrollViewer? scroller;
+    static Window window = null!;
+
+    [STAThread]
+    static void Main(string[] args)
+    {
+        var app = new Application();
+        window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("web") ? Web() : args.Contains("color") ? Color() : Form() };
+        window.SourceInitialized += (_, _) => Say("handle " + new WindowInteropHelper(window).Handle);
+        window.PreviewKeyDown += (_, e) => Log.Add("key " + (e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key));
+        window.MouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
+        window.PreviewMouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
+        new Thread(() => { while (Console.In.ReadLine() is { } line) window.Dispatcher.Invoke(() => Say(Answer(line))); window.Dispatcher.Invoke(app.Shutdown); }) { IsBackground = true }.Start();
+        app.Run(window);
+    }
+
+    static void Say(string s) { Console.Out.WriteLine(s); Console.Out.Flush(); }
+
+    static string Answer(string line)
+    {
+        var (command, rest) = line.Split(' ', 2) is [var c, var r] ? (c, r) : (line, "");
+        switch (command)
+        {
+            case "front": window.Activate(); return "ok";
+            case "text": return Convert.ToBase64String(Encoding.UTF8.GetBytes((rest == "secret" ? Secret.Password : rest == "notes" ? Notes.Text : Name.Text)));
+            case "clear": Name.Clear(); Notes.Clear(); Secret.Clear(); Log.Clear(); return "ok";
+            case "focus": (rest == "secret" ? (UIElement)Secret : rest == "notes" ? Notes : Name).Focus(); return "ok";
+            case "log": return string.Join('|', Log);
+            case "scroll": return ((int)(scroller?.VerticalOffset ?? 0)).ToString();
+            case "hang": Say("ok"); Thread.Sleep(int.Parse(rest)); return "done";
+            case "dialog": window.Dispatcher.BeginInvoke(Dialog); return "ok";
+            case "webready": return web?.CoreWebView2 is not null && loaded ? "yes" : "no";
+            default: return "?";
+        }
+    }
+
+    static void Dialog()
+    {
+        var d = new Window { Title = "Delete file?", Owner = window, Width = 360, Height = 180, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
+        var delete = new Button { Content = "Delete", IsDefault = true, Margin = new(6) };
+        var cancel = new Button { Content = "Cancel", IsCancel = true, Margin = new(6) };
+        delete.Click += (_, _) => { Log.Add("deleted"); d.Close(); };
+        d.Content = new StackPanel { Children = { new TextBlock { Text = "report.docx will be deleted permanently.", Margin = new(8) }, delete, cancel } };
+        d.ShowDialog();
+    }
+
+    static UIElement Form()
+    {
+        var file = new MenuItem { Header = "_File", Items = { new MenuItem { Header = "_New" }, new MenuItem { Header = "_Open…" } } };
+        var menu = new Menu { Items = { file, new MenuItem { Header = "_Edit", Items = { new MenuItem { Header = "Undo" } } } } };
+        DockPanel.SetDock(menu, Dock.Top);
+        var save = new Button { Content = "Save", Margin = new(4), Width = 120 };
+        save.Click += (_, _) => Log.Add("saved");
+        save.MouseDoubleClick += (_, _) => Log.Add("double");
+        save.MouseRightButtonUp += (_, _) => Log.Add("right");
+        var off = new Button { Content = "Not now", IsEnabled = false, Margin = new(4), Width = 120 };
+        var check = new CheckBox { Content = "Send copies", IsChecked = true, Margin = new(4) };
+        var combo = new ComboBox { Margin = new(4), Width = 200, ItemsSource = new[] { "Red", "Green", "Blue" }, SelectedIndex = 1 };
+        System.Windows.Automation.AutomationProperties.SetName(combo, "Color");
+        System.Windows.Automation.AutomationProperties.SetName(Name, "Full name");
+        System.Windows.Automation.AutomationProperties.SetName(Secret, "Password");
+        System.Windows.Automation.AutomationProperties.SetName(Notes, "Notes");
+        var slider = new Slider { Minimum = 0, Maximum = 100, Value = 40, Width = 200, Margin = new(4) };
+        System.Windows.Automation.AutomationProperties.SetName(slider, "Volume");
+        var list = new ListBox { Height = 90, Margin = new(4) };
+        for (int i = 1; i <= 60; i++) list.Items.Add("Row " + i);
+        var panel = new StackPanel { Children = { new TextBlock { Text = "Order form", FontSize = 20, Margin = new(4) }, Name, Secret, Notes, new StackPanel { Orientation = Orientation.Horizontal, Children = { save, off, check } }, combo, slider, list } };
+        for (int i = 1; i <= 40; i++) panel.Children.Add(new TextBlock { Text = "Paragraph " + i, Margin = new(4) });
+        scroller = new() { Content = panel };
+        return new DockPanel { Children = { menu, scroller } };
+    }
+
+    static UIElement Color()
+    {
+        var grid = new UniformGrid { Rows = 1 };
+        foreach (var c in new[] { Colors.White, Colors.Red, Colors.Lime, Colors.Blue, System.Windows.Media.Color.FromRgb(128, 128, 128) }) grid.Children.Add(new Border { Background = new SolidColorBrush(c) });
+        return grid;
+    }
+
+    static bool loaded;
+    static UIElement Web()
+    {
+        web = new WebView2();
+        var html = new StringBuilder("<!doctype html><title>Shop</title><style>dialog{border:1px solid}</style><h1>Big shop</h1><label>Search <input type=search id=q></label><label>Card <input type=password id=p value=hunter2></label>"
+            + "<div role=switch aria-checked=true tabindex=0>Dark mode</div><button aria-haspopup=menu>More</button><button aria-pressed=true>Bold</button><textarea aria-label=Comment>hello</textarea>"
+            + "<div role=dialog aria-modal=true aria-label='Confirm order' style='position:fixed;right:20px;bottom:20px;background:#fff;border:1px solid;padding:12px'><p>You will pay 120 zł.</p><button>Pay</button><button>Back</button></div>");
+        for (int i = 0; i < 600; i++) html.Append($"<div><a href='#{i}'>Product {i}</a> <span>costs {i} zł</span> <button>Add {i}</button></div>");
+        web.CreationProperties = new() { UserDataFolder = Path.Combine(Path.GetTempPath(), "hyperglide-test-webview") };
+        web.NavigationCompleted += (_, _) => loaded = true;
+        web.Loaded += async (_, _) => { await web.EnsureCoreWebView2Async(); web.NavigateToString(html.ToString()); };
+        return web;
+    }
+}

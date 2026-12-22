@@ -1,0 +1,22 @@
+{
+ "voice.model.size": "ok. {0} MB",
+ "voice.model.size.best": "ok. 570 MB",
+ "voice.model.size.parakeet": "ok. 490 MB",
+ "voice.model.detail.installed": "Zainstalowany na tym komputerze",
+ "voice.model.detail.preparing": "Przygotowuję model na tym komputerze…",
+ "voice.model.detail.ready": "Gotowy · działa na tym komputerze",
+ "voice.model.failed.server": "Serwer pobierania nie odpowiedział prawidłowo. Spróbuj później.",
+ "voice.model.failed.checksum": "Pobrany plik był uszkodzony i został usunięty. Spróbuj ponownie.",
+ "voice.model.failed.disk_space": "Za mało wolnego miejsca na dysku na model mowy.",
+ "voice.model.failed.disk": "Nie udało się zapisać lub usunąć plików modelu. Sprawdź dysk i spróbuj ponownie.",
+ "mic_check.denied": "Brak dostępu do mikrofonu. Sprawdź Ustawienia systemu Windows › Prywatność i zabezpieczenia › Mikrofon.",
+ "mic_check.decoding": "Rozpoznaję na tym komputerze…",
+ "mic_check.busy": "używa go dyktowanie",
+ "speech.error.mic_denied": "Hyperglide nie ma zgody na użycie mikrofonu. Włącz dostęp dla aplikacji klasycznych w Ustawieniach systemu Windows › Prywatność i zabezpieczenia › Mikrofon.",
+ "speech.error.mic_restricted": "Dostęp do mikrofonu jest zablokowany na tym komputerze (np. przez organizację).",
+ "speech.error.model_missing": "Model mowy nie jest jeszcze pobrany. Pobierz go w ustawieniach Hyperglide › Głos.",
+ "speech.error.local_not_ready": "Model mowy nie jest jeszcze gotowy. Sprawdź jego stan w ustawieniach Hyperglide › Głos.",
+ "speech.error.language_unsupported": "Wybrany model mowy nie obsługuje tego języka. Zmień model albo język w ustawieniach Hyperglide › Głos.",
+ "speech.error.no_input": "Nie znaleziono mikrofonu. Podłącz mikrofon albo wybierz wejście w Ustawieniach systemu Windows › System › Dźwięk.",
+ "astra.capture.error.permission": "Windows nie pozwala na przechwytywanie ekranu na tym komputerze."
+}

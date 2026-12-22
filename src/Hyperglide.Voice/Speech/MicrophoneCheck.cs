@@ -1,0 +1,52 @@
+namespace Hyperglide.Voice;
+
+/// <summary>The input test in Settings: a level and a transcript, nothing leaves this class. It has no reference to the agent.
+/// UI thread.</summary>
+public sealed class MicrophoneCheck : IMicrophoneCheck
+{
+    private readonly AppSettings settings;
+    private readonly VoiceModelStore store;
+    private readonly SpeechEnvironment environment;
+    private readonly Func<bool> isCapturing;
+    private readonly SynchronizationContext? context = SynchronizationContext.Current;
+
+    /// <param name="listener">While it has the microphone, there is no test.</param>
+    public MicrophoneCheck(AppSettings settings, VoiceModelStore store, SpeechListener listener) : this(settings, store, () => listener.IsCapturing, new()) { }
+    internal MicrophoneCheck(AppSettings settings, VoiceModelStore store, Func<bool> isCapturing, SpeechEnvironment environment) =>
+        (this.settings, this.store, this.isCapturing, this.environment) = (settings, store, isCapturing, environment);
+
+    public IReadOnlyList<AudioInputDevice> Devices() => AudioInputDevices.All();
+
+    /// <summary>The words heard; null when there were none or no model is ready. Throws <see cref="SpeechException"/>.</summary>
+    public async Task<string?> RunAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel)
+    {
+        if (isCapturing()) throw new SpeechException(SpeechProblem.EngineFailed, L10n.Tr("mic_check.busy"));
+        if (!environment.MicrophoneAllowed()) throw new SpeechException(SpeechProblem.MicrophoneDenied);
+        store.Prepare();
+        var recorder = new UtteranceRecorder();
+        bool running = true;
+        void Post(Action action) { if (context is null) action(); else context.Post(_ => action(), null); }
+        var sink = new SpeechAudioSink(recorder, Post, environment.Now, level => { if (running) onLevel(level); }, maxInitialNoiseFloor: 0.2f);
+        var held = new HeldMicrophone(settings.VoiceInputDeviceId, sink, environment.MicrophoneQueue, environment.OpenMicrophone);
+        IOpenMicrophone? microphone = null;
+        float[]? audio;
+        try
+        {
+            microphone = await held.Opened.WaitAsync(cancel);
+            await environment.Sleep(duration.TotalSeconds).WaitAsync(cancel);
+            microphone.Flush();
+            audio = sink.HasMeaningfulSpeech ? recorder.TakeUtterance() : null;
+        }
+        finally
+        {
+            running = false;
+            sink.Close();
+            held.Close();
+            recorder.Erase();
+        }
+        if (audio is null || !store.IsInstalled(settings.VoiceAccuracy)) return null;
+        var outcome = await store.TranscribeAsync(audio, VoiceLanguages.Locale(settings), TimeSpan.FromSeconds(15));
+        cancel.ThrowIfCancellationRequested();
+        return outcome.IsText && outcome.Value.Trim() is { Length: > 0 } text ? text : null;
+    }
+}

@@ -1,0 +1,10 @@
+{
+ "risk.type_sends": "Type “{0}” in {1}? Enter sends the message.",
+ "risk.key_return_sends": "Press Enter in {0}? It sends the message.",
+ "risk.key_mail_send": "Send the message (Alt+S)?",
+ "risk.live_default": "Press Enter in {0}? It clicks “{1}”, the default button.",
+ "risk.live_default_warning": "Press Enter in {0}? It clicks “{1}”, and the dialog says “{2}”.",
+ "risk.type_shell": "Type “{0}” in {1}? It can change or delete files or system settings.",
+ "agent.stopped.failing": "I stopped: commands kept failing. The last one, “{0}”, failed: {1}",
+ "agent.stopped.repeating": "I stopped: the same steps kept repeating without changing anything."
+}
