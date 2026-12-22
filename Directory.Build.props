@@ -9,8 +9,4 @@
     <SatelliteResourceLanguages>en;pl</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);CS1591;NU1701</NoWarn>
   </PropertyGroup>
-  <ItemGroup>
-    <Using Include="System.IO" />
-    <Using Include="System.Net.Http" />
-  </ItemGroup>
 </Project>
