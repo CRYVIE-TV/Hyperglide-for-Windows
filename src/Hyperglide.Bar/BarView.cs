@@ -189,7 +189,7 @@ internal sealed class BarView : Grid
         elapsed = null;
 
         header.Show(hybrid && m.LatestReply is { } r ? (r.Id, m.ShowsHistory, m.LatestQuestion?.Id, m.ShowsHistory ? m.ShownMessages.Count : 0, m.Phase.IsBusy)
-            : m.NewThreadNotice && s != BarSurface.Resting ? "notice" : null, () => hybrid ? HybridHeader() : (Notice(), null));
+            : m.NewThreadNotice && s != BarSurface.Resting ? "notice" : null, () => hybrid && m.LatestReply is not null ? HybridHeader() : (Notice(), null));
 
         object? row = voice ? null : s switch
         {
@@ -581,6 +581,9 @@ internal sealed class BarView : Grid
     private static BarButton IconButton(string icon, double size, Action action, string name, string tip, double diameter = 26) =>
         new(Look.Icon(icon, size, Look.Secondary), action, name, tip, radius: diameter / 2, width: diameter, height: diameter);
 
+    private static BarButton Shelf(Action action, string name, string tip) =>
+        new(Look.Stroke("M4.5,2 H11.5 V13.5 L8,10.6 L4.5,13.5 Z", 14, Look.Secondary, 1.2), action, name, tip, radius: 13, width: 26, height: 26);
+
     private BarButton Settings() => IconButton("\uE713", 14, () => panel.Delegate?.PanelRequestedSettings(), L10n.Tr("bar.toolbar.settings_a11y"), L10n.Tr("bar.toolbar.settings_help"));
 
     private BarButton Mic(double diameter)
@@ -652,7 +655,7 @@ internal sealed class BarView : Grid
             effort = PillButton(new Border { Child = level }, () => { if (!panel.IsFocused) panel.FocusInput(); m.ShowsEffortDial = !m.ShowsEffortDial; }, hybrid);
         }
 
-        var shelf = m.ShowsComposerToolbar || !hybrid ? IconButton("\uE8A4", 13, () => panel.Delegate?.PanelRequestedShelf(), L10n.Tr("bar.composer.notes_a11y"), L10n.Tr("menu.notes")) : null;
+        var shelf = m.ShowsComposerToolbar || !hybrid ? Shelf(() => panel.Delegate?.PanelRequestedShelf(), L10n.Tr("bar.composer.notes_a11y"), L10n.Tr("menu.notes")) : null;
         var send = new BarButton(Look.Icon("\uE74A", 11.5, Look.OnAccent), panel.HandleReturn, L10n.Tr("bar.composer.send_a11y"), L10n.Tr("bar.toolbar.send_help"), L10n.Tr("bar.composer.send_hint"),
             radius: hybrid ? 17 : 13, fill: Look.AccentFill, hoverFill: Look.HighContrast ? Look.AccentFill : Look.Solid(0xFFFF7F45), width: hybrid ? 34 : 26, height: hybrid ? 34 : 26);
 

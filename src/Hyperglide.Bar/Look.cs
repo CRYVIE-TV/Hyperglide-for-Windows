@@ -19,7 +19,7 @@ internal static class Look
     public static double? FrozenAt;
     public static bool ReduceMotion => ReduceMotionOverride ?? !SystemParameters.ClientAreaAnimation;
     public static bool HighContrast => HighContrastOverride ?? SystemParameters.HighContrast;
-    public static double Now => FrozenAt ?? Environment.TickCount64 / 1000.0;
+    public static double Now => FrozenAt ?? System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
     public static readonly FontFamily Ui = new("Segoe UI Variable Text, Segoe UI"), Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets"),
         Mono = new("Cascadia Mono, Consolas");

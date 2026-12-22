@@ -75,7 +75,8 @@ internal static class BarMenu
         public MenuItemHost(UIElement content)
         {
             var f = new FrameworkElementFactory(typeof(ContentPresenter));
-            f.SetValue(ContentPresenter.ContentProperty, content);
+            f.SetBinding(ContentPresenter.ContentProperty, new System.Windows.Data.Binding("Tag") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            Tag = content;
             Template = new(typeof(Separator)) { VisualTree = f };
             if (content is TextBlock t) Look.Name(this, t.Text);
         }

@@ -31,7 +31,7 @@ internal sealed class FakeApp(CommandPanel panel, FakeCatalog catalog) : IPanelD
 {
     private int run;
     private bool listening;
-    public Action<string>? Log;
+    public Action<string>? Log = null;
 
     public async void PanelSubmitted(string text)
     {

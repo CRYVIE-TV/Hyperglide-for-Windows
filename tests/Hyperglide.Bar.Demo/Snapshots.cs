@@ -29,6 +29,7 @@ internal static class Snapshots
         Bar("contrast-typing", true, p => p.FocusInput());
         Bar("contrast-confirm", true, p => { Busy(p); _ = p.AgentConfirmAsync("Przenieść 14 plików do Kosza?"); });
         Look.HighContrastOverride = false;
+        OverlaySnapshots.Run();
         Sheets();
     }
 
@@ -104,7 +105,8 @@ internal static class Snapshots
         panel.Model.MaxCardHeight = 420;
         var view = new BarView(panel);
         drive(panel);
-        void Lay() { view.Refresh(false); view.Measure(new(620, 600)); view.Arrange(new(0, 0, 620, Math.Max(100, view.ContentSize.Height + 60))); view.UpdateLayout(); }
+        var host = new Grid { Children = { view } };
+        void Lay() { view.Refresh(false); double h = view.ContentSize.Height + 2 * BarView.Shadow; host.Measure(new(620, h)); host.Arrange(new(0, 0, 620, h)); host.UpdateLayout(); }
         Lay();
         if (seconds > 0)
         {
@@ -122,7 +124,9 @@ internal static class Snapshots
             Lay();
         }
         Walk(view, e => { if (e is FadingScroll f) f.SettleForSnapshot(); });
-        Save("bar-" + name, view, new(620, view.ActualHeight));
+        Walk(view, e => { if (e is LevelBars b) b.InvalidateVisual(); });
+        host.UpdateLayout();
+        Save("bar-" + name, host, new(620, host.ActualHeight));
     }
 
     private static void Walk(DependencyObject o, Action<DependencyObject> visit)
@@ -132,23 +136,26 @@ internal static class Snapshots
     }
 
     /// <summary>Over a backdrop that is half light, half dark, so contrast and the shadow show on both.</summary>
-    public static void Save(string name, Visual visual, Size size, bool backdrop = true)
+    public static void Save(string name, Visual visual, Size size, bool backdrop = true) { foreach (var scale in Scales) SaveAt(name, visual, size, scale, backdrop); }
+
+    public static void SaveAt(string name, Visual visual, Size size, double scale, bool backdrop)
     {
-        foreach (var scale in Scales)
+        var target = new RenderTargetBitmap((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        if (backdrop)
         {
-            var target = new RenderTargetBitmap((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            if (backdrop)
-            {
-                var back = new DrawingVisual();
-                using (var d = back.RenderOpen())
-                    d.DrawRectangle(new LinearGradientBrush([new(Color.FromRgb(236, 238, 242), 0), new(Color.FromRgb(200, 208, 220), 0.5), new(Color.FromRgb(38, 44, 58), 0.5), new(Color.FromRgb(22, 24, 32), 1)], 0), null, new(size));
-                target.Render(back);
-            }
-            target.Render(visual);
-            var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(target) } };
-            using var file = File.Create(Path.Combine(folder, $"{name}@{scale * 100:0}.png"));
-            png.Save(file);
+            var back = new DrawingVisual();
+            using (var d = back.RenderOpen())
+                d.DrawRectangle(new LinearGradientBrush([new(Color.FromRgb(236, 238, 242), 0), new(Color.FromRgb(200, 208, 220), 0.5), new(Color.FromRgb(38, 44, 58), 0.5), new(Color.FromRgb(22, 24, 32), 1)], 0), null, new(size));
+            target.Render(back);
         }
+        target.Render(visual);
+        Write($"{name}@{scale * 100:0}", target);
+    }
+    public static void Write(string name, BitmapSource image)
+    {
+        var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } };
+        using var file = File.Create(Path.Combine(folder, name + ".png"));
+        png.Save(file);
     }
 
     /// <summary>Contact sheets: every state on a few pages, for a quick look.</summary>
