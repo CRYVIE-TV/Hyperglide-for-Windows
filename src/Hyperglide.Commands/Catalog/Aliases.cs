@@ -289,7 +289,7 @@ public static class Aliases
             case LocalCommand.Voice { Command: VoiceCommand.Effort { Level: var level } }: return EffortPreview(level, effortOptions);
             case { } command:
                 // The same action, whether or not its destination was named: both show the phrase that comes first in the sheet.
-                var entry = CommandCatalog.AllEntries.FirstOrDefault(e => e.Expected.WithDestination == command.WithDestination);
+                var entry = CommandCatalog.AllEntries.FirstOrDefault(e => e.Expected.WithDestination() == command.WithDestination());
                 return entry is null ? L10n.Format("alias.preview.local", text)
                     : entry.NeedsConfirmation ? L10n.Format("alias.preview.requires_confirmation", entry.Phrase) : entry.Phrase;
         }

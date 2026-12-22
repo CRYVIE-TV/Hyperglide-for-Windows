@@ -34,14 +34,14 @@ public enum FieldSecurity { Unknown, NotSecure, Password }
 internal static class Desktop
 {
     private const int MaxTextLength = 4_000_000;
-    private static readonly Lazy<CUIAutomation8> Client = new(() =>
+    private static readonly Lazy<CUIAutomation8> Client = new(() => Task.Run(() => // Created in the multithreaded apartment, so that every thread may use it.
     {
         var client = new CUIAutomation8();
         client.ConnectionTimeout = 700; // Milliseconds; the first question to a sleeping browser takes longer than the next ones.
         client.TransactionTimeout = 700;
         client.AutoSetFocus = 0;
         return client;
-    });
+    }).GetAwaiter().GetResult());
     internal static IUIAutomation Automation => Client.Value;
 
     /// <summary>default when the app didn't answer, the element is gone or doesn't support the question.</summary>

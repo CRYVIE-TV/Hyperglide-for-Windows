@@ -630,10 +630,10 @@ public class VoiceGrammarTests
     /// Where T3 is the one in front, a paste without a destination is the short form for it.
     [Fact] public void PasteWithoutADestinationStillMeansTheActiveT3()
     {
-        Equal(paste(2, content: text, scope: texts).WithDestination,
+        Equal(paste(2, content: text, scope: texts).WithDestination(),
                        draftT3(newThread: false, position: 2, content: text, scope: texts, activeT3Only: true));
         foreach (var other in new[] { show, copyEntry(2), draftT3(newThread: true, position: 2), draftT3(newThread: false) })
-            Equal(other.WithDestination, other);
+            Equal(other.WithDestination(), other);
         Equal(LocalCommand.Of(paste(2)).Family(), CommandFamily.ShelfT3);
     }
 

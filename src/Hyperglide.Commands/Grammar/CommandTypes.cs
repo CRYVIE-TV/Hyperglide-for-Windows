@@ -20,7 +20,7 @@ public abstract record NoteCommand
     public sealed record Paste(int Position, NoteContent Content = NoteContent.Entry, NoteScope Scope = NoteScope.All) : NoteCommand;
 
     /// <summary>The command as the T3 Code in front takes it: a paste without a destination becomes the short form for it.</summary>
-    public NoteCommand WithDestination => this is Paste p ? new DraftT3(false, p.Position, p.Content, p.Scope, true) : this;
+    public NoteCommand WithDestination() => this is Paste p ? new DraftT3(false, p.Position, p.Content, p.Scope, true) : this;
 }
 
 /// <summary>Short, anchored voice commands handled without the model.</summary>
@@ -83,7 +83,7 @@ public abstract record LocalCommand
         return EnglishGrammar.Parse(text);
     }
 
-    public LocalCommand WithDestination => this is Voice { Command: VoiceCommand.Note n } ? Of(n.Command.WithDestination) : this;
+    public LocalCommand WithDestination() => this is Voice { Command: VoiceCommand.Note n } ? Of(n.Command.WithDestination()) : this;
     internal bool IsShelfPasteHint => this is Voice { Command: VoiceCommand.ClarifyShelfPaste or VoiceCommand.ClarifyPasteSource };
     public bool ChangesModelOrEffort => this is Voice { Command: VoiceCommand.SelectModel or VoiceCommand.Effort };
 }

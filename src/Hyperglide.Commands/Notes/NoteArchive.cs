@@ -83,7 +83,7 @@ public sealed class NoteArchive(string? root = null, Action<string>? recycle = n
             pending?.Invalidate();
             var temporary = Path.Combine(destination, "note.json.tmp");
             File.WriteAllBytes(temporary, json);
-            File.Move(temporary, Path.Combine(destination, "note.json"), true);
+            Move(() => File.Move(temporary, Path.Combine(destination, "note.json"), true));
             return true;
         }
         if (note.HasImage != image is { Length: > 0 }) throw new NoteException(NoteError.MissingImage);
@@ -95,11 +95,21 @@ public sealed class NoteArchive(string? root = null, Action<string>? recycle = n
             File.WriteAllBytes(Path.Combine(staging, "note.json"), json);
             if (image is not null) File.WriteAllBytes(Path.Combine(staging, "image.jpg"), image);
             pending?.Invalidate();
-            Directory.Move(staging, destination);
+            Move(() => Directory.Move(staging, destination));
         }
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
         return true;
     }, cancel);
+
+    /// <summary>An antivirus or the search indexer may hold a file just written for a moment.</summary>
+    private static void Move(Action move)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { move(); return; }
+            catch (Exception e) when (attempt < 20 && e is (IOException or UnauthorizedAccessException)) { Thread.Sleep(25); }
+        }
+    }
 
     /// <summary>The archived image. Its size is checked before it is read into memory.</summary>
     public Task<byte[]> ImageAsync(Guid id, int maxBytes = MaxImageBytes, CancellationToken cancel = default) => Run(() =>
