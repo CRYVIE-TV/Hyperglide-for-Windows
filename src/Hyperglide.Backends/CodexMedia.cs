@@ -29,6 +29,14 @@ public static class CodexMedia
     /// <summary>Read at the moment a clip starts.</summary>
     public static CodexAccountBinding? CurrentAccountBinding() => AccountBinding(CodexAccountTracker.Shared.Snapshot);
 
+    /// <summary>What to tell the user when AccountBinding gives none.</summary>
+    public static string AccountRefusal(CodexAccountSnapshot s)
+    {
+        if (s.Status?.Kind == CodexAccountStatusKind.ChatGPT) return L10n.Tr("provider.account.changed_during_check");
+        var display = s.Status is { } status ? CodexAccountDisplay.Status(status) : CodexAccountDisplay.NotChecked;
+        return $"{display.Title}. {display.Detail}";
+    }
+
     /// <summary>Sends the prompt, the frames (JPEG, in order) and the sound (a WAV file; empty for none) and returns the
     /// description. Throws CodexException. With account, fails with AccountChanged before anything is sent when Codex has another
     /// account, none, or one it can't confirm; with AccountChangedDuringTurn when that is learned while the clip was out.</summary>

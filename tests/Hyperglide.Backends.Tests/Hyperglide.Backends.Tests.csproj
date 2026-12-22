@@ -9,5 +9,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Hyperglide.Backends\Hyperglide.Backends.csproj" />
+    <ProjectReference Include="..\Hyperglide.Backends.FakeCli\Hyperglide.Backends.FakeCli.csproj" />
   </ItemGroup>
 </Project>

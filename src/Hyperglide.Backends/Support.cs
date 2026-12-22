@@ -8,7 +8,9 @@ namespace Hyperglide.Backends;
 
 internal static class ModuleSetup
 {
+#pragma warning disable CA2255 // A library's strings must be there before anything here is used.
     [ModuleInitializer]
+#pragma warning restore CA2255
     internal static void Register() => L10n.Register(typeof(ModuleSetup).Assembly);
 }
 

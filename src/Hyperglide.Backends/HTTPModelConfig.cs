@@ -467,7 +467,7 @@ public abstract class UserFacingException : Exception
 
 public sealed class HTTPModelSessionException(HTTPModelSessionError error) : UserFacingException
 {
-    public HTTPModelSessionException(HTTPModelSessionErrorKind kind) : this(new HTTPModelSessionError(kind)) { }
+    public HTTPModelSessionException(HTTPModelSessionErrorKind kind, string? provider = null) : this(new HTTPModelSessionError(kind, provider)) { }
     public HTTPModelSessionError Error => error;
     public override string Message => error.Description;
 }

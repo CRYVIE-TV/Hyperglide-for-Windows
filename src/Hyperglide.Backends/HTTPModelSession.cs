@@ -207,6 +207,7 @@ public sealed class HTTPModelSession : IModelSession
     public static async Task<ModelConnectionTest> TestConnectionAsync(HTTPModelConfig config, HttpClient? client = null, CancellationToken cancel = default)
     {
         if (config.ValidationError() is { } problem) return new(false, null, null, problem.Description);
+        if (config.Backend == ModelBackend.OpenCode) return await OpenCodeSession.TestConnectionAsync(config, cancel).ConfigureAwait(false);
         // A neutral probe: no example exchange. Reasoning models spend output tokens before the first visible one; the plan
         // raises the limit further whenever reasoning may be on.
         var probe = config with
@@ -254,6 +255,11 @@ public sealed class HTTPModelSession : IModelSession
         {
             try { return await CodexTransport.ListModelsAsync(cancel).ConfigureAwait(false); }
             catch (CodexException e) { throw new ModelListingException(e.Message); }
+        }
+        if (config.Backend == ModelBackend.OpenCode)
+        {
+            try { return await OpenCodeCLI.ListModelsAsync(cancel).ConfigureAwait(false); }
+            catch (OpenCodeException e) { throw new ModelListingException(e.Message); }
         }
         if (config.EndpointValidationError() is { } problem && (modelsURL is null || problem.Kind != HTTPModelSessionErrorKind.MissingAPIKey))
             throw new ModelListingException(problem.Description);
