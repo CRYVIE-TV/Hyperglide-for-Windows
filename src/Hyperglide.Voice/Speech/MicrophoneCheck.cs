@@ -1,3 +1,4 @@
+using Hyperglide.Core;
 namespace Hyperglide.Voice;
 
 /// <summary>The input test in Settings: a level and a transcript, nothing leaves this class. It has no reference to the agent.
@@ -47,6 +48,6 @@ public sealed class MicrophoneCheck : IMicrophoneCheck
         if (audio is null || !store.IsInstalled(settings.VoiceAccuracy)) return null;
         var outcome = await store.TranscribeAsync(audio, VoiceLanguages.Locale(settings), TimeSpan.FromSeconds(15));
         cancel.ThrowIfCancellationRequested();
-        return outcome.IsText && outcome.Value.Trim() is { Length: > 0 } text ? text : null;
+        return outcome is ModelTranscript.Text t && t.Value.Trim() is { Length: > 0 } text ? text : null;
     }
 }

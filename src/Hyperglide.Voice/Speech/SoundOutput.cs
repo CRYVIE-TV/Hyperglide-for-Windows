@@ -24,6 +24,6 @@ internal sealed class WasapiOutput : ISoundOutput
             await ended.Task.ConfigureAwait(false);
             player.Stop();
         }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException or NAudio.MmException) { }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException) { }
     }, CancellationToken.None);
 }

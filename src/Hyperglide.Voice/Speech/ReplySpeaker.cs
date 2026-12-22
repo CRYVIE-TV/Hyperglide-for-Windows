@@ -1,3 +1,4 @@
+using Hyperglide.Core;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Media.SpeechSynthesis;
 namespace Hyperglide.Voice;

@@ -1,3 +1,4 @@
+using Hyperglide.Core;
 namespace Hyperglide.Voice;
 
 /// <summary>Live dictation that commits on short pauses (a conversation) or on release (a held shortcut). All local.
@@ -36,6 +37,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     private readonly AppSettings settings;
     private readonly VoiceModelStore store;
     private readonly SpeechEnvironment environment;
+    private readonly PerfTrace perf;
     private readonly ReplySpeaker? speaker;
     private readonly AwayObserver? away;
     private readonly SynchronizationContext? context = SynchronizationContext.Current;
@@ -62,7 +64,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     private CancellationTokenSource? commitTimer;
 
     /// <summary>The model's text of the utterance so far, worked out while it is quiet.</summary>
-    private sealed class EarlyTranscript(int voicedWindows, double seconds) { public readonly int VoicedWindows = voicedWindows; public readonly double Seconds = seconds; public TranscriptOutcome? Outcome; }
+    private sealed class EarlyTranscript(int voicedWindows, double seconds) { public readonly int VoicedWindows = voicedWindows; public readonly double Seconds = seconds; public ModelTranscript? Outcome; }
     private EarlyTranscript? early;
     private bool decodingEarly;
     private double voicedBefore;
@@ -89,6 +91,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     internal SpeechListener(AppSettings settings, VoiceModelStore store, SpeechEnvironment environment, ReplySpeaker? speaker = null, AwayObserver? away = null)
     {
         (this.settings, this.store, this.environment, this.speaker, this.away) = (settings, store, environment, speaker, away);
+        perf = environment.Perf;
         settings.PropertyChanged += SettingsChanged;
         if (away is not null) away.Away += UserLeft;
     }
@@ -164,6 +167,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     public async Task StartAsync(SpeechListeningMode mode)
     {
         if (IsListening) Stop();
+        var span = perf.Begin(PerfStage.MicStart);
         int token = ++session;
         this.mode = mode;
         speaker?.Stop();
@@ -198,6 +202,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         }
         finally
         {
+            perf.End(span);
             if (token == session && !IsListening) DiscardHeld(); // A microphone nobody listens to doesn't stay open.
         }
     }
@@ -281,13 +286,14 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         Task<float[]>? tail = null;
         if (hold && audio is not null && sink?.HeardVoiceWithin(VoiceHoldWindow) == true && microphone is not null) tail = RecordTail();
         Stop0();
+        if (parts.Count == 0 && preview.Length == 0 && (audio is null || seconds < ShortestAudio)) return new SpeechCommitResult.Empty();
+        var trace = perf.UtteranceEnded(hold ? PerfMode.Ptt : PerfMode.Conversation);
         if (parts.Count > 0)
         {
-            DeliverHold(parts, audio, tail, whom);
+            DeliverHold(parts, audio, tail, whom, trace);
             return new SpeechCommitResult.Transcribing(preview);
         }
-        if (preview.Length == 0 && (audio is null || seconds < ShortestAudio)) return new SpeechCommitResult.Empty();
-        Deliver(hold ? "" : preview, audio, tail, whom);
+        Deliver(hold ? "" : preview, audio, tail, whom, trace);
         return new SpeechCommitResult.Transcribing(preview);
 
         void Stop0()
@@ -338,7 +344,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         uncommitted = text.Trim();
         if (uncommitted != lastPartial) OnPartial?.Invoke(lastPartial = uncommitted);
         // Punctuation and capitals added after the fact are not new speech and must not push the commit back.
-        var normalized = TranscriptWords.Normalized(uncommitted);
+        var normalized = VoiceLanguages.Normalized(uncommitted);
         if (normalized == lastNormalized) return;
         lastNormalized = normalized;
         if (mode != SpeechListeningMode.Continuous) return;
@@ -375,13 +381,14 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         var (text, whom) = (uncommitted, target);
         double voiced = sink?.Activity.VoicedSeconds ?? 0;
         var audio = recorder.TakeUtterance();
+        var trace = perf.UtteranceEnded(PerfMode.Conversation, sink is null ? null : TimeSpan.FromSeconds(Math.Min(sink.Activity.Silence, 3600)), UtteranceEndReason.FixedPause);
         StartNextUtterance(voiced);
-        Deliver(text, audio, null, whom);
+        Deliver(text, audio, null, whom, trace);
     }
 
     /// <summary>With automatic silence the quiet has the first say; the fixed pause is for when there is none.</summary>
     private bool MayStillBeSpeaking => EndsOnQuiet && sink is not null
-        ? decodingEarly || sink.Activity.Silence < UtteranceEnd.Required(uncommitted)
+        ? decodingEarly || sink.Activity.Silence < UtteranceEnd.Required(uncommitted).Silence.TotalSeconds
         : IsHearingSpeech;
     private bool IsHearingSpeech => sink?.HeardVoiceWithin(VoiceHoldWindow) ?? false;
     private bool EndsOnQuiet => mode == SpeechListeningMode.Continuous && settings.VoiceCommitMode == VoiceCommitMode.Auto && store.IsLoaded(settings.VoiceAccuracy);
@@ -401,37 +408,41 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         if (!IsListening || !EndsOnQuiet || sink is null) return;
         var activity = sink.Activity;
         if (early is not null && early.VoicedWindows != activity.VoicedWindows) early = null;
-        if (activity.VoicedSeconds - voicedBefore < UtteranceEnd.ShortestSpeech - Rounding || activity.Loudest < ClearVoice
-            || activity.Silence < UtteranceEnd.DecodeAfter - Rounding) return;
+        if (activity.VoicedSeconds - voicedBefore < UtteranceEnd.ShortestSpeech.TotalSeconds - Rounding || activity.Loudest < ClearVoice
+            || activity.Silence < UtteranceEnd.DecodeAfter.TotalSeconds - Rounding) return;
         if (early is null)
         {
             if (!decodingEarly) _ = DecodeEarly(activity.VoicedWindows);
             return;
         }
         if (early.Outcome is not { } outcome) return;
-        if (outcome.IsText && outcome.Value.Length == 0 && uncommitted.Length == 0)
+        if (outcome is ModelTranscript.Text { Value.Length: 0 } && uncommitted.Length == 0)
         {
             // A thud or a cough: forgotten, so it isn't decoded again with the next words.
-            if (activity.Silence < UtteranceEnd.Silence - Rounding) return;
+            if (activity.Silence < UtteranceEnd.Silence.TotalSeconds - Rounding) return;
             recorder.EndUtteranceAtPeek();
             StartNextUtterance(activity.VoicedSeconds);
             return;
         }
         var choice = FinalTranscriptDecision.Choose(uncommitted, outcome, early.Seconds);
-        if (!choice.FromModel || activity.Silence < UtteranceEnd.Required(uncommitted, choice.Text) - Rounding) return;
+        if (choice.Source != FinalTranscriptSource.Model) return;
+        var end = UtteranceEnd.Required(uncommitted, choice.Text);
+        if (activity.Silence < end.Silence.TotalSeconds - Rounding) return;
+        var trace = perf.UtteranceEnded(PerfMode.Conversation, TimeSpan.FromSeconds(activity.Silence), end.Reason);
+        perf.Transcript(ModelName, trace);
         NoteTarget();
         var whom = target;
         recorder.EndUtteranceAtPeek();
         StartNextUtterance(activity.VoicedSeconds);
-        if (deliveryTail is null) Emit(choice.Text, delivery, whom);
-        else Enqueue(whom, () => Task.FromResult(choice.Text));
+        if (deliveryTail is null) Emit(choice.Text, delivery, whom, trace);
+        else Enqueue(whom, trace, () => Task.FromResult(choice.Text));
     }
 
     private async Task DecodeEarly(int voicedWindows)
     {
         var audio = recorder.PeekUtterance();
         var mine = early = new(voicedWindows, Seconds(audio));
-        if (audio is null) { mine.Outcome = TranscriptOutcome.AudioUnavailable; return; }
+        if (audio is null) { mine.Outcome = new ModelTranscript.AudioUnavailable(); return; }
         int token = session;
         decodingEarly = true;
         try { mine.Outcome = await store.TranscribeAsync(audio, language, TimeSpan.FromSeconds(15)); }
@@ -444,19 +455,29 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     /// <summary>With live words to fall back on, the final text may only take a moment; without, waiting is all there is.</summary>
     private static TimeSpan Deadline(string live, double seconds) => TimeSpan.FromSeconds(live.Length > 0 ? 0.8 + 0.1 * seconds : 15);
 
-    private void Deliver(string liveText, float[]? audio, Task<float[]>? tail, object? whom)
+    private string ModelName => settings.VoiceAccuracy.ToString();
+    private async Task<T> Timed<T>(Task<T> decode, PerfId? trace)
+    {
+        var span = perf.Begin(PerfStage.AsrDecode, id: trace);
+        try { return await decode; }
+        finally { perf.End(span); }
+    }
+
+    private void Deliver(string liveText, float[]? audio, Task<float[]>? tail, object? whom, PerfId? trace)
     {
         int generation = delivery;
-        Enqueue(whom, async () =>
+        Enqueue(whom, trace, async () =>
         {
             audio = await WithTail(audio, tail);
             if (generation != delivery) return "";
             double seconds = Seconds(audio);
-            var outcome = audio is null ? TranscriptOutcome.AudioUnavailable : await store.TranscribeAsync(audio, language, Deadline(liveText, seconds));
-            if (audio is not null && outcome.Status != TranscriptStatus.TimedOut) Array.Clear(audio);
+            var outcome = audio is null ? new ModelTranscript.AudioUnavailable() : await Timed(store.TranscribeAsync(audio, language, Deadline(liveText, seconds), liveText.Length > 0 ? Deadline(liveText, seconds) : null), trace);
+            if (audio is not null && outcome is not ModelTranscript.TimedOut) Array.Clear(audio);
             // Nothing to fall back on: say so instead of closing the bar silently.
-            if (liveText.Length == 0 && !outcome.IsText) ReportFailure(generation, outcome);
-            return FinalTranscriptDecision.Choose(liveText, outcome, seconds).Text;
+            if (liveText.Length == 0 && outcome is not ModelTranscript.Text) ReportFailure(generation, outcome);
+            var choice = FinalTranscriptDecision.Choose(liveText, outcome, seconds);
+            perf.Transcript(choice.Source == FinalTranscriptSource.Model ? ModelName : "live", trace);
+            return choice.Text;
         });
     }
 
@@ -490,16 +511,16 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     /// <summary>The text of one part; "" when nothing was said in it, null when it couldn't be transcribed.</summary>
     private async Task<string?> Transcribe(float[]? audio)
     {
-        if (audio is null || await store.TranscribeAsync(audio, language, TimeSpan.FromSeconds(15)) is not { IsText: true } outcome) return null;
+        if (audio is null || await store.TranscribeAsync(audio, language, TimeSpan.FromSeconds(15)) is not ModelTranscript.Text outcome) return null;
         var text = outcome.Value.Trim();
         return text.Length == 0 || FinalTranscriptDecision.Implausibility(text, "", Seconds(audio)) is null ? text : null;
     }
 
     /// <summary>All parts as one utterance, or nothing if one is missing.</summary>
-    private void DeliverHold(List<Task<string?>> parts, float[]? last, Task<float[]>? tail, object? whom)
+    private void DeliverHold(List<Task<string?>> parts, float[]? last, Task<float[]>? tail, object? whom, PerfId? trace)
     {
         int generation = delivery;
-        Enqueue(whom, async () =>
+        Enqueue(whom, trace, async () =>
         {
             var texts = new List<string?>();
             foreach (var part in parts)
@@ -509,21 +530,22 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
             }
             last = await WithTail(last, tail);
             if (generation != delivery) return "";
-            if (last is not null && Seconds(last) >= ShortestAudio) texts.Add(await Transcribe(last));
+            if (last is not null && Seconds(last) >= ShortestAudio) texts.Add(await Timed(Transcribe(last), trace));
+            perf.Transcript(ModelName, trace);
             if (texts.Contains(null)) { ReportFailure(generation, null); return ""; }
             return string.Join(' ', texts.Where(t => t!.Length > 0));
         });
     }
 
-    private void ReportFailure(int generation, TranscriptOutcome? outcome)
+    private void ReportFailure(int generation, ModelTranscript? outcome)
     {
-        if (generation == delivery) OnError?.Invoke(L10n.Tr(outcome?.Status == TranscriptStatus.NotReady ? "speech.error.local_not_ready" : "speech.error.local_failure"));
+        if (generation == delivery) OnError?.Invoke(L10n.Tr(outcome is ModelTranscript.NotReady ? "speech.error.local_not_ready" : "speech.error.local_failure"));
     }
 
     // ---- Delivery
 
     /// <summary>Works out an utterance's text and sends it after every earlier one.</summary>
-    private void Enqueue(object? whom, Func<Task<string>> text)
+    private void Enqueue(object? whom, PerfId? trace, Func<Task<string>> text)
     {
         int generation = delivery;
         var previous = deliveryTail;
@@ -537,19 +559,20 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
             {
                 var final = generation == delivery ? await text() : "";
                 if (previous is not null) await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-                Emit(final, generation, whom);
+                Emit(final, generation, whom, trace);
             }
             finally { if (deliveryTail == task) deliveryTail = null; }
         }
     }
 
-    private void Emit(string text, int generation, object? whom)
+    private void Emit(string text, int generation, object? whom, PerfId? trace)
     {
-        if (generation != delivery) return;
+        if (generation != delivery) { perf.Discard(trace); return; }
         text = text.Trim();
-        if (text.Length == 0) { OnCommitEmpty?.Invoke(); return; }
+        if (text.Length == 0) { perf.Discard(trace); OnCommitEmpty?.Invoke(); return; }
+        perf.Mark(PerfMark.TranscriptReady, trace);
         DeliveredTarget = whom;
-        try { OnUtterance?.Invoke(text); }
+        try { perf.Deliver(trace, () => OnUtterance?.Invoke(text)); }
         finally { DeliveredTarget = null; }
         // The bar clears the live words when an utterance arrives: show what's been said since.
         OnPartial?.Invoke(IsListening ? lastPartial : "");

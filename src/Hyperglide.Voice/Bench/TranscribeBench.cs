@@ -1,3 +1,4 @@
+using Hyperglide.Core;
 using System.Diagnostics;
 using NAudio.Wave;
 namespace Hyperglide.Voice;
@@ -11,7 +12,7 @@ public static class TranscribeBench
     {
         public double SpeedFactor => Clips.Sum(c => c.AudioSeconds) / Math.Max(1e-9, Clips.Sum(c => c.DecodeSeconds));
         public double? WordErrorRate => Clips.Where(c => c.Reference is not null).ToList() is { Count: > 0 } known
-            && known.Select(c => Voice.WordErrorRate.Counts(c.Reference!, c.Text)).ToList() is var counts ? (double)counts.Sum(c => c.Errors) / Math.Max(1, counts.Sum(c => c.Words)) : null;
+            && known.Select(c => Core.WordErrorRate.Counts(c.Reference!, c.Text)).ToList() is var counts ? (double)counts.Sum(c => c.Errors) / Math.Max(1, counts.Sum(c => c.Words)) : null;
     }
 
     /// <summary>16 kHz mono from a .wav, .aiff, .mp3, .m4a, .wma or .flac file.</summary>
@@ -53,7 +54,7 @@ public static class TranscribeBench
                 var text = HallucinationGuard.Clean(ScriptGuard.Latinized(raw, language), VoiceMeter.VoicedSeconds(audio));
                 var txt = Path.ChangeExtension(file, ".txt");
                 var reference = File.Exists(txt) ? File.ReadAllText(txt).Trim() : null;
-                clips.Add(new(Path.GetFileNameWithoutExtension(file), (double)audio.Length / Resampler.SpeechRate, seconds, text, reference, reference is null ? null : WordErrorRate.Rate(reference, text)));
+                clips.Add(new(Path.GetFileNameWithoutExtension(file), (double)audio.Length / Resampler.SpeechRate, seconds, text, reference, reference is null ? null : Core.WordErrorRate.Rate(reference, text)));
             }
             return new(spec.DisplayName, engine.Device, load, first, clips);
         }

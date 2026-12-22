@@ -1,3 +1,4 @@
+using Hyperglide.Core;
 namespace Hyperglide.Voice;
 
 /// <summary>Takes captured buffers on the capture thread: works out the input level for the meter, keeps the voice
@@ -33,7 +34,7 @@ internal sealed class SpeechAudioSink
 
     public VoiceActivity Activity { get { lock (gate) return meter.Activity; } }
     /// <summary>More voice than a click or a cough.</summary>
-    public bool HasMeaningfulSpeech => Activity.VoicedSeconds >= UtteranceEnd.ShortestSpeech - 0.001;
+    public bool HasMeaningfulSpeech => Activity.VoicedSeconds >= UtteranceEnd.ShortestSpeech.TotalSeconds - 0.001;
     public void ForgetLoudest() { lock (gate) meter.Activity.Loudest = 0; }
     public bool HeardVoiceWithin(double seconds) { lock (gate) return now() - lastVoice < seconds; }
 

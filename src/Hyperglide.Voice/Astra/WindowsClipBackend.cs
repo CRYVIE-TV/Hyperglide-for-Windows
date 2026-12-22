@@ -119,7 +119,7 @@ internal sealed class WindowsClipBackend : IClipBackend
                 };
                 sound.StartRecording();
             }
-            catch (Exception e) when (e is COMException or InvalidOperationException or NotSupportedException or NAudio.MmException)
+            catch (Exception e) when (e is COMException or InvalidOperationException or NotSupportedException)
             {
                 sound?.Dispose();
                 sound = null;

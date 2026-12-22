@@ -191,11 +191,11 @@ internal sealed class DefaultInputWatcher : IDisposable
         // Off the notification thread: closing the client from its own callback would wait for itself.
         void Report() => ThreadPool.QueueUserWorkItem(_ => changed());
         if (!isChosen)
-            client.DefaultDeviceChanged += (_, e) => { if (e.DataFlow == DataFlow.Capture && e.Role == Role.Communications && e.DeviceId != openedId) Report(); };
+            client.DefaultDeviceChanged += (_, e) => { if (e.Flow == DataFlow.Capture && e.Role == Role.Communications && e.DeviceId != openedId) Report(); };
         client.DeviceStateChanged += (_, e) =>
         {
-            if (e.DeviceId == openedId && e.State != DeviceState.Active) Report();
-            else if (!isChosen && e.DeviceId == chosenId && e.State == DeviceState.Active) Report();
+            if (e.DeviceId == openedId && e.NewState != DeviceState.Active) Report();
+            else if (!isChosen && e.DeviceId == chosenId && e.NewState == DeviceState.Active) Report();
         };
     }
 

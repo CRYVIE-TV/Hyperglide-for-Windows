@@ -1,3 +1,4 @@
+using Hyperglide.Core;
 namespace Hyperglide.Voice;
 
 /// <summary>A source of live words for the current utterance. UI thread.</summary>
@@ -30,7 +31,7 @@ internal sealed class StableWords
     private static int Common(string[] a, string[] b)
     {
         int n = 0;
-        while (n < a.Length && n < b.Length && TranscriptWords.Normalized(a[n]) == TranscriptWords.Normalized(b[n])) n++;
+        while (n < a.Length && n < b.Length && VoiceLanguages.Normalized(a[n]) == VoiceLanguages.Normalized(b[n])) n++;
         return n;
     }
 }
@@ -88,7 +89,7 @@ internal sealed class DecodedLiveWords(UtteranceRecorder recorder, Func<float[],
             bool quiet = activity.Silence >= TrailingQuiet;
             // Once more when it gets quiet: the last word had no end before.
             if (activity.VoicedWindows == decodedWindows && (sawQuiet || !quiet)) continue;
-            if (activity.VoicedSeconds < UtteranceEnd.ShortestSpeech || recorder.Snapshot(from) is not { } snapshot) continue;
+            if (activity.VoicedSeconds < UtteranceEnd.ShortestSpeech.TotalSeconds || recorder.Snapshot(from) is not { } snapshot) continue;
             double seconds = (double)snapshot.Audio.Length / UtteranceRecorder.SampleRate, began = now();
             if (seconds < 0.3) continue;
             int mine = utterance;
