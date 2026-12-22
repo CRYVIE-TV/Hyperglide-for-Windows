@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Hyperglide</AssemblyName>
+    <RootNamespace>Hyperglide.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Strings\*.json" />
+    <ProjectReference Include="..\Hyperglide.Abstractions\Hyperglide.Abstractions.csproj" />
+    <ProjectReference Include="..\Hyperglide.Core\Hyperglide.Core.csproj" />
+    <ProjectReference Include="..\Hyperglide.Backends\Hyperglide.Backends.csproj" />
+    <ProjectReference Include="..\Hyperglide.Contracts\Hyperglide.Contracts.csproj" />
+    <ProjectReference Include="..\Hyperglide.Platform\Hyperglide.Platform.csproj" />
+    <ProjectReference Include="..\Hyperglide.Voice\Hyperglide.Voice.csproj" />
+    <ProjectReference Include="..\Hyperglide.Commands\Hyperglide.Commands.csproj" />
+    <ProjectReference Include="..\Hyperglide.Bar\Hyperglide.Bar.csproj" />
+    <ProjectReference Include="..\Hyperglide.Settings\Hyperglide.Settings.csproj" />
+  </ItemGroup>
+</Project>

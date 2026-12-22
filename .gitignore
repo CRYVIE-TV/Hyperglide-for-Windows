@@ -1,0 +1,9 @@
+bin/
+obj/
+artifacts/
+publish/
+models/
+upstream/
+.vs/
+*.user
+TestResults/

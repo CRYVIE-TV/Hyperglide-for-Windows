@@ -1,0 +1,25 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Hyperglide.Abstractions/Hyperglide.Abstractions.csproj" />
+    <Project Path="src/Hyperglide.App/Hyperglide.App.csproj" />
+    <Project Path="src/Hyperglide.Backends/Hyperglide.Backends.csproj" />
+    <Project Path="src/Hyperglide.Bar/Hyperglide.Bar.csproj" />
+    <Project Path="src/Hyperglide.Commands/Hyperglide.Commands.csproj" />
+    <Project Path="src/Hyperglide.Contracts/Hyperglide.Contracts.csproj" />
+    <Project Path="src/Hyperglide.Core/Hyperglide.Core.csproj" />
+    <Project Path="src/Hyperglide.Platform/Hyperglide.Platform.csproj" />
+    <Project Path="src/Hyperglide.Settings/Hyperglide.Settings.csproj" />
+    <Project Path="src/Hyperglide.Voice/Hyperglide.Voice.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Hyperglide.Abstractions.Tests/Hyperglide.Abstractions.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Backends.Tests/Hyperglide.Backends.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Bar.Tests/Hyperglide.Bar.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Commands.Tests/Hyperglide.Commands.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Contracts.Tests/Hyperglide.Contracts.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Core.Tests/Hyperglide.Core.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Platform.Tests/Hyperglide.Platform.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Settings.Tests/Hyperglide.Settings.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Voice.Tests/Hyperglide.Voice.Tests.csproj" />
+  </Folder>
+</Solution>

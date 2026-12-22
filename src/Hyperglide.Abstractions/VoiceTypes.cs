@@ -1,0 +1,8 @@
+namespace Hyperglide;
+
+/// <summary>Local speech engines. Both run entirely on this PC, so upstream's Apple Speech recipient and its consent
+/// do not exist on Windows. WhisperTurbo replaces upstream's Cohere option ("best").</summary>
+public enum VoiceAccuracy { ParakeetV3, WhisperTurbo }
+
+/// <summary>What ends an utterance in a conversation: real quiet at the microphone, or a fixed pause.</summary>
+public enum VoiceCommitMode { Auto, Fixed }

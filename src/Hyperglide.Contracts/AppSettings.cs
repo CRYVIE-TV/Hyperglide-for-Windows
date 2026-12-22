@@ -1,0 +1,174 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+namespace Hyperglide;
+
+public enum MouseSpeed { Instant, Fast, Balanced, Deliberate }
+public enum ProviderImageMode { Automatic, Always, Never }
+public enum AIActivationState { Unconfigured, Skipped, Activated }
+public enum BarAnchor { Leading, Center, Trailing }
+
+/// <summary>User preferences: %LOCALAPPDATA%\Hyperglide\settings.json, written atomically shortly after a change.
+/// UI thread only. Collections are replaced, never mutated. Provider logic (readiness, activation, catalog) is in
+/// Hyperglide.Settings. An instance with a null path is an in-memory draft or test instance and never writes.</summary>
+public sealed class AppSettings : INotifyPropertyChanged
+{
+    public const string UnselectedModelId = "";
+    public const string AstraClipModelId = "codex/gpt-6.3-astra";
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true, Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private readonly string? path;
+    private readonly JsonObject values;
+    private readonly Dictionary<string, object?> cache = [];
+    private Timer? saveTimer;
+    private readonly Lock gate = new();
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public AppSettings(string? path = null)
+    {
+        this.path = path;
+        values = Load(path);
+    }
+    public static string DefaultPath => Path.Combine(ProductName.DataFolder, "settings.json");
+
+    private static JsonObject Load(string? path)
+    {
+        if (path is null || !File.Exists(path)) return [];
+        try { return JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? []; }
+        catch (JsonException)
+        {
+            File.Copy(path, path + ".damaged", true); // Kept, so nothing the user saved is lost silently.
+            return [];
+        }
+    }
+
+    private T Get<T>(T fallback, [CallerMemberName] string name = "")
+    {
+        if (cache.TryGetValue(name, out var c)) return (T)c!;
+        T value = fallback;
+        if (values[Key(name)] is { } node)
+            try { value = node.Deserialize<T>(Json) ?? fallback; } catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { }
+        cache[name] = value;
+        return value;
+    }
+    private void Put<T>(T value, [CallerMemberName] string name = "")
+    {
+        if (EqualityComparer<T>.Default.Equals(Get(value, name), value) && values.ContainsKey(Key(name))) return;
+        cache[name] = value;
+        lock (gate) values[Key(name)] = JsonSerializer.SerializeToNode(value, Json);
+        PropertyChanged?.Invoke(this, new(name));
+        if (path is not null) (saveTimer ??= new Timer(_ => Flush())).Change(300, Timeout.Infinite);
+    }
+    private static string Key(string name) => JsonNamingPolicy.CamelCase.ConvertName(name);
+
+    /// <summary>Writes pending changes now (also called on exit).</summary>
+    public void Flush()
+    {
+        if (path is null) return;
+        lock (gate)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, values.ToJsonString(Json));
+            File.Move(temp, path, true);
+        }
+    }
+    public AppSettings MakeDraft()
+    {
+        var draft = new AppSettings();
+        lock (gate) foreach (var (k, v) in values) draft.values[k] = v?.DeepClone();
+        return draft;
+    }
+
+    // AI
+    public string Model { get => Get("sonnet"); set => Put(value); }
+    public AIActivationState AiActivationState { get => Get(AIActivationState.Unconfigured); set => Put(value); }
+    public Dictionary<string, string> ProviderBaseUrls { get => Get(new Dictionary<string, string>()); set => Put(value); }
+    public Dictionary<string, ProviderImageMode> ProviderImageModes { get => Get(new Dictionary<string, ProviderImageMode>()); set => Put(value); }
+    /// <summary>Last model per provider id ("claude" for Claude Code), without the provider prefix.</summary>
+    public Dictionary<string, string> ProviderModels { get => Get(new Dictionary<string, string>()); set => Put(value); }
+    public HashSet<string> HiddenProviders { get => Get(new HashSet<string>()); set => Put(value); }
+    public HashSet<string> SavedProviders { get => Get(new HashSet<string>()); set => Put(value); }
+    public string Effort { get => Get("low"); set => Put(value); }
+    public Dictionary<string, string> CodexEfforts { get => Get(new Dictionary<string, string>()); set => Put(value); }
+    public Dictionary<string, string> LearnedReasoningEfforts { get => Get(new Dictionary<string, string>()); set => Put(value); }
+    public string CustomInstructions { get => Get(""); set => Put(value); }
+    public string ClaudePath { get => Get(""); set => Put(value); }
+    public string CodexPath { get => Get(""); set => Put(value); }
+    public ScreenshotPolicy ScreenshotPolicy { get => Get(ScreenshotPolicy.Auto); set => Put(value); }
+    /// <summary>1024, 1280 or 1568.</summary>
+    public int ScreenshotWidth { get => Get(1280) is 1024 or 1280 or 1568 ? Get(1280) : 1280; set => Put(value); }
+    public bool CropScreenshotsToWindow { get => Get(true); set => Put(value); }
+    public int MaxStepsPerTask { get => Math.Clamp(Get(80), 1, 500); set => Put(value); }
+    public bool InstantCommands { get => Get(true); set => Put(value); }
+    public bool ModelInterpretsCommands { get => Get(true); set => Put(value); }
+    public bool HasSeenInterpretationNotice { get => Get(false); set => Put(value); }
+
+    // Voice
+    /// <summary>"pl", "en-US", …; "" = the Windows display language.</summary>
+    public string VoiceLocale { get => Get(""); set => Put(value); }
+    public string VoiceInputDeviceId { get => Get(""); set => Put(value); }
+    public string VoiceInputDeviceName { get => Get(""); set => Put(value); }
+    public bool PushToTalk { get => Get(true); set => Put(value); }
+    public VoiceCommitMode VoiceCommitMode { get => Get(VoiceCommitMode.Auto); set => Put(value); }
+    public double VoiceCommitPause { get => Math.Clamp(Get(0.7), 0.3, 5); set => Put(value); }
+    public VoiceAccuracy VoiceAccuracy { get => Get(VoiceAccuracy.ParakeetV3); set => Put(value); }
+    public bool SpeakReplies { get => Get(false); set => Put(value); }
+
+    // Commands
+    public List<CommandAlias> CommandAliases { get => Get(new List<CommandAlias>()); set => Put(value); }
+    public HashSet<CommandFamily> DisabledCommands { get => Get(new HashSet<CommandFamily>()); set => Put(value.Where(f => f.CanBeDisabled()).ToHashSet()); }
+
+    // Shortcuts ("" = switched off)
+    public string HotKeyText { get => Get(HotKeyCombo.ControlAltSpace.StorageString); set => Put(value); }
+    public string ConversationHotKeyText { get => Get(HotKeyCombo.ControlAltD.StorageString); set => Put(value); }
+    public string AstraClipHotKeyText { get => Get(HotKeyCombo.ControlAltV.StorageString); set => Put(value); }
+    public HotKeyCombo? HotKey(ShortcutRole role) => role switch
+    {
+        ShortcutRole.Glide => HotKeyCombo.Parse(HotKeyText) ?? HotKeyCombo.ControlAltSpace,
+        ShortcutRole.Conversation => HotKeyCombo.Parse(ConversationHotKeyText),
+        _ => HotKeyCombo.Parse(AstraClipHotKeyText),
+    };
+    public void SetHotKey(ShortcutRole role, HotKeyCombo? combo)
+    {
+        var s = combo?.StorageString ?? "";
+        if (role == ShortcutRole.Glide) { if (combo is not null) HotKeyText = s; }
+        else if (role == ShortcutRole.Conversation) ConversationHotKeyText = s;
+        else AstraClipHotKeyText = s;
+    }
+
+    // Astra clips
+    public bool AstraClipConsent { get => Get(false); set => Put(value); }
+
+    // Behavior
+    public MouseSpeed MouseSpeed { get => Get(MouseSpeed.Fast); set => Put(value); }
+    public bool KeepAnnotations { get => Get(false); set => Put(value); }
+    public bool DismissOnMouseMove { get => Get(true); set => Put(value); }
+    public bool PresentationMode { get => Get(false); set => Put(value); }
+    public bool PauseOnUserInput { get => Get(true); set => Put(value); }
+    public bool ConfirmEveryChange { get => Get(false); set => Put(value); }
+    public BarAnchor BarAnchor { get => Get(BarAnchor.Center); set => Put(value); }
+    public bool HasCompletedOnboarding { get => Get(false); set => Put(value); }
+    public InterfaceLanguage InterfaceLanguage { get => Get(InterfaceLanguage.System); set { Put(value); if (path is not null) L10n.SetSelection(value); } }
+
+    // Recording (OBS Studio WebSocket; the password is in ISecretStore under "obs-websocket")
+    public string ObsAddress { get => Get("ws://127.0.0.1:4455"); set => Put(value); }
+
+    public bool IsAIActivated => AiActivationState == AIActivationState.Activated;
+    public string BarModelId => IsAIActivated ? Model : UnselectedModelId;
+    public static TimeSpan GlideDuration(MouseSpeed s) => TimeSpan.FromMilliseconds(s switch { MouseSpeed.Instant => 0, MouseSpeed.Fast => 70, MouseSpeed.Balanced => 180, _ => 450 });
+
+    public AgentSettings AgentSettings(ConnectionIdentity? connection = null) => new()
+    {
+        Model = Model, Effort = Effort, MaxStepsPerTask = MaxStepsPerTask, ScreenshotPolicy = ScreenshotPolicy,
+        CustomInstructions = CustomInstructions, ClaudePath = ClaudePath, InstantCommands = InstantCommands,
+        AiActivated = IsAIActivated, Connection = connection,
+    };
+}
