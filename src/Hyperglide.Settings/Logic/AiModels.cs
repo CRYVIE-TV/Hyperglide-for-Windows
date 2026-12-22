@@ -188,7 +188,8 @@ public sealed class AiModels : IModelCatalog
         if (settings.IsAISkipped() || ModelChoice.ApiPreset(modelId) is not { } p) return null;
         return Config(settings, modelId, RequestKey(p), systemPrompt);
     }
-    internal static HTTPModelConfig? Config(AppSettings s, string modelId, string key, string systemPrompt = "")
+    /// <summary>The same for a key read elsewhere; "" compares connections without reading one.</summary>
+    public static HTTPModelConfig? Config(AppSettings s, string modelId, string key, string systemPrompt = "")
     {
         if (ModelChoice.ApiPreset(modelId) is not { } p) return null;
         var model = ModelChoice.ApiModel(modelId).Trim();

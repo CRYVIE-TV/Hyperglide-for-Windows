@@ -1,0 +1,88 @@
+using System.Windows;
+using System.Windows.Threading;
+using Hyperglide.Core;
+namespace Hyperglide.App;
+
+internal static class Program
+{
+    /// <summary>One instance per user session and data folder; a second start shows the first one's bar.</summary>
+    private static string InstanceName => "Hyperglide-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(ProductName.DataFolder.ToUpperInvariant())))[..16];
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        L10n.SetSelection(new AppSettings(AppSettings.DefaultPath).InterfaceLanguage);
+        AppNotes.LoadCustom();
+        if (DebugModes.Requested(args) is { } mode)
+        {
+#if DEBUG
+            return DebugModes.Run(mode, args);
+#else
+            // They act with the app's own rights and saved keys: no other program may start a release build that way.
+            Console.Error.WriteLine($"{mode} is only available in debug builds.");
+            return 2;
+#endif
+        }
+
+        using var instance = new Mutex(false, @"Local\" + InstanceName);
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + InstanceName + "-show");
+        bool owned;
+        // After "restart as administrator" the old instance is still closing.
+        try { owned = instance.WaitOne(args.Contains("--restarted") ? TimeSpan.FromSeconds(15) : TimeSpan.Zero); }
+        catch (AbandonedMutexException) { owned = true; }
+        if (!owned)
+        {
+            if (!args.Contains("--login")) show.Set();
+            return 0;
+        }
+
+        try
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.DispatcherUnhandledException += (_, e) => { AppLog.Error("Unhandled", e.Exception); e.Handled = true; };
+            AppDomain.CurrentDomain.UnhandledException += (_, e) => AppLog.Error("Fatal", e.ExceptionObject as Exception);
+            TaskScheduler.UnobservedTaskException += (_, e) => { AppLog.Error("Unobserved", e.Exception); e.SetObserved(); };
+            Hyperglide? running = null;
+            app.Startup += (_, _) =>
+            {
+                try { running = new Hyperglide(); running.Launch(args.Contains("--login")); }
+                catch (Exception e)
+                {
+                    AppLog.Error("Launch", e);
+                    MessageBox.Show(e.Message, Brand.Name, MessageBoxButton.OK, MessageBoxImage.Error);
+                    app.Shutdown(1);
+                }
+            };
+            app.SessionEnding += (_, _) => running?.Dispose();
+            app.Exit += (_, _) => running?.Dispose();
+            var waiting = ThreadPool.RegisterWaitForSingleObject(show,
+                (_, _) => app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => running?.ShowPanel()), null, Timeout.Infinite, false);
+            int code = app.Run();
+            waiting.Unregister(null);
+            return code;
+        }
+        finally { instance.ReleaseMutex(); }
+    }
+}
+
+/// <summary>%LOCALAPPDATA%\Hyperglide\Logs\app.log: errors only, never what was said, typed or seen.</summary>
+internal static class AppLog
+{
+    private const long MaxBytes = 1_000_000;
+    private static readonly Lock Gate = new();
+    public static string File => Path.Combine(ProductName.DataFolder, "Logs", "app.log");
+
+    public static void Error(string where, Exception? e) => Write($"{where}: {e}");
+    public static void Write(string line)
+    {
+        lock (Gate)
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(File)!);
+                if (new FileInfo(File) is { Exists: true, Length: > MaxBytes }) System.IO.File.Move(File, File + ".old", true);
+                System.IO.File.AppendAllText(File, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {line}{Environment.NewLine}");
+            }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+    }
+}

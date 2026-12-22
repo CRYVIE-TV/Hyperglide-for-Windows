@@ -120,6 +120,10 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
 
     /// <summary>Gives up the model being checked (Escape or Cancel). The previous model and the draft stay.</summary>
     public Action? CancelModelCheck { get; set; }
+    /// <summary>Asked before Try again repeats what is shown (AgentController.MayRepeatWhatIsShown).</summary>
+    public Func<bool>? MayRetry { get; set; }
+    /// <summary>Words on show that aren't sent yet: live, or being finished.</summary>
+    public string? Heard => Model.LiveTranscript ?? Model.SettlingTranscript;
     /// <summary>What a task would be held with now, so words restored after a changed connection never go to yet another one.</summary>
     public Func<ConnectionIdentity?>? CurrentConnection { get; set; }
     /// <summary>The bar is about to take the keyboard: the last moment to see where the user worked.</summary>
@@ -691,6 +695,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
     internal void Retry()
     {
         if (IsCheckingModel || Model.RetryInstruction is not { } instruction) return;
+        if (MayRetry?.Invoke() == false) return; // It was said on another connection; the conversation is gone.
         Model.ErrorDismissed = true;
         Delegate?.PanelSubmitted(instruction);
         ResignKeyFocus();
