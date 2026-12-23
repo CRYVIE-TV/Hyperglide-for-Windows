@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Hyperglide.Core;
+using Hyperglide.Voice;
 namespace Hyperglide.App;
 
 internal static class Program
@@ -50,10 +51,23 @@ internal static class Program
             // For graphics drivers or remote displays that leave WPF windows blank.
             if (args.Contains("--software-rendering")) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            app.DispatcherUnhandledException += (_, e) => { AppLog.Error("Unhandled", e.Exception); e.Handled = true; };
+            Hyperglide? running = null;
+            var errors = new RepeatedErrors(() => Environment.TickCount64 / 1000.0);
+            app.DispatcherUnhandledException += (_, e) =>
+            {
+                e.Handled = true;
+                switch (errors.Report(e.Exception))
+                {
+                    case RepeatedErrors.Verdict.Log: AppLog.Error("Unhandled", e.Exception); break;
+                    case RepeatedErrors.Verdict.Break:
+                        AppLog.Write("Unhandled, again and again: " + e.Exception.Message);
+                        running?.WindowFails();
+                        break;
+                }
+            };
+            VoiceLog.Written += AppLog.Write;
             AppDomain.CurrentDomain.UnhandledException += (_, e) => AppLog.Error("Fatal", e.ExceptionObject as Exception);
             TaskScheduler.UnobservedTaskException += (_, e) => { AppLog.Error("Unobserved", e.Exception); e.SetObserved(); };
-            Hyperglide? running = null;
             app.Startup += (_, _) =>
             {
                 try { running = new Hyperglide(); running.Launch(args.Contains("--login")); }

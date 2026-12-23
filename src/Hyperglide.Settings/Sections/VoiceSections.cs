@@ -19,11 +19,13 @@ internal sealed class VoiceSection : Section
         test = new(Services.Microphone, Settings, Services.VoiceModels, () => Services.Permissions.State(PermissionKind.Microphone));
         test.Changed += Refresh;
         devices = test.Devices();
+        watch = Services.Microphone.Watch(Reload);
         if (Services.Jarvis is { } jarvis) jarvis.Changed += Refresh;
         if (Services.Owner is { } owner) { sample = new(owner, Settings, () => Services.Permissions.State(PermissionKind.Microphone)); owner.Changed += Refresh; sample.Changed += Refresh; }
     }
+    private readonly IDisposable? watch;
     private readonly VoiceSample? sample;
-    public override void Dispose() { if (Services.Jarvis is { } jarvis) jarvis.Changed -= Refresh; if (sample is not null) { Services.Owner!.Changed -= Refresh; sample.Changed -= Refresh; sample.Cancel(); } test.Changed -= Refresh; test.Cancel(); }
+    public override void Dispose() { watch?.Dispose(); if (Services.Jarvis is { } jarvis) jarvis.Changed -= Refresh; if (sample is not null) { Services.Owner!.Changed -= Refresh; sample.Changed -= Refresh; sample.Cancel(); } test.Changed -= Refresh; test.Cancel(); }
 
     public override FrameworkElement Build(Live l)
     {
@@ -46,6 +48,9 @@ internal sealed class VoiceSection : Section
                 l.Row(() => L10n.Tr("settings.voice.language_label"), l.Combo(LanguageOptions, () => s.VoiceLocale, v => s.VoiceLocale = v, "voice.language")),
                 l.Row(() => L10n.Tr("settings.voice.microphone_label"), l.Combo(MicrophoneOptions, () => s.VoiceInputDeviceId, PickMicrophone, "voice.microphone", 300)),
                 l.Slot(() => IsMissing(), _ => IsMissing() ? l.Row(() => L10n.Tr("settings.voice.mic_using_now"), l.Detail(() => VoiceCopy.ActiveMicrophone(s.VoiceInputDeviceId, s.VoiceInputDeviceName, devices))) : null),
+                l.Slot(() => (VoiceCopy.OtherMicrophone(s.VoiceInputDeviceId, devices), L10n.Language), i => VoiceCopy.OtherMicrophone(s.VoiceInputDeviceId, devices) is not { } other ? null
+                    : i.Banner(() => Glyphs.Warning, () => Tone.Warning, () => L10n.Tr("settings.voice.mic_other_title"), () => other,
+                        Ui.Actions(i.Button(() => L10n.Tr("settings.voice.mic_follow"), () => PickMicrophone(""), id: "voice.microphone.follow")))),
                 MicrophoneTestRow.Create(l, test, Reload)));
     }
 

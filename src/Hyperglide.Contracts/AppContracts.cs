@@ -211,6 +211,8 @@ public sealed record AudioInputDevice(string Id, string Name, bool IsDefault);
 public interface IMicrophoneCheck
 {
     IReadOnlyList<AudioInputDevice> Devices();
+    /// <summary>Calls back on the UI thread when an input comes, goes or becomes Windows' default, until disposed.</summary>
+    IDisposable? Watch(Action changed) => null;
     Task<string?> RunAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel);
 }
 

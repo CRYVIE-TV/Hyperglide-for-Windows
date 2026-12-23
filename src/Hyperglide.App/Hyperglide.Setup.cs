@@ -123,7 +123,8 @@ internal sealed partial class Hyperglide : IModelStartState
         hintRevision++;
         showsHint = text is not null;
         showsCodexHint = false;
-        panel.SetSetupHint(text, title, action);
+        if (text is null && microphoneProblem is { } other) panel.SetSetupHint(other.Text, other.Title, FollowWindowsMicrophone);
+        else panel.SetSetupHint(text, title, action);
     }
 
     /// <summary>While a hint shows, checked again (at most every few seconds) when the bar opens or a task ends.</summary>

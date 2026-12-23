@@ -83,6 +83,9 @@ internal sealed class FakeMicrophone : IMicrophoneCheck
     public List<AudioInputDevice> All = [new("1", "Headset (Jabra Evolve2 65)", true), new("2", "Microphone Array (Realtek Audio)", false)];
     public Func<Action<float>, CancellationToken, Task<string?>> Run = (level, _) => { level(0.4f); return Task.FromResult<string?>("nowa karta"); };
     public IReadOnlyList<AudioInputDevice> Devices() => All;
+    public Action? Changed;
+    public IDisposable? Watch(Action changed) { Changed = changed; return new Ending(() => Changed = null); }
+    private sealed class Ending(Action end) : IDisposable { public void Dispose() => end(); }
     public Task<string?> RunAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel) => Run(onLevel, cancel);
 }
 

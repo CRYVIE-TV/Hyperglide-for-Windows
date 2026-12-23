@@ -23,8 +23,9 @@ internal static class Look
     public static bool HighContrast => HighContrastOverride ?? SystemParameters.HighContrast;
     public static double Now => FrozenAt ?? System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
+    /// <summary>Only fonts that Windows itself installs: one that comes with a Store app (Cascadia, with Windows Terminal) loses its file when that app is updated, and every text in it then fails.</summary>
     public static readonly FontFamily Ui = new("Segoe UI Variable Text, Segoe UI"), Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets"),
-        Mono = new("Cascadia Mono, Consolas");
+        Mono = new("Consolas, Courier New");
     /// <summary>Near-black: the readable text on the accent.</summary>
     public static readonly Brush OnAccentInk = Solid(0xFF1A0E08);
 

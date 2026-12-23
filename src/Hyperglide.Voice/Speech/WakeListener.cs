@@ -30,6 +30,7 @@ public sealed class WakeListener : IDisposable
     private const double CommandWait = 8, LongestCommand = 300, AnswerWait = 12, LongestAnswer = 5;
     /// <summary>Someone else talks on without a pause: after this it is listened to again, for the user may have joined in.</summary>
     private const double StrangerSeconds = 5;
+    private const int MostFailedSwitches = 3;
     private const double ReopenFirst = 0.5, ReopenMost = 30;
 
     private readonly AppSettings settings;
@@ -55,6 +56,9 @@ public sealed class WakeListener : IDisposable
     private double voicedBefore, retryAt, giveUpAt, reopenAfter = ReopenFirst;
     private double? began;
     private int failedWindows;
+    /// <summary>An instruction or an answer goes on with another microphone: what the last one had heard, and how often the next couldn't be opened.</summary>
+    private VoiceActivity? carried;
+    private int failedSwitches;
     private bool openingRead, named;
     /// <summary>What is being heard began while a reply was read aloud, so it may be that voice; and whether that voice is known to reach the microphone.</summary>
     private bool overReply, hearsReplies;
@@ -147,7 +151,8 @@ public sealed class WakeListener : IDisposable
     {
         switch (e.PropertyName)
         {
-            case nameof(AppSettings.VoiceInputDeviceId): case nameof(AppSettings.VoiceAccuracy): case nameof(AppSettings.VoiceLocale): case nameof(AppSettings.CancelEcho): CancelCommand(); Close(); Sync(); break;
+            case nameof(AppSettings.VoiceInputDeviceId): case nameof(AppSettings.CancelEcho): if (call is null) { Switch(); Sync(); } break;
+            case nameof(AppSettings.VoiceAccuracy): case nameof(AppSettings.VoiceLocale): CancelCommand(); Close(); Sync(); break;
             case nameof(AppSettings.WakeWord): if (!settings.WakeWord) CancelCommand(); Sync(); break;
         }
     }
@@ -172,22 +177,26 @@ public sealed class WakeListener : IDisposable
     {
         var phone = call;
         var newSink = new SpeechAudioSink(recorder, Post, environment.Now, Level, Heard, muted: () => phone is null && (IsMicrophoneTaken() || speaker?.IsAudible == true && !settings.WakeWord)) { CancelsEcho = settings.CancelEcho };
+        bool goesOn = carried is not null;
+        if (carried is { } before) newSink.Continue(before);
         var h = held = new HeldMicrophone(settings.VoiceInputDeviceId, newSink, environment.MicrophoneQueue, phone is null ? environment.OpenMicrophone : (_, sink, _) => new CallMicrophone(phone, sink));
         try
         {
             var opened = await h.Opened;
             if (held != h) return;
             (held, microphone, sink, reopenAfter) = (null, opened, newSink, ReopenFirst);
-            opened.Interrupted += () => Post(() => { if (microphone == opened) { Close(); _ = Reopen(); } });
-            Forget();
+            opened.Interrupted += () => Post(() => { if (microphone == opened) { Switch(); _ = Reopen(); } });
+            (carried, failedSwitches) = (null, 0);
+            if (!goesOn) Forget();
             live?.Attach(newSink);
-            if (!opened.IsRunning) { Close(); _ = Reopen(); }
+            if (!opened.IsRunning) { Switch(); _ = Reopen(); }
         }
         catch (Exception)
         {
             if (held != h) return;
             h.Close();
-            CancelCommand(); // Nothing is heard any more, and nothing would end it.
+            // Right after a change the new device can be briefly unusable; then nothing is heard any more, and nothing would end it.
+            if (!goesOn || ++failedSwitches > MostFailedSwitches) { carried = null; CancelCommand(); recorder.Erase(); }
             // Unplugged, or another program holds it: quietly tried again, less and less often.
             await environment.Sleep(reopenAfter);
             reopenAfter = Math.Min(ReopenMost, reopenAfter * 2);
@@ -195,6 +204,20 @@ public sealed class WakeListener : IDisposable
             held = null;
             Sync();
         }
+    }
+
+    /// <summary>Another microphone, or this one is gone: a conversation stays open, and what is being said goes on with the next.</summary>
+    private void Switch()
+    {
+        if (phase == Phase.Waiting && began is null || carried is null && sink is null) { Close(); return; }
+        carried ??= sink!.Activity;
+        held?.Close();
+        held = null;
+        sink?.Close();
+        sink = null;
+        if (microphone is not { } running) return;
+        microphone = null;
+        environment.MicrophoneQueue.Run(running.Close);
     }
 
     private async Task Reopen() { await environment.Sleep(ReopenFirst); Sync(); }
@@ -211,6 +234,7 @@ public sealed class WakeListener : IDisposable
             environment.MicrophoneQueue.Run(running.Close);
         }
         recorder.Erase();
+        (carried, failedSwitches) = (null, 0);
         parts.Clear();
         turn++;
         (stranger, firstPartIsOwner) = (false, null);

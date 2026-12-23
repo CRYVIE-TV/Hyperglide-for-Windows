@@ -427,6 +427,50 @@ public class WakeListenerTests
     });
 
     [Fact]
+    public void AnotherMicrophoneTakesOverInTheMiddleOfAnInstruction() => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Say("Jarvis otwórz notatnik");
+        var before = rig.Microphone;
+        rig.Settings.VoiceInputDeviceId = "sonar";
+        await Ui.Until(() => b.Wake.IsOpen && rig.Microphone != before);
+        Assert.True(before.IsClosed && rig.OpenInputs == 1);
+        await rig.Say("i zapisz plik");
+        await rig.Listen(4);
+        Assert.Equal(["called", "> Otwórz notatnik i zapisz plik"], b.Log);
+        Assert.True(b.Wake.IsConversing);
+        rig.Settings.VoiceInputDeviceId = ""; // Between two instructions the conversation stays open.
+        await Ui.Until(() => b.Wake.IsOpen);
+        Assert.True(b.Wake.IsConversing);
+        await rig.Room();
+        await rig.Say("wyślij go do Ani");
+        await rig.Listen(4);
+        Assert.Equal("> wyślij go do Ani", b.Log[^1]);
+    });
+
+    [Fact]
+    public void ALostMicrophoneIsReplacedOrTheInstructionEnds() => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Say("Jarvis otwórz notatnik");
+        rig.OpenFails = new SpeechException(SpeechProblem.NoInputDevice);
+        rig.Microphone.Break();
+        await rig.Run(1.2);
+        rig.OpenFails = null;
+        await rig.Run(3);
+        await Ui.Until(() => b.Wake.IsOpen);
+        await rig.Room();
+        await rig.Listen(4);
+        Assert.Equal(["called", "> Otwórz notatnik"], b.Log);
+        await rig.Say("i zapisz plik");
+        rig.OpenFails = new SpeechException(SpeechProblem.NoInputDevice);
+        rig.Microphone.Break();
+        await rig.Run(30);
+        Assert.Equal("gave up", b.Log[^1]); // Said, not just silent.
+        Assert.False(b.Wake.IsConversing);
+    });
+
+    [Fact]
     public void ALongTaskClosesTheConversationUntilItsReply() => On(async (b, rig) =>
     {
         b.Wake.IsBusy = () => true;
@@ -793,6 +837,45 @@ public class EchoTests
     {
         var (before, after) = Run(drift);
         Assert.True(after < before / 100, $"{before} -> {after}");
+    }
+
+    /// <summary>A game on one output of the mixer, a call on another, both heard by the microphone.</summary>
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public void EveryOutputOfAMixerIsTakenOut(bool both)
+    {
+        using var filter = EchoFilter.Create()!;
+        var random = new Random(2);
+        int total = 8 * 48_000, delay = 40 * 48;
+        float[] Make(double pace) => [.. Enumerable.Range(0, total).Select(i => (float)((random.NextDouble() - 0.5) * 0.5 * Math.Max(0, Math.Sin(i / pace))))];
+        var (game, chat) = (Make(5000), Make(3100));
+        double before = 0, after = 0;
+        for (int at = 0; at + Step <= total; at += Step)
+        {
+            long time = 50_000_000 + at * 10_000_000L / 48_000;
+            filter.Played(game.AsSpan(at, Step), 1, 48_000, time);
+            if (both) filter.Played(chat.AsSpan(at, Step), 1, 48_000, time, 1);
+            var heard = new float[Step];
+            for (int i = 0; i < Step; i++) heard[i] = at + i >= delay ? (game[at + i - delay] + chat[at + i - delay]) * 0.4f : 0;
+            if (at >= total / 2) before += heard.Sum(x => (double)x * x);
+            var clean = filter.Heard(heard, 1, 48_000, time);
+            if (at >= total / 2) after += clean.Sum(x => (double)x * x) * 3;
+        }
+        if (both) Assert.True(after < before / 100, $"{before} -> {after}"); else Assert.True(after > before / 20, $"{before} -> {after}");
+    }
+
+    [Fact]
+    public void TheMixersOtherChannelsAreHeardButNeverTheMicrophones()
+    {
+        const string sonar = "SteelSeries Sonar Virtual Audio Device";
+        MixerOutputs.Endpoint E(string id, string name, string device) => new(id, $"{name} ({device})", device);
+        MixerOutputs.Endpoint[] all = [E("g", "SteelSeries Sonar - Gaming", sonar), E("c", "SteelSeries Sonar - Chat", sonar), E("m", "SteelSeries Sonar - Media", sonar), E("a", "SteelSeries Sonar - Aux", sonar),
+            E("mic", "SteelSeries Sonar - Microphone", sonar), E("s", "SteelSeries Sonar - Stream", sonar), E("n", "Głośniki", "NCX"), E("r", "Głośniki", "Realtek(R) Audio"), E("d", "Realtek Digital Output", "Realtek(R) Audio")];
+        string[] inputs = [$"SteelSeries Sonar - Microphone ({sonar})", $"SteelSeries Sonar - Stream ({sonar})", "Mikrofon (NCX)"];
+        Assert.Equal(["g", "c", "a"], MixerOutputs.Others("m", all, inputs));
+        Assert.Equal(["g", "c", "a"], MixerOutputs.Others("m", all, []));
+        Assert.Empty(MixerOutputs.Others("r", all, inputs)); // An ordinary sound card is one output.
+        Assert.Empty(MixerOutputs.Others("?", all, inputs));
     }
 
     [Fact]

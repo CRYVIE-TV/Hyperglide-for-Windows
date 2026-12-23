@@ -337,6 +337,17 @@ public sealed class OnboardingWindow(SettingsServices services) : IOnboardingWin
     /// <summary>The user pressed Start; the window is closing.</summary>
     public event Action? Finished;
     public bool IsOpen => window is not null;
+    private bool failed;
+    /// <summary>It can't be drawn: closed without asking. False when it wasn't open.</summary>
+    public bool Drop()
+    {
+        if (window is not { } w) return false;
+        failed = true;
+        w.Content = null;
+        w.Close();
+        failed = false;
+        return true;
+    }
 
     public void Show()
     {
@@ -352,7 +363,7 @@ public sealed class OnboardingWindow(SettingsServices services) : IOnboardingWin
         L10n.Changed += Retitle;
         v.Finished += () => finished = true;
         v.CloseRequested += () => { leaving = true; w.Close(); };
-        w.Closing += (_, e) => { if (!leaving && !v.MayClose()) e.Cancel = true; };
+        w.Closing += (_, e) => { if (!failed && !leaving && !v.MayClose()) e.Cancel = true; };
         w.Activated += (_, _) => v.Revalidate();
         w.Deactivated += (_, _) => services.Shortcuts.EndRecording();
         w.Loaded += (_, _) => v.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));

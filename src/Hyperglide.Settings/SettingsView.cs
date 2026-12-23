@@ -277,6 +277,17 @@ public sealed class SettingsWindow(SettingsServices services) : ISettingsWindow
         view!.Navigate(section, target);
     }
     public void Close() => view?.RequestClose();
+    private bool failed;
+    /// <summary>It can't be drawn: closed without asking. False when it wasn't open.</summary>
+    public bool Drop()
+    {
+        if (window is not { } w) return false;
+        failed = true;
+        w.Content = null; // At once, or it is drawn again before it closes.
+        w.Close();
+        failed = false;
+        return true;
+    }
 
     private void Create(SettingsSection start)
     {
@@ -292,7 +303,7 @@ public sealed class SettingsWindow(SettingsServices services) : ISettingsWindow
         v.CloseRequested += () => { leaving = true; w.Close(); };
         w.Closing += (_, e) =>
         {
-            if (!leaving && !v.MayClose()) e.Cancel = true;
+            if (!failed && !leaving && !v.MayClose()) e.Cancel = true;
             else if (!w.RestoreBounds.IsEmpty) place = w.RestoreBounds; // Empty once closed.
         };
         w.Activated += (_, _) => v.Center.Revalidate();

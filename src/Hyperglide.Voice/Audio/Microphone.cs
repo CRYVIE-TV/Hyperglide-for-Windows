@@ -59,9 +59,12 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
             running = true;
             recorder.StartRecording();
             watcher = new(deviceId, device.ID, isChosen, Interrupt);
+            VoiceLog.State("Microphone", $"{DeviceName}, {format.SampleRate} Hz, {format.Channels} ch{(isChosen || deviceId.Trim().Length == 0 ? "" : " (the chosen one isn't connected)")}");
         }
+        catch (SpeechException e) { VoiceLog.State("Microphone", "couldn't be opened: " + e.Problem); throw; }
         catch (Exception e) when (e is not (SpeechException or OperationCanceledException))
         {
+            VoiceLog.State("Microphone", $"{DeviceName ?? "?"} couldn't be opened: {e.GetType().Name} 0x{e.HResult:X8} {e.Message}");
             recorder?.Dispose();
             played?.Dispose();
             echo?.Dispose();
@@ -139,14 +142,14 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
 }
 
 /// <summary>What the PC plays on its default output, handed to the echo filter and to nothing else. Without an output, or when it
-/// can't be read, the microphone simply isn't filtered. Follows the default output.</summary>
+/// can't be read, the microphone simply isn't filtered. Follows the default output, and with a mixer in front of it (see <see cref="MixerOutputs"/>) hears its other channels too.</summary>
 internal sealed class PlayedSound : IDisposable
 {
     private readonly EchoFilter echo;
     private readonly MMDeviceEnumerator devices = new();
     private readonly MMDeviceNotificationClient client;
     private readonly Lock gate = new();
-    private WasapiRecorder? recorder;
+    private readonly List<WasapiRecorder> recorders = [];
     private bool closed;
 
     public PlayedSound(EchoFilter echo)
@@ -167,27 +170,52 @@ internal sealed class PlayedSound : IDisposable
             try
             {
                 if (!devices.TryGetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia, out var output)) return;
-                var made = recorder = new WasapiRecorderBuilder().WithDevice(output).WithLoopbackCapture().WithSharedMode().WithEventSync().WithBufferLength(60).WithMmcssThreadPriority("Audio").Build();
-                var format = made.WaveFormat;
-                made.DataAvailable += (data, flags, _, time) =>
-                {
-                    var samples = Pcm.ToFloat(data, format);
-                    if ((flags & AudioClientBufferFlags.Silent) != 0) Array.Clear(samples);
-                    echo.Played(samples, format.Channels, format.SampleRate, Pcm.TimeOf(time, flags, samples.Length / format.Channels, format.SampleRate));
-                    Array.Clear(samples);
-                };
-                made.StartRecording();
+                Listen(output, 0);
+                int next = 1;
+                foreach (var other in Others(output))
+                    // The default output still counts when one of the others can't be read.
+                    try { Listen(other, next++); } catch (Exception e) when (IsExpected(e)) { VoiceLog.State("Echo, another output", e.Message); }
             }
-            catch (Exception e) when (e is COMException or InvalidOperationException or ArgumentException or NotSupportedException) { Stop(); }
+            catch (Exception e) when (IsExpected(e)) { VoiceLog.State("Echo", $"what the PC plays can't be read: 0x{e.HResult:X8} {e.Message}"); Stop(); }
         }
+    }
+    private static bool IsExpected(Exception e) => e is COMException or InvalidOperationException or ArgumentException or NotSupportedException;
+
+    private void Listen(MMDevice output, int number)
+    {
+        var made = new WasapiRecorderBuilder().WithDevice(output).WithLoopbackCapture().WithSharedMode().WithEventSync().WithBufferLength(60).WithMmcssThreadPriority("Audio").Build();
+        recorders.Add(made);
+        var format = made.WaveFormat;
+        made.DataAvailable += (data, flags, _, time) =>
+        {
+            var samples = Pcm.ToFloat(data, format);
+            if ((flags & AudioClientBufferFlags.Silent) != 0) Array.Clear(samples);
+            echo.Played(samples, format.Channels, format.SampleRate, Pcm.TimeOf(time, flags, samples.Length / format.Channels, format.SampleRate), number);
+            Array.Clear(samples);
+        };
+        made.StartRecording();
+    }
+
+    private List<MMDevice> Others(MMDevice output)
+    {
+        try
+        {
+            var all = devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active).ToList();
+            var ids = MixerOutputs.Others(output.ID, [.. all.Select(d => new MixerOutputs.Endpoint(d.ID, d.FriendlyName, d.DeviceFriendlyName))],
+                [.. devices.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active).Select(d => d.FriendlyName)]);
+            return [.. all.Where(d => ids.Contains(d.ID))];
+        }
+        catch (COMException) { return []; } // One was unplugged meanwhile.
     }
 
     private void Stop()
     {
-        if (recorder is not { } old) return;
-        recorder = null;
-        try { old.StopRecording(); } catch (Exception e) when (e is COMException or InvalidOperationException) { }
-        old.Dispose();
+        foreach (var old in recorders)
+        {
+            try { old.StopRecording(); } catch (Exception e) when (e is COMException or InvalidOperationException) { }
+            old.Dispose();
+        }
+        recorders.Clear();
     }
 
     public void Dispose()
@@ -195,6 +223,22 @@ internal sealed class PlayedSound : IDisposable
         lock (gate) { closed = true; Stop(); }
         client.Dispose();
         devices.Dispose();
+    }
+}
+
+/// <summary>SteelSeries Sonar gives games, chat and media an output each and mixes them for the headset or the loudspeakers. Windows' default
+/// is only one of them, so the sound of the others would reach the microphone unnoticed.</summary>
+internal static class MixerOutputs
+{
+    internal sealed record Endpoint(string Id, string Name, string Device);
+    /// <summary>The mixer's other channels, when the default output is one of them. Never the ones that carry the microphone itself or a
+    /// copy of the whole mix: taken for the loudspeakers, they would wipe out the user's own voice. Those have an input of the same name.</summary>
+    public static IReadOnlyList<string> Others(string defaultId, IReadOnlyList<Endpoint> outputs, IReadOnlyList<string> inputNames)
+    {
+        if (outputs.FirstOrDefault(o => o.Id == defaultId) is not { } main || !main.Device.Contains("Sonar", StringComparison.OrdinalIgnoreCase)) return [];
+        bool CarriesTheMicrophone(string name) => inputNames.Contains(name, StringComparer.OrdinalIgnoreCase)
+            || name.Contains("- Mic", StringComparison.OrdinalIgnoreCase) || name.Contains("- Stream", StringComparison.OrdinalIgnoreCase);
+        return [.. outputs.Where(o => o.Id != defaultId && o.Device == main.Device && !CarriesTheMicrophone(o.Name)).Select(o => o.Id)];
     }
 }
 

@@ -37,6 +37,8 @@ internal sealed class SpeechAudioSink
     public VoiceActivity Activity { get { lock (gate) return meter.Activity; } }
     /// <summary>More voice than a click or a cough.</summary>
     public bool HasMeaningfulSpeech => Activity.VoicedSeconds >= UtteranceEnd.ShortestSpeech.TotalSeconds - 0.001;
+    /// <summary>Takes over from another microphone in the middle of something: what was heard there counts on.</summary>
+    public void Continue(VoiceActivity heard) { lock (gate) meter.Activity = heard; }
     public void ForgetLoudest() { lock (gate) meter.Activity.Loudest = 0; }
     public bool HeardVoiceWithin(double seconds) { lock (gate) return now() - lastVoice < seconds; }
 

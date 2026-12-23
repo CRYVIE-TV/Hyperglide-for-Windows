@@ -17,6 +17,11 @@ public sealed class MicrophoneCheck : IMicrophoneCheck
         (this.settings, this.store, this.isCapturing, this.environment) = (settings, store, isCapturing, environment);
 
     public IReadOnlyList<AudioInputDevice> Devices() => AudioInputDevices.All();
+    public IDisposable? Watch(Action changed)
+    {
+        void Post() { if (context is null) changed(); else context.Post(_ => changed(), null); }
+        try { return new InputsWatcher(Post); } catch (System.Runtime.InteropServices.COMException) { return null; }
+    }
 
     /// <summary>The words heard; null when there were none or no model is ready. Throws <see cref="SpeechException"/>.</summary>
     public async Task<string?> RunAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel)

@@ -68,7 +68,7 @@ internal sealed class GlyphView : FrameElement
 
     private static GlyphTypeface? FindMono()
     {
-        foreach (var family in (string[])["Cascadia Mono", "Consolas", "Courier New"])
+        foreach (var family in (string[])["Consolas", "Courier New"])
             if (new Typeface(new(family), FontStyles.Normal, FontWeights.Medium, FontStretches.Normal).TryGetGlyphTypeface(out var g)) return g;
         return null;
     }

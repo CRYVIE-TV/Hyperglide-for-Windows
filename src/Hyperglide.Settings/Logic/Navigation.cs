@@ -64,7 +64,7 @@ internal sealed record AstraClipCheck(ClipCheckKind Kind, string Title, string V
     }
 }
 
-internal static class VoiceCopy
+public static class VoiceCopy
 {
     /// <summary>Real quiet that ends a sentence, and one that trails off (upstream UtteranceEnd).</summary>
     public const double Silence = 0.6, UnfinishedSilence = 1.2;
@@ -79,6 +79,10 @@ internal static class VoiceCopy
         var label = savedName.Trim() is { Length: > 0 } name ? name : L10n.Tr("settings.voice.mic_unknown");
         return string.IsNullOrEmpty(fallback) ? L10n.Format("settings.voice.active_mic_missing_plain", label) : L10n.Format("settings.voice.active_mic_missing_named", label, fallback);
     }
+    /// <summary>Another microphone is chosen here than the one Windows uses; null when it is the same, or the chosen one isn't connected.</summary>
+    public static string? OtherMicrophone(string selected, IReadOnlyList<AudioInputDevice> devices) =>
+        devices.FirstOrDefault(d => d.Id == selected) is { IsDefault: false } mine && devices.FirstOrDefault(d => d.IsDefault) is { } windows
+            ? L10n.Format("settings.voice.mic_other", mine.Name, windows.Name) : null;
     public static string Seconds(double value) => L10n.Format("settings.voice.seconds_format", value.ToString("0.##", L10n.Culture));
     public static string CommitDescription(VoiceCommitMode mode, double pause) => mode == VoiceCommitMode.Auto
         ? L10n.Format("settings.voice.commit_desc.auto", Seconds(Silence), Seconds(UnfinishedSilence), Seconds(pause)) : L10n.Format("settings.voice.commit_desc.fixed", Seconds(pause));

@@ -65,6 +65,21 @@ public partial class ViewTests
         }
     }
 
+    [Fact] public void AnotherMicrophoneThanWindowsUsesIsPointedOut() => Ui.Run(async b =>
+    {
+        (b.Settings.VoiceInputDeviceId, b.Settings.VoiceInputDeviceName) = ("2", "Microphone Array (Realtek Audio)");
+        var v = new SettingsView(b.Services); v.Select(SettingsSection.Voice); await Ui.Settle(); Lay(v, 640);
+        Assert.Contains("“Microphone Array (Realtek Audio)”, but Windows now uses “Headset (Jabra Evolve2 65)”", Texts(v)); CheckShown(v, 640, "microphone");
+        await Click(v, "voice.microphone.follow");
+        Assert.Equal(("", ""), (b.Settings.VoiceInputDeviceId, b.Settings.VoiceInputDeviceName));
+        Assert.Null(Find<Button>(v, "voice.microphone.follow"));
+        b.Microphone.All = [new("1", "Headset (Jabra Evolve2 65)", false), new("2", "Microphone Array (Realtek Audio)", true)];
+        b.Settings.VoiceInputDeviceId = "1"; b.Microphone.Changed?.Invoke(); await Ui.Settle(); Lay(v, 640);
+        Assert.NotNull(Find<Button>(v, "voice.microphone.follow")); // Switched while Settings is open.
+        v.Detach();
+        Assert.Null(b.Microphone.Changed);
+    });
+
     [Fact] public void TheStandInIsTurnedOnAndChosen() => Ui.Run(async b =>
     {
         b.Use("sonnet");

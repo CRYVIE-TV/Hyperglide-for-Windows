@@ -84,15 +84,16 @@ internal sealed class EchoFilter : IDisposable
     /// <summary>Without a sound nothing comes from the loudspeakers' side: this long it is waited for.</summary>
     private const int Patience = Resampler.SpeechRate * 40 / 1000;
     /// <summary>Clocks drift apart by a sample now and then, which is made up for one by one; more than 5 ms is a gap.</summary>
-    private const int Drift = Resampler.SpeechRate / 1000, Gap = Resampler.SpeechRate / 200;
+    private const int Drift = Resampler.SpeechRate / 1000, Gap = Resampler.SpeechRate / 200, Silent = Resampler.SpeechRate / 5;
     private readonly EchoCanceller canceller;
     private readonly Lock gate = new();
-    private readonly Resampler microphone = new(), speakers = new();
-    private readonly float[] played = new float[Resampler.SpeechRate * 2];
+    private readonly Resampler microphone = new();
+    /// <summary>One for each output that is listened to: a mixer such as Sonar has an output for games, one for chat, one for media.</summary>
+    private readonly List<Output> outputs = [];
     private readonly float[] heard = new float[EchoCanceller.Frame], reference = new float[EchoCanceller.Frame];
     private readonly List<float> waiting = [];
-    /// <summary>In 16 kHz samples of the common clock: the end of what was played, the beginning of what is waiting.</summary>
-    private long playedTo = long.MinValue, waitingFrom = long.MinValue;
+    /// <summary>In 16 kHz samples of the common clock: the beginning of what is waiting.</summary>
+    private long waitingFrom = long.MinValue;
     private bool disposed;
 
     private EchoFilter(EchoCanceller canceller) => this.canceller = canceller;
@@ -100,29 +101,59 @@ internal sealed class EchoFilter : IDisposable
 
     /// <summary>What the loudspeakers are given.</summary>
     /// <param name="time">Of the first sample, in 100 ns.</param>
-    public void Played(ReadOnlySpan<float> interleaved, int channels, int rate, long time)
+    /// <param name="output">Which of several outputs, from 0; what they play is added up.</param>
+    public void Played(ReadOnlySpan<float> interleaved, int channels, int rate, long time, int output = 0)
     {
         lock (gate)
         {
             if (disposed || interleaved.Length < channels) return; // Windows also reports packets with nothing in them, and no time.
-            var sound = speakers.Convert(interleaved, channels, rate);
+            while (outputs.Count <= output) outputs.Add(new());
+            outputs[output].Add(interleaved, channels, rate, Position(time));
+        }
+    }
+
+    private sealed class Output
+    {
+        private readonly Resampler resampler = new();
+        private readonly float[] played = new float[Resampler.SpeechRate * 2];
+        /// <summary>The end of what was played, on the common clock.</summary>
+        public long To { get; private set; } = long.MinValue;
+
+        public void Add(ReadOnlySpan<float> interleaved, int channels, int rate, long at)
+        {
+            var sound = resampler.Convert(interleaved, channels, rate);
             // Mostly only two of many channels carry something: the average of all would be too quiet for a reference.
             if (channels > 2) System.Numerics.Tensors.TensorPrimitives.Multiply(sound, channels / 2f, sound);
-            long at = Position(time), off = playedTo == long.MinValue ? long.MaxValue : at - playedTo;
+            long off = To == long.MinValue ? long.MaxValue : at - To;
             if (off is > Gap or < -Gap)
             {
-                if (off > Gap && off <= played.Length) for (long i = playedTo; i < at; i++) played[Index(i)] = 0;
+                if (off > Gap && off <= played.Length) for (long i = To; i < at; i++) played[Index(i)] = 0;
                 else if (off > played.Length) Array.Clear(played);
-                playedTo = at;
+                To = at;
             }
             else if (off > Drift && sound.Length > 0) Put(sound[0]);
             else if (off < -Drift && sound.Length > 0) sound = sound[1..];
             foreach (var s in sound) Put(s);
             Array.Clear(sound);
         }
+        private void Put(float sample) { played[Index(To)] = sample; To++; }
+        private int Index(long at) => (int)(at % played.Length);
+        public float At(long at) => at < To && at >= To - played.Length ? played[Index(at)] : 0;
+        public void Clear() => Array.Clear(played);
     }
-    private void Put(float sample) { played[Index(playedTo)] = sample; playedTo++; }
-    private int Index(long at) => (int)(at % played.Length);
+
+    /// <summary>Everything that plays now has come in up to there. An output that has been silent for a while isn't waited for.</summary>
+    private bool IsPlayedTo(long end)
+    {
+        bool any = false;
+        foreach (var o in outputs)
+        {
+            if (o.To < waitingFrom - Silent) continue;
+            if (o.To < end) return false;
+            any = true;
+        }
+        return any;
+    }
     private static long Position(long time) => Math.Max(0, time) * (Resampler.SpeechRate / 1000) / 10_000;
 
     /// <summary>What the microphone heard; returned is 16 kHz mono without the echo, up to 50 ms later.</summary>
@@ -149,15 +180,16 @@ internal sealed class EchoFilter : IDisposable
     {
         int frames = 0;
         while (waiting.Count >= (frames + 1) * EchoCanceller.Frame
-            && (playedTo >= waitingFrom + (frames + 1) * EchoCanceller.Frame || waiting.Count >= (frames + 1) * EchoCanceller.Frame + patience)) frames++;
+            && (IsPlayedTo(waitingFrom + (frames + 1) * EchoCanceller.Frame) || waiting.Count >= (frames + 1) * EchoCanceller.Frame + patience)) frames++;
         var result = new float[frames * EchoCanceller.Frame];
         for (int f = 0; f < frames; f++)
         {
             waiting.CopyTo(f * EchoCanceller.Frame, heard, 0, EchoCanceller.Frame);
             for (int i = 0; i < reference.Length; i++)
             {
-                long at = waitingFrom + i;
-                reference[i] = at < playedTo && at >= playedTo - played.Length ? played[Index(at)] : 0;
+                float sum = 0;
+                foreach (var o in outputs) sum += o.At(waitingFrom + i);
+                reference[i] = sum;
             }
             canceller.Process(heard, reference);
             heard.CopyTo(result, f * EchoCanceller.Frame);
@@ -175,7 +207,7 @@ internal sealed class EchoFilter : IDisposable
             if (disposed) return;
             disposed = true;
             canceller.Dispose();
-            Array.Clear(played);
+            foreach (var o in outputs) o.Clear();
             waiting.Clear();
         }
     }
