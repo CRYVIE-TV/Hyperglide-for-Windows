@@ -36,4 +36,6 @@ Ruch myszą lub pisanie w trakcie zadania wstrzymuje je. Skróty zmienisz w usta
 
 Potrzebny .NET SDK 10. `dotnet build Hyperglide.slnx`, `dotnet test Hyperglide.slnx`, instalator: `pwsh packaging/build.ps1`. Tryby diagnostyczne wersji debug opisuje `src/Hyperglide.App/DebugModes.cs`.
 
+Jeśli okna są puste (rzadkie problemy ze sterownikiem grafiki lub zdalnym pulpitem), uruchom program z `--software-rendering`.
+
 Licencja MIT. Składniki zewnętrzne: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

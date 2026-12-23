@@ -47,6 +47,8 @@ internal static class Program
 
         try
         {
+            // For graphics drivers or remote displays that leave WPF windows blank.
+            if (args.Contains("--software-rendering")) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.DispatcherUnhandledException += (_, e) => { AppLog.Error("Unhandled", e.Exception); e.Handled = true; };
             AppDomain.CurrentDomain.UnhandledException += (_, e) => AppLog.Error("Fatal", e.ExceptionObject as Exception);
