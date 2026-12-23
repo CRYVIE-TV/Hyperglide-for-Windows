@@ -1,0 +1,118 @@
+using System.Runtime.InteropServices;
+namespace Hyperglide.Avatar;
+
+/// <summary>What the shader is given; the layout is that of its constants.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct OrbValues
+{
+    public float Width, Height, Time, Level;
+    public float Red, Green, Blue, Opacity;
+    public float Low, High, Presence, Still;
+    public float SpinA, SpinB, Open, Order;
+    public float LookX, LookY, Wave, Dim;
+    public float Work, SpinC, Unused1, Unused2;
+}
+
+/// <summary>Turns a state, a sound and a point on the screen into a sphere that moves. It is a sphere from the first moment and in every
+/// state; only light, speed and order change, and everything glides. Time comes from outside, so the same course gives the same picture.</summary>
+internal sealed class Orb
+{
+    /// <summary>Unfolding, and staying a moment after the last word.</summary>
+    private const double Appear = 0.55, Vanish = 0.4, Linger = 2.5, WaveSeconds = 1.1, Glance = 3, LooksAtPoint = 1.8;
+    /// <summary>Longest step, for a program that stood still.</summary>
+    private const double LongestStep = 0.1;
+    private double last = double.NaN, moodSince, activeUntil = double.NegativeInfinity, pointSince = double.NegativeInfinity, clock;
+    private float pointX, pointY;
+    private SoundShape? shape;
+    private double soundBegan;
+    private OrbValues v = new() { Red = 1, Green = 0.50f, Blue = 0.14f, Opacity = 1 };
+
+    public AvatarMood Mood { get; private set; }
+    /// <summary>Also there while nothing happens.</summary>
+    public bool Stays { get; set; }
+    public bool Calm { get; set; }
+    public bool Visible { get; set; } = true;
+    public float Opacity { get; set; } = 1;
+    public bool IsSounding(double now) => shape is { } s && now - soundBegan < s.Seconds + 0.2;
+
+    public void SetMood(AvatarMood mood, double now)
+    {
+        if (mood == Mood) return;
+        if (mood == AvatarMood.Waiting) activeUntil = now + Linger;
+        (Mood, moodSince) = (mood, now);
+    }
+    /// <summary>A sound is about to be heard.</summary>
+    public void Say(SoundShape sound, double now) => (shape, soundBegan) = (sound, now);
+    /// <summary>The sound itself is the clock: so far it has been heard.</summary>
+    public void Heard(double seconds, double now)
+    {
+        double began = now - seconds;
+        // Small differences are the message on its way: followed gently.
+        soundBegan = Math.Abs(began - soundBegan) > 0.12 ? began : soundBegan + (began - soundBegan) * 0.35;
+    }
+    public void Hush() => shape = null;
+    /// <summary>Where on the screen something happens, seen from him: −1…1.</summary>
+    public void LookAt(float x, float y, double now) => (pointX, pointY, pointSince) = (Math.Clamp(x, -1, 1), Math.Clamp(y, -1, 1), now);
+
+    private bool IsWanted(double now) => Visible && (Mood != AvatarMood.Waiting || now < activeUntil || Stays);
+
+    /// <summary>Pictures a second that are worth drawing now; 0: nothing shows.</summary>
+    public int FramesPerSecond(double now)
+    {
+        bool wanted = IsWanted(now);
+        if (!wanted && v.Presence <= 0) return 0;
+        if (v.Presence != (wanted ? 1 : 0) || IsSounding(now) || now - moodSince < 1.2) return 60;
+        if (Calm) return Mood == AvatarMood.Waiting ? 1 : 10;
+        return Mood == AvatarMood.Waiting ? 15 : 30;
+    }
+
+    public OrbValues Step(double now, int width, int height)
+    {
+        double passed = double.IsNaN(last) ? 1.0 / 60 : Math.Clamp(now - last, 0, LongestStep);
+        last = now;
+        float Glide(float from, float to, double seconds) => from + (to - from) * (float)(1 - Math.Exp(-passed / seconds));
+        double since = now - moodSince;
+        bool wanted = IsWanted(now);
+
+        v.Presence = wanted ? Math.Min(1, v.Presence + (float)(passed / (Calm ? 0.2 : Appear))) : Math.Max(0, v.Presence - (float)(passed / (Calm ? 0.15 : Vanish)));
+        v.Opacity = Glide(v.Opacity, Opacity, 0.2);
+        var (red, green, blue) = Mood switch
+        {
+            AvatarMood.Asking => (1f, 0.76f, 0.24f),
+            AvatarMood.Failed when since < Glance => (1f, 0.22f, 0.13f),
+            AvatarMood.Listening => (1f, 0.60f, 0.22f),
+            AvatarMood.Phone => (0.80f, 0.55f, 0.38f),
+            _ => (1f, 0.50f, 0.14f), // Hyperglide's orange, a little golden.
+        };
+        (v.Red, v.Green, v.Blue) = (Glide(v.Red, red, 0.18), Glide(v.Green, green, 0.18), Glide(v.Blue, blue, 0.18));
+
+        // ---- The voice
+        var (level, low, high) = shape is { } s && Mood != AvatarMood.Phone ? s.At(now - soundBegan) : default;
+        // It swells quicker than it fades, except when he is cut off.
+        v.Level = Glide(v.Level, level, level > v.Level ? 0.025 : shape is null ? 0.03 : 0.07);
+        (v.Low, v.High) = (Glide(v.Low, low, 0.05), Glide(v.High, high, 0.05));
+
+        // ---- What he does
+        bool busy = Mood is AvatarMood.Thinking or AvatarMood.Working;
+        bool looksThere = busy && now - pointSince < LooksAtPoint;
+        (v.LookX, v.LookY) = (Glide(v.LookX, looksThere ? pointX : 0, 0.14), Glide(v.LookY, looksThere ? pointY : 0, 0.14));
+        v.Open = Glide(v.Open, Mood == AvatarMood.Listening ? 1 : 0, 0.16);
+        v.Order = Glide(v.Order, Mood == AvatarMood.Asking ? 1 : 0, 0.18);
+        v.Work = Glide(v.Work, Mood == AvatarMood.Working ? 1 : Mood == AvatarMood.Thinking ? 0.55f : 0, 0.2);
+        v.Dim = Glide(v.Dim, Mood == AvatarMood.Phone ? 0.7f : Mood == AvatarMood.Failed ? 0.45f : Mood == AvatarMood.Waiting ? 0.25f : 0, 0.25);
+        v.Wave = Mood == AvatarMood.Done && since < WaveSeconds ? (float)(since / WaveSeconds) : 0;
+
+        // ---- Turning: the speed glides, so a new state never makes him jump.
+        double wantedSpeed = Calm || Mood == AvatarMood.Asking ? 0 : Mood switch { AvatarMood.Working => 2.4, AvatarMood.Thinking => 1.7, AvatarMood.Speaking => 0.9 + v.Level, AvatarMood.Listening => 0.55, _ => 0.4 };
+        speed = Glide(speed, (float)wantedSpeed, 0.3);
+        if (speed < 0.001) speed = 0;
+        (v.SpinA, v.SpinB, v.SpinC) = (v.SpinA + (float)(passed * speed * 0.35), v.SpinB + (float)(passed * speed * 0.5), v.SpinC + (float)(passed * speed * 0.8));
+        if (!Calm) clock += passed;
+        v.Still = Calm ? 1 : 0;
+        v.Time = (float)clock;
+        (v.Width, v.Height) = (width, height);
+        if (v.Presence <= 0) (clock, v.SpinA, v.SpinB, v.SpinC) = (0, 0, 0, 0); // Unseen, he starts anew: over days the numbers would grow too coarse.
+        return v;
+    }
+    private float speed;
+}

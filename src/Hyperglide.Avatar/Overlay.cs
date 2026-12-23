@@ -4,7 +4,7 @@ using Vortice.DirectComposition;
 using Vortice.DXGI;
 namespace Hyperglide.Avatar;
 
-/// <summary>The figure's window: only its own light, over everything, without a place in the taskbar. Clicks go through it, it never takes the
+/// <summary>His window: only its own light, over everything, without a place in the taskbar. Clicks go through it, it never takes the
 /// keyboard, and pictures of the screen leave it out. With Ctrl held it can be dragged.</summary>
 internal sealed unsafe partial class Overlay : IDisposable
 {
@@ -88,19 +88,20 @@ internal sealed unsafe partial class Overlay : IDisposable
         else if (grabbed is not null) Release();
     }
 
-    public void Draw(in FaceValues face)
+    public void Draw(in OrbValues orb)
     {
-        using (var picture = chain.GetBuffer<ID3D11Texture2D>(0)) renderer.Draw(picture, face);
+        using (var picture = chain.GetBuffer<ID3D11Texture2D>(0)) renderer.Draw(picture, orb);
         chain.Present(0, PresentFlags.None).CheckError();
     }
 
     /// <summary>With Ctrl held and the pointer over him he can be taken hold of.</summary>
-    public void WatchCtrl()
+    /// <param name="mayGrab">Not while something is being clicked for the user: Ctrl may be part of it.</param>
+    public void WatchCtrl(bool mayGrab)
     {
         if (!shown || grabbed is not null) return;
         GetCursorPos(out var at);
         GetWindowRect(window, out var r);
-        bool free = GetAsyncKeyState(0x11) < 0 && at.X >= r.Left && at.X < r.Right && at.Y >= r.Top && at.Y < r.Bottom;
+        bool free = mayGrab && GetAsyncKeyState(0x11) < 0 && at.X >= r.Left && at.X < r.Right && at.Y >= r.Top && at.Y < r.Bottom;
         int style = GetWindowLongW(window, -20), next = free ? style & ~Transparent : style | Transparent;
         if (next != style) SetWindowLongW(window, -20, next);
     }

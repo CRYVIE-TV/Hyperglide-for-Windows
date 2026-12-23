@@ -5,7 +5,7 @@ using Vortice.DXGI;
 using Vortice.Mathematics;
 namespace Hyperglide.Avatar;
 
-/// <summary>A few words on a dark strip under the figure: "Waiting for your yes", "On the phone".</summary>
+/// <summary>A few words on a dark strip under the sphere: "Waiting for your yes", "On the phone".</summary>
 internal sealed class Caption : IDisposable
 {
     private readonly ID2D1Device device;

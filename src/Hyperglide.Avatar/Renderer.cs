@@ -6,7 +6,7 @@ using Vortice.DXGI;
 using Vortice.Mathematics;
 namespace Hyperglide.Avatar;
 
-/// <summary>Draws the face with Direct3D 11: one triangle over the whole picture, everything else is the shader's.</summary>
+/// <summary>Draws him with Direct3D 11: one triangle over the whole picture, everything else is the shader's.</summary>
 internal sealed class Renderer : IDisposable
 {
     public ID3D11Device Device { get; }
@@ -29,20 +29,20 @@ internal sealed class Renderer : IDisposable
         var ps = Compiler.Compile(source, "ps", "Jarvis.hlsl", "ps_5_0", ShaderFlags.OptimizationLevel3);
         vertices = Device.CreateVertexShader(vs.Span);
         pixels = Device.CreatePixelShader(ps.Span);
-        values = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<FaceValues>(), BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
+        values = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<OrbValues>(), BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
         raster = Device.CreateRasterizerState(RasterizerDescription.CullNone);
         Caption = new(Device);
     }
 
-    public unsafe void Draw(ID3D11Texture2D target, in FaceValues face)
+    public unsafe void Draw(ID3D11Texture2D target, in OrbValues orb)
     {
         var map = context.Map(values, MapMode.WriteDiscard);
-        *(FaceValues*)map.DataPointer = face;
+        *(OrbValues*)map.DataPointer = orb;
         context.Unmap(values);
         using var view = Device.CreateRenderTargetView(target);
         context.ClearRenderTargetView(view, new Color4(0, 0, 0, 0));
         context.OMSetRenderTargets(view);
-        context.RSSetViewport(0, 0, face.Width, face.Height);
+        context.RSSetViewport(0, 0, orb.Width, orb.Height);
         context.RSSetState(raster);
         context.IASetInputLayout(null);
         context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
@@ -51,15 +51,15 @@ internal sealed class Renderer : IDisposable
         context.PSSetConstantBuffer(0, values);
         context.Draw(3, 0);
         context.UnsetRenderTargets();
-        Caption.Draw(target, face.Width, face.Height, face.Presence * face.Opacity, new(face.Red, face.Green, face.Blue));
+        Caption.Draw(target, orb.Width, orb.Height, orb.Presence * orb.Opacity, new(orb.Red, orb.Green, orb.Blue));
     }
 
     /// <summary>The picture as BGRA with premultiplied alpha.</summary>
-    public unsafe byte[] Picture(in FaceValues face)
+    public unsafe byte[] Picture(in OrbValues orb)
     {
-        uint width = (uint)face.Width, height = (uint)face.Height;
+        uint width = (uint)orb.Width, height = (uint)orb.Height;
         using var target = Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, width, height, 1, 1, BindFlags.RenderTarget));
-        Draw(target, face);
+        Draw(target, orb);
         using var copy = Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, width, height, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
         context.CopyResource(copy, target);
         var map = context.Map(copy, 0, MapMode.Read);

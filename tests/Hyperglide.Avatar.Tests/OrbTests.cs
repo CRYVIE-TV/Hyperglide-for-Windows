@@ -1,0 +1,230 @@
+namespace Hyperglide.Avatar.Tests;
+
+public class OrbTests
+{
+    private static SoundShape Loud(byte level, double seconds) => new([.. Enumerable.Range(0, (int)(seconds * SoundShape.Rate)).SelectMany(_ => new[] { level, (byte)100, (byte)50 })]);
+    /// <summary>Sixty pictures a second up to that time.</summary>
+    private static OrbValues Run(Orb orb, double from, double to)
+    {
+        OrbValues v = default;
+        for (double t = from; t < to; t += 1 / 60.0) v = orb.Step(t, 300, 300);
+        return v;
+    }
+
+    [Fact]
+    public void Nothing_is_drawn_at_rest()
+    {
+        var orb = new Orb();
+        Assert.Equal(0, orb.FramesPerSecond(0));
+        orb.SetMood(AvatarMood.Listening, 0);
+        Assert.Equal(60, orb.FramesPerSecond(0));
+        Assert.Equal(1, Run(orb, 0, 3).Presence);
+        Assert.Equal(30, orb.FramesPerSecond(3));
+        orb.SetMood(AvatarMood.Waiting, 3);
+        Assert.Equal(1, Run(orb, 3, 5).Presence); // Stays a moment.
+        Assert.Equal(0, Run(orb, 5, 8).Presence);
+        Assert.Equal(0, orb.FramesPerSecond(8));
+    }
+
+    [Fact]
+    public void Told_to_stay_he_is_there_at_once_and_draws_little()
+    {
+        var orb = new Orb { Stays = true };
+        Assert.Equal(1, Run(orb, 0, 2).Presence);
+        Assert.Equal(15, orb.FramesPerSecond(2));
+        orb.Calm = true;
+        Assert.Equal(1, orb.FramesPerSecond(2));
+    }
+
+    [Theory]
+    [InlineData(AvatarMood.Listening)] [InlineData(AvatarMood.Thinking)] [InlineData(AvatarMood.Working)] [InlineData(AvatarMood.Speaking)]
+    [InlineData(AvatarMood.Asking)] [InlineData(AvatarMood.Failed)] [InlineData(AvatarMood.Done)] [InlineData(AvatarMood.Phone)]
+    public void In_every_state_he_is_there_within_a_second_and_goes_again(AvatarMood mood)
+    {
+        var orb = new Orb();
+        orb.SetMood(mood, 0);
+        Assert.Equal(1, Run(orb, 0, 1).Presence);
+        orb.SetMood(AvatarMood.Waiting, 1);
+        Assert.Equal(0, Run(orb, 1, 5).Presence);
+    }
+
+    [Fact]
+    public void He_swells_with_the_voice_and_rests_with_it()
+    {
+        var orb = new Orb();
+        orb.SetMood(AvatarMood.Speaking, 0);
+        Assert.Equal(0, Run(orb, 0, 1).Level);
+        orb.Say(Loud(200, 1), 1);
+        Assert.True(Run(orb, 1, 1.6).Level > 0.7);
+        Assert.True(Run(orb, 1.6, 2.5).Level < 0.02);
+    }
+
+    [Fact]
+    public void Cut_off_he_is_still_at_once()
+    {
+        var orb = new Orb();
+        orb.SetMood(AvatarMood.Speaking, 0);
+        orb.Say(Loud(255, 5), 0);
+        Assert.True(Run(orb, 0, 1).Level > 0.9);
+        orb.Hush();
+        Assert.True(Run(orb, 1, 1.12).Level < 0.05);
+        Assert.False(orb.IsSounding(1.12));
+    }
+
+    [Fact]
+    public void The_sound_is_the_clock()
+    {
+        var orb = new Orb();
+        orb.SetMood(AvatarMood.Speaking, 0);
+        orb.Say(Loud(255, 2), 0);
+        Run(orb, 0, 0.5);
+        orb.Heard(0, 0.5); // It only began half a second later.
+        Assert.True(Run(orb, 0.5, 2.4).Level > 0.9);
+        Assert.False(orb.IsSounding(2.8));
+    }
+
+    [Fact]
+    public void Quiet_while_the_voice_is_on_the_phone()
+    {
+        var orb = new Orb();
+        orb.SetMood(AvatarMood.Phone, 0);
+        orb.Say(Loud(255, 5), 0);
+        Assert.Equal(0, Run(orb, 0, 1).Level);
+    }
+
+    [Fact]
+    public void He_turns_to_where_something_is_clicked_and_back()
+    {
+        var orb = new Orb();
+        orb.SetMood(AvatarMood.Working, 0);
+        Run(orb, 0, 2);
+        orb.LookAt(-1, 0.5f, 2);
+        var there = Run(orb, 2, 3);
+        Assert.True(there.LookX < -0.95 && there.LookY > 0.45);
+        Assert.True(Math.Abs(Run(orb, 3, 6).LookX) < 0.05);
+    }
+
+    [Fact]
+    public void Waiting_for_an_answer_or_calm_nothing_turns()
+    {
+        foreach (var orb in new[] { new Orb(), new Orb { Calm = true } })
+        {
+            orb.SetMood(orb.Calm ? AvatarMood.Working : AvatarMood.Asking, 0);
+            var first = Run(orb, 0, 5);
+            var second = Run(orb, 5, 7);
+            Assert.Equal((first.SpinA, first.SpinB, first.SpinC), (second.SpinA, second.SpinB, second.SpinC));
+            Assert.Equal(orb.Calm, first.Time == second.Time);
+        }
+    }
+
+    [Fact]
+    public void Hidden_he_is_gone_whatever_he_does()
+    {
+        var orb = new Orb();
+        orb.SetMood(AvatarMood.Speaking, 0);
+        Run(orb, 0, 2);
+        orb.Visible = false;
+        Assert.Equal(0, Run(orb, 2, 3).Presence);
+        Assert.Equal(0, orb.FramesPerSecond(3));
+    }
+}
+
+public class PlaceTests
+{
+    private static readonly Overlay.Screen Main = new("A", 0, 0, 2560, 1392, 1, true), Left = new("B", -1920, 0, 0, 1040, 1, false);
+
+    [Fact]
+    public void Lower_right_corner_unless_told_otherwise()
+    {
+        Assert.Equal((2560 - 300 - 12, 1392 - 300 - 12), Sphere.Corner(Main, 300, null, null, false));
+        Assert.Equal((-1920 + 960 - 150, 520 - 150), Sphere.Corner(Left, 300, 0.5, 0.5, false));
+    }
+
+    [Fact]
+    public void Never_outside_the_screen()
+    {
+        Assert.Equal((0, 0), Sphere.Corner(Main, 300, -3, 0, false));
+        Assert.Equal((2560 - 300, 1392 - 300), Sphere.Corner(Main, 300, 1, 9, false));
+        Assert.Equal((0, 0), Sphere.Corner(Main, 3000, 0.5, 0.5, false));
+    }
+
+    [Theory]
+    [InlineData(null)] [InlineData(0.5)] [InlineData(0.05)]
+    public void Aside_he_is_out_of_the_way(double? x)
+    {
+        int here = Sphere.Corner(Main, 300, x, null, false).X, there = Sphere.Corner(Main, 300, x, null, true).X;
+        Assert.True(Math.Abs(here - there) >= 300);
+    }
+}
+
+public class ProtocolTests
+{
+    [Fact]
+    public void A_message_survives_the_way()
+    {
+        var sent = new AvatarMessage { Kind = "sound", Sound = 3, Shape = [1, 2, 3], Mood = AvatarMood.Speaking, X = 0.5 };
+        var line = sent.ToLine();
+        Assert.DoesNotContain('\n', line);
+        var got = AvatarMessage.Parse(line)!;
+        Assert.Equal((3, AvatarMood.Speaking, 0.5), (got.Sound, got.Mood, got.X));
+        Assert.Equal(sent.Shape, got.Shape);
+    }
+
+    [Theory]
+    [InlineData("")] [InlineData("nonsense")] [InlineData("{}")] [InlineData("[1]")] [InlineData("{\"kind\":\"mood\",\"mood\":\"Dancing\"}")]
+    public void Anything_else_is_not_a_message(string line) => Assert.Null(AvatarMessage.Parse(line));
+
+    [Fact]
+    public void Between_steps_and_outside()
+    {
+        var m = new SoundShape([0, 0, 0, 255, 0, 0]);
+        Assert.Equal(0.5f, m.At(0.01).Level, 2);
+        Assert.Equal(1f, m.At(0.02).Level, 2);
+        Assert.Equal((0f, 0f, 0f), m.At(-1));
+        Assert.Equal((0f, 0f, 0f), m.At(5));
+    }
+}
+
+/// <summary>Real pictures, drawn by Windows without a graphics card.</summary>
+public class PictureTests
+{
+    private const int Side = 160;
+    private static OrbValues Shown(AvatarMood mood, bool visible = true, SoundShape? sound = null)
+    {
+        var orb = new Orb { Visible = visible, Calm = true };
+        orb.SetMood(mood, 0);
+        if (sound is not null) orb.Say(sound, 0);
+        OrbValues v = default;
+        for (double t = 0; t < 2; t += 1 / 60.0) v = orb.Step(t, Side, Side);
+        return v;
+    }
+    private static int Alpha(byte[] picture, int x, int y) => picture[(y * Side + x) * 4 + 3];
+    private static int Different(byte[] a, byte[] b) => a.Zip(b).Count(p => Math.Abs(p.First - p.Second) > 30);
+
+    [Fact]
+    public void A_sphere_and_around_it_nothing()
+    {
+        using var renderer = new Renderer(software: true);
+        var pictures = new Dictionary<AvatarMood, byte[]>();
+        foreach (var mood in Enum.GetValues<AvatarMood>().Where(m => m != AvatarMood.Waiting))
+        {
+            var p = pictures[mood] = renderer.Picture(Shown(mood));
+            Assert.True(Alpha(p, Side / 2, Side / 2) > 140);
+            // Round: as solid to every side, and gone in every corner.
+            for (int i = 0; i < 8; i++)
+            {
+                double a = i * Math.PI / 4;
+                Assert.True(Alpha(p, (int)(Side / 2 * (1 + 0.5 * Math.Cos(a))), (int)(Side / 2 * (1 + 0.5 * Math.Sin(a)))) > 120);
+            }
+            foreach (var (x, y) in new[] { (0, 0), (Side - 1, 0), (0, Side - 1), (Side - 1, Side - 1), (Side / 2, 0), (0, Side / 2) }) Assert.True(Alpha(p, x, y) < 8);
+            for (int i = 0; i < p.Length; i += 4) Assert.True(Math.Max(p[i], Math.Max(p[i + 1], p[i + 2])) <= p[i + 3]); // Premultiplied.
+        }
+        // Told apart by more than the colour: listening, working and asking are other pictures.
+        Assert.True(Different(pictures[AvatarMood.Asking], pictures[AvatarMood.Listening]) > 1000);
+
+        Assert.All(renderer.Picture(Shown(AvatarMood.Listening, visible: false)), b => Assert.Equal(0, b));
+        Assert.True(Different(pictures[AvatarMood.Speaking], renderer.Picture(Shown(AvatarMood.Speaking, sound: new([.. Enumerable.Repeat((byte)200, 600)])))) > 1000);
+        renderer.Caption.Text = "Na telefonie";
+        Assert.True(Different(pictures[AvatarMood.Phone], renderer.Picture(Shown(AvatarMood.Phone))) > 100);
+    }
+}

@@ -1,13 +1,13 @@
 namespace Hyperglide;
 
-/// <summary>How the mouth looks while a sound is heard: for every step the opening, the width and the roundness, a byte each.</summary>
-public sealed record MouthShapes(byte[] Steps)
+/// <summary>How a sound swells while it is heard: for every step its loudness, and how much of it is dark and bright, a byte each.</summary>
+public sealed record SoundShape(byte[] Steps)
 {
     public const int Rate = 50, Values = 3;
     public double Seconds => (double)Steps.Length / Values / Rate;
 
-    /// <summary>In between two steps; closed before and after the sound.</summary>
-    public (float Open, float Wide, float Round) At(double seconds)
+    /// <summary>In between two steps; silent before and after the sound.</summary>
+    public (float Level, float Low, float High) At(double seconds)
     {
         double at = seconds * Rate;
         int first = (int)Math.Floor(at);
