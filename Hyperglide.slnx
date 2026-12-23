@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Hyperglide.Avatar/Hyperglide.Avatar.csproj" />
     <Project Path="src/Hyperglide.Abstractions/Hyperglide.Abstractions.csproj" />
     <Project Path="src/Hyperglide.App/Hyperglide.App.csproj" />
     <Project Path="src/Hyperglide.Backends/Hyperglide.Backends.csproj" />
@@ -14,6 +15,7 @@
     <Project Path="src/Hyperglide.Voice/Hyperglide.Voice.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Hyperglide.Avatar.Tests/Hyperglide.Avatar.Tests.csproj" />
     <Project Path="tests/Hyperglide.Abstractions.Tests/Hyperglide.Abstractions.Tests.csproj" />
     <Project Path="tests/Hyperglide.Backends.Tests/Hyperglide.Backends.Tests.csproj" />
     <Project Path="tests/Hyperglide.Bar.Tests/Hyperglide.Bar.Tests.csproj" />
