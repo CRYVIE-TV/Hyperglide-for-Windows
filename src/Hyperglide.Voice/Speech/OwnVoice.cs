@@ -7,6 +7,11 @@ internal static class OwnVoice
     /// <summary>Sounds of a listener, and what the model makes of a cough: no reason to fall silent.</summary>
     private static readonly HashSet<string> Listening = [.. "mhm mm mmm hm hmm hmmm yhm yhy aha uhm uh um eh ehm ah oh oo ok okay okej yeah yea yep yes tak no dobra sir".Split(' ')];
 
+    private static readonly HashSet<string> Sounds = [.. "mhm mm mmm hm hmm hmmm yhm yhy aha uhm uh um eh ehm ah oh oo".Split(' ')];
+
+    /// <summary>In a conversation, where a lone "tak" is an answer.</summary>
+    public static bool SaysSomething(string heard, bool complete) => TranscriptWords.Split(heard).Count(w => !Sounds.Contains(w)) >= (complete ? 1 : 2);
+
     private static bool Same(string a, string b) => a == b || Math.Min(a.Length, b.Length) >= 4
         && WordErrorRate.EditDistance([.. a.Select(c => c.ToString())], [.. b.Select(c => c.ToString())]) * 3 <= Math.Max(a.Length, b.Length);
 

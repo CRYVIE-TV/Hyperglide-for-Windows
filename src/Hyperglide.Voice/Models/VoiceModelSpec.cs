@@ -35,5 +35,11 @@ public sealed record VoiceModelSpec(VoiceAccuracy? Model, string DisplayName, st
             new("LICENSE", 11_358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
         ], "Apache-2.0", "https://huggingface.co/hexgrad/Kokoro-82M");
 
+    private static readonly ModelFile VoicesFile = new("campplus_zh_en_16k_advanced.onnx", 28_281_165, "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b");
+    /// <summary>CAM++ of 3D-Speaker, which tells voices apart; ONNX export by the sherpa-onnx project.</summary>
+    public static readonly VoiceModelSpec Voices = new(null, "CAM++", "campplus-zh-en-advanced",
+        new("https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"),
+        VoicesFile, false, [VoicesFile], "Apache-2.0", "https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced");
+
     public static VoiceModelSpec For(VoiceAccuracy model) => model == VoiceAccuracy.WhisperTurbo ? Whisper : Parakeet;
 }

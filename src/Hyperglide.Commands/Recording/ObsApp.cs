@@ -40,7 +40,7 @@ public sealed class ObsApp : IObsApp
     {
         var exe = Exe() ?? throw new ObsException(ObsError.NotInstalled);
         // OBS finds its data only from its own folder.
-        try { using var _ = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); }
+        try { using var _ = ProgramStart.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { throw new ObsException(ObsError.LaunchFailed, e.Message); }
     }
 

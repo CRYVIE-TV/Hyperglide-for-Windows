@@ -11,7 +11,7 @@ namespace Hyperglide.Platform;
 public sealed partial class ActionExecutor : IActionExecuting
 {
     /// <summary>Seconds an approval stays valid.</summary>
-    internal const double ApprovalWindow = 15;
+    internal const double ApprovalWindow = 15, FocusReturnTimeout = 1.5;
     private const int MaxFeedback = 20, MaxWait = 15_000;
     /// <summary>Half the side of the square drawn around a point target.</summary>
     private const double PointRadius = 22;
@@ -319,10 +319,19 @@ public sealed partial class ActionExecutor : IActionExecuting
     /// <summary>For keys: hands the keyboard back, then checks that the approved app is in front and nothing changed.</summary>
     private async Task VerifyForKeysAsync(Approval approved, CancellationToken cancel)
     {
-        await PrepareKeyboardAsync(cancel);
-        var front = access.Front ?? throw Unverifiable;
-        ThrowUnlessMatch(KeyboardTarget.MatchLiveApp(approved.Snapshot.Target.Pid, approved.Snapshot.Target.AppId, front.Pid, front.AppId, access.OwnPid));
-        await VerifyAsync(approved, cancel);
+        // Apps report the focus a little after they come back to the front from under the question. Nothing is sent until everything matches.
+        for (double deadline = access.Uptime + FocusReturnTimeout; ; await SettleAsync(FocusPoll, cancel))
+        {
+            await PrepareKeyboardAsync(cancel);
+            try
+            {
+                var front = access.Front ?? throw Unverifiable;
+                ThrowUnlessMatch(KeyboardTarget.MatchLiveApp(approved.Snapshot.Target.Pid, approved.Snapshot.Target.AppId, front.Pid, front.AppId, access.OwnPid));
+                await VerifyAsync(approved, cancel);
+                return;
+            }
+            catch (StoppedException e) when (e.Reason is ConsentStopReason.Changed or ConsentStopReason.Unverifiable && access.Uptime < deadline) { }
+        }
     }
 
     private static void ThrowUnlessMatch(KeyboardTarget.LiveAppMatch match)

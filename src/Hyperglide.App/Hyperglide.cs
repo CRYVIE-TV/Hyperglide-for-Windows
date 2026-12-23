@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.ComponentModel;
 using System.Net.Http;
 using System.Windows;
@@ -7,6 +8,7 @@ using Hyperglide.Bar;
 using Hyperglide.Commands;
 using Hyperglide.Core;
 using Hyperglide.Platform;
+using Hyperglide.Phone;
 using Hyperglide.Settings;
 using Hyperglide.Voice;
 namespace Hyperglide.App;
@@ -33,7 +35,11 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     private readonly TrayIcon tray;
     private readonly AgentUIFanout fanout;
     private readonly ModelSessionRouter session;
+    private readonly LimitFallback fallback;
     private readonly AgentController agent;
+    private readonly ConversationMemory memory;
+    private readonly PhoneCenter phone;
+    private readonly PhoneCalls calls;
     private readonly ClaudeStartupCoordinator claudeStartup;
     private readonly HttpClient http = new();
     private readonly ClaudeShelfInterpreter shelfClaude;
@@ -45,6 +51,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     private readonly SpeechListener speech;
     private readonly WakeListener wake;
     private readonly MicrophoneCheck microphone;
+    private readonly OwnerVoice owner;
     private readonly VoiceCues cues = new();
     private readonly AstraClips clips;
     private readonly UserActivityMonitor activity = new();
@@ -76,15 +83,24 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         speech = new SpeechListener(settings, voiceModels, speaker, away);
         wake = new WakeListener(settings, voiceModels, speaker, away);
         microphone = new MicrophoneCheck(settings, voiceModels, speech);
+        owner = new OwnerVoice(settings, Path.Combine(ProductName.DataFolder, "Memory", "voice.bin"),
+            data => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser), data => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser));
+        owner.Attach(speaker, speech, wake);
         clips = new AstraClips(settings, CodexClipAnalysis.For(settings, () => settings.ReasoningEffort(AppSettings.AstraClipModelId)), speaker, away);
         // Don't speak into the microphone, nor into the system sound of a clip or a recording. A conversation doesn't hear Jarvis, so
         // he answers in it, once the user has finished.
         fanout = new AgentUIFanout(panel, speaker, () => clips.IsRecording || studio.IsActive
             || (settings.JarvisMode && speech.IsListening && !manualVoiceStarting && !ptt.IsListeningOrStarting ? speech.IsMidUtterance : IsVoiceActive), () => settings.JarvisMode)
         {
+            OnAsked = text => { memory!.Heard(text); NoteTask(text); }, OnReplied = text => { memory!.Said(text); desk.Say("jarvis", text); },
             OnTaskStarted = TaskStarted, OnNeedsAISetup = AISetupRequired,
             OnConnectionChanged = () => { overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
         };
+
+        // Readable only by this Windows account.
+        memory = new ConversationMemory(Path.Combine(ProductName.DataFolder, "Memory", "conversations.bin"),
+            data => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser), data => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser),
+            () => settings.RememberConversations, () => models.AgentSettings().Connection is { } c ? c.Provider + "|" + c.Destination : "");
 
         var efforts = new ReasoningEffortStore(() => settings.LearnedReasoningEfforts, learned => ui.BeginInvoke(() => settings.LearnedReasoningEfforts = learned));
         session = new ModelSessionRouter(() => settings.ApiPreset() is not null,
@@ -107,7 +123,19 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 _ => ModelSessionErrorKind.Other,
             },
             OnPhaseChange = PhaseChanged,
+            Recall = text => memory!.Recall(text),
         };
+        fallback = new(settings, models)
+        {
+            OnSwitched = name =>
+            {
+                var text = L10n.Format("settings.fallback.switched", name);
+                fanout.AgentActivity(text);
+                desk.Say("jarvis", text);
+                if (settings.JarvisMode) fanout.Say(L10n.Format("voice.jarvis.switched", name));
+            },
+        };
+        agent.OnUsageLimit = fallback.SwitchAsync;
         // The connection a task, a pause or a clip uses stays as it is until that ends, and no model is activated meanwhile.
         bool IsInUse(string id) => ModelStartGate.IsInUse(id, agent.Phase.IsBusy, agent.ConnectionInUse?.Provider,
             settings.IsAIActivated ? settings.ProviderId() : null, clips.IsBusy);
@@ -137,12 +165,15 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             KeepsBarInRecording = () => studio.ShowBarInCapture,
         };
 
+        phone = new PhoneCenter(settings, secrets);
+        calls = new PhoneCalls(settings, secrets, text => TelephoneSpeech.MakeAsync(jarvis, text));
         shortcuts = new ShortcutCenter(settings, hotKeys);
         var loginItem = new LoginItem();
         var services = new SettingsServices(settings, secrets, models, shortcuts, voiceModels, microphone, new ElevatingPermissions(Quit), loginItem)
         {
             ShowOnboarding = () => onboarding!.Show(),
-            Jarvis = jarvis, TestJarvis = () => speaker.Preview(L10n.Tr("voice.jarvis.greeting")),
+            Owner = owner, Jarvis = jarvis, TestJarvis = () => speaker.Preview(L10n.Tr("voice.jarvis.greeting")),
+            ForgetConversations = memory.Forget, Phone = phone, Calls = calls,
             Bar = new(() => barPreferences.HybridBar, on => barPreferences.HybridBar = on, () => studio.ShowBarInCapture, on => studio.ShowBarInCapture = on,
                 () => commands.Shelf.ShownInCapture, on => commands.Shelf.ShownInCapture = on, () => barPreferences.Animations, on => barPreferences.Animations = on),
         };
@@ -151,7 +182,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         onboarding.Finished += () => { _ = RefreshStatusAsync(); ShowPanel(); };
 
         tray = new TrayIcon(new TrayActions(TogglePanel, StopTask, ConversationPressed, NewConversation, commands.ShowShelf,
-                () => settingsWindow.Show(), onboarding.Show, Quit, () => agent.Phase.IsBusy || commands.IsBusy, () => manualVoiceStarting || speech.IsListening),
+                () => settingsWindow.Show(), onboarding.Show, Quit, () => agent.Phase.IsBusy || commands.IsBusy, () => manualVoiceStarting || speech.IsListening || wake.IsConversing),
             settings, studio, barPreferences, new TrayExtras(overlay.ClearAnnotations, () => loginItem.IsEnabled, on =>
             {
                 try { loginItem.IsEnabled = on; }
@@ -174,6 +205,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         panel.OnLostKeyboard = commands.Targets.BarLostKeyboard;
         panel.SetVoicePause(settings.VoiceCommitPause);
         WireVoice();
+        WirePhone();
         WireWake();
         WireClips();
         WireActivity();
@@ -184,6 +216,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         L10n.Changed += LanguageChanged;
         studio.Changed += StudioChanged;
         away.Away += ResetVoice;
+        phone.Launch();
 
         if (VoiceLanguages.For(settings) is not null) voiceModels.Prepare(); // Only a model already on the disk; never downloads.
         jarvis.Prepare();
@@ -210,9 +243,9 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         // One part that fails to close must not keep the others open: above all the microphone, the hooks and the CLIs.
         Action[] steps =
         [
-            cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
+            () => alertTimer?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
             clips.Dispose, speaker.Dispose, jarvis.Dispose, hotKeys.Dispose, activity.Dispose, executor.CancelAll, agent.Stop, commands.Dispose, session.Shutdown,
-            shelfClaude.Dispose, perception.Dispose, speech.Dispose, wake.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
+            shelfClaude.Dispose, perception.Dispose, speech.Dispose, wake.Dispose, owner.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
             tray.Dispose, overlay.Dispose, panel.Dispose, http.Dispose, settings.Flush,
         ];
         foreach (var step in steps)
@@ -245,6 +278,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         commands.Cancel();
         if (settings.JarvisMode) fanout.Hush();
         if (!busy) return;
+        taskStopped = true;
         panel.NoteStopRequested();
         agent.Stop();
     }
@@ -286,8 +320,10 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         }
         activity.AgentActive = phase.IsBusy;
         tray.SetBusy(phase.IsBusy);
+        desk.SetBusy(phase.IsBusy);
         overlay.SetWorking(phase.IsBusy && phase.Kind != AgentPhaseKind.Paused);
         if (phase.IsBusy) return;
+        TaskOver(phase.Kind == AgentPhaseKind.Error);
         perception.StopCapture();
         overlay.HideAgentCursor();
         overlay.TaskEnded();
@@ -314,7 +350,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             if (commands.IsBusy && panel.HasPendingConfirmation) { commands.Cancel(); return; }
             if (clips.Status != AstraClipStatus.Idle) { CancelClip(); return; }
             // The focused bar handles its own Escape, a question included.
-            if (ptt.IsSessionActive || !panel.IsFocused && !panel.HasPendingConfirmation && (manualVoiceStarting || speech.IsListening || wake.IsTakingCommand)) CancelVoice();
+            if (ptt.IsSessionActive || !panel.IsFocused && !panel.HasPendingConfirmation && (manualVoiceStarting || speech.IsListening || wake.IsTakingCommand || wake.IsConversing)) CancelVoice();
         };
         activity.OnDoubleEscape = () => { if (agent.Phase.IsBusy || commands.IsBusy) StopTask(); else speaker.Stop(); };
         activity.Start();
@@ -410,7 +446,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         public void OpenSystemSettings(PermissionKind kind) => inner.OpenSystemSettings(kind);
         public bool RestartElevated()
         {
-            if (Elevation.IsElevated) return true;
+            if (Elevation.OperatesAdministratorWindows) return true;
             if (!inner.RestartElevated()) return false;
             quit();
             return true;

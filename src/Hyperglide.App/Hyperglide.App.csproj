@@ -6,8 +6,10 @@
     <AssemblyName>Hyperglide</AssemblyName>
     <RootNamespace>Hyperglide.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationManifest Condition="'$(HyperglideManifest)' != ''">$(HyperglideManifest)</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <StartupHookSupport>false</StartupHookSupport>
     <ApplicationIcon>..\..\assets\hyperglide.ico</ApplicationIcon>
     <StartupObject>Hyperglide.App.Program</StartupObject>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
@@ -23,5 +25,7 @@
     <ProjectReference Include="..\Hyperglide.Commands\Hyperglide.Commands.csproj" />
     <ProjectReference Include="..\Hyperglide.Bar\Hyperglide.Bar.csproj" />
     <ProjectReference Include="..\Hyperglide.Settings\Hyperglide.Settings.csproj" />
+    <ProjectReference Include="..\Hyperglide.Phone\Hyperglide.Phone.csproj" />
+    <ProjectReference Include="..\Hyperglide.Start\Hyperglide.Start.csproj" />
   </ItemGroup>
 </Project>

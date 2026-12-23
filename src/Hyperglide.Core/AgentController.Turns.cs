@@ -8,6 +8,7 @@ public sealed partial class AgentController
     {
         public sealed record Task : Outgoing;
         public sealed record Steer : Outgoing;
+        public sealed record Handoff : Outgoing;
         public sealed record Continuation(IReadOnlyList<string> ExtraFeedback) : Outgoing;
         public sealed record FormatReminder(IReadOnlyList<string> Problems) : Outgoing;
     }
@@ -112,12 +113,22 @@ public sealed partial class AgentController
                     return;
                 }
                 lastScreenFingerprint = ScreenFingerprint.Of(observation);
-                text = TurnMessage.Task(instruction, ScreenText(observation, executor.TakeFeedback(), true));
+                text = TurnMessage.Task(instruction, ScreenText(observation, executor.TakeFeedback(), true), conversationTurns == 0 ? Recall(instruction) : null) + Situation();
                 break;
             case Outgoing.Steer:
                 if (pendingSteer is not { } steer) return;
                 lastScreenFingerprint = ScreenFingerprint.Of(observation);
-                text = TurnMessage.Steer(steer, ScreenText(observation, executor.TakeFeedback(), true));
+                text = TurnMessage.Steer(steer, ScreenText(observation, executor.TakeFeedback(), true)) + Situation();
+                break;
+            case Outgoing.Handoff:
+                if (!ModelMayStart(settings()))
+                {
+                    handoff = Handoff.None;
+                    RefuseModelRequest(words[^1]);
+                    return;
+                }
+                lastScreenFingerprint = ScreenFingerprint.Of(observation);
+                text = TurnMessage.Handoff(words, ScreenText(observation, executor.TakeFeedback(), true), steps) + Situation();
                 break;
             case Outgoing.Continuation continuation:
                 // A step failed or was refused: the model may have misread the screen, so it gets the whole list.
@@ -157,6 +168,7 @@ public sealed partial class AgentController
             return;
         }
         screenForGate = observation with { ScreenshotJpeg = null };
+        handoff = Handoff.None;
         returnableInstruction = null;
         if (outgoing is Outgoing.Task) (returnableInstruction, unsentTaskInstruction) = (unsentTaskInstruction, null);
         else if (outgoing is Outgoing.Steer) (returnableInstruction, pendingSteer) = (pendingSteer, null);
@@ -202,6 +214,8 @@ public sealed partial class AgentController
         public readonly List<string> Invalid = [];
         /// <summary>Text of a message the CLI made up itself, usually an error notice.</summary>
         public string? SyntheticText;
+        /// <summary>The service said that the plan is used up.</summary>
+        public ModelEvent.UsageLimit? Limit;
         /// <summary>The text of a `confirm` that is the latest command touching the UI: it stands in for the risk gate's question about the
         /// next command when it names the same step (RiskGate.Covers).</summary>
         public string? LastConfirm;
@@ -238,6 +252,7 @@ public sealed partial class AgentController
         if (!AcceptingStream) return;
         switch (e)
         {
+            case ModelEvent.UsageLimit limit: turn.Limit = limit; break;
             case ModelEvent.MessageStart:
                 DropOpenSay();
                 parser.Reset();
@@ -453,6 +468,14 @@ public sealed partial class AgentController
             if (result.EndedWithTheConnection)
                 EndTaskAfterConnectionChange(result.Text, result.TerminalReason == TurnResult.ConnectionLostReason ? null : returnableInstruction,
                     saysSo: result.TerminalReason != TurnResult.ConnectionUnavailableReason);
+            else if (OnUsageLimit is not null && (finished.Limit is not null
+                || result.TerminalReason != TurnResult.ModelApiErrorReason && (TurnResult.LooksLikeUsageLimit(result.Text) || TurnResult.LooksLikeUsageLimit(finished.SyntheticText))))
+            {
+                limitReached = (finished.Limit?.ResetsAt, result, finished.SyntheticText);
+                handoff = Handoff.Switching;
+                SetWorkingPhase(AgentPhase.Thinking);
+                ContinueHandoff();
+            }
             else FailTurn(result, finished.SyntheticText);
             return;
         }

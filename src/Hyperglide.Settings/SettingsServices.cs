@@ -15,6 +15,14 @@ public sealed record SettingsServices(AppSettings Settings, ISecretStore Secrets
     /// <summary>The voice of Jarvis, and saying a sentence with it. Null: his card isn't shown.</summary>
     public IJarvisVoice? Jarvis { get; init; }
     public Action? TestJarvis { get; init; }
+    /// <summary>Knowing the user by voice. Null: its card isn't shown.</summary>
+    public IOwnerVoice? Owner { get; init; }
+    /// <summary>Access from the phone.</summary>
+    public IPhoneCenter? Phone { get; init; }
+    /// <summary>Calling the user's phone. Null: its card isn't shown.</summary>
+    public IPhoneCalls? Calls { get; init; }
+    /// <summary>Erases what was remembered of conversations. Null: the card isn't shown.</summary>
+    public Action? ForgetConversations { get; init; }
     /// <summary>What the app's own parts keep outside AppSettings. Null: those rows aren't shown.</summary>
     public BarOptions? Bar { get; init; }
 }

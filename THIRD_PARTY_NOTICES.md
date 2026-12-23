@@ -16,6 +16,8 @@ Hyperglide for Windows is under the MIT license (see [LICENSE](LICENSE)). This f
 | Interop.UIAutomationClient | 10.19041.0 | https://github.com/Roemer/UIAutomation-Interop | MIT ([text](#mit-license)), Copyright (c) 2019 Roman |
 | NAudio.Wasapi, NAudio.Core | 3.4.0 | https://github.com/naudio/NAudio | MIT ([text](#mit-license)), © Mark Heath 2026 |
 | SharpZipLib | 1.4.2 | https://github.com/icsharpcode/SharpZipLib | MIT ([text](#mit-license)), Copyright © 2000-2022 SharpZipLib Contributors |
+| WebRTC audio processing module (`webrtc-apm.dll`), in the PulseAudio project's version, built for SoundFlow.Extensions.WebRtc.Apm | 1.4.2 | https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing, https://github.com/LSXPrime/SoundFlow | BSD-3-Clause ([text](#bsd-3-clause-license-webrtc)), Copyright (c) 2011, The WebRTC project authors; the package: MIT ([text](#mit-license)), Copyright (c) 2025 LSXPrime |
+| QRCoder | 1.8.1 | https://github.com/Shane32/QRCoder | MIT ([text](#mit-license)), Copyright (c) 2013-2025 Raffael Herrmann, 2024-2025 Shane Krueger |
 | System.Speech | 10.0.0 | https://github.com/dotnet/dotnet | MIT ([text](#mit-license)), © Microsoft Corporation, © .NET Foundation and Contributors |
 | System.Numerics.Tensors | 9.0.0 | https://github.com/dotnet/runtime | MIT ([text](#mit-license)), © Microsoft Corporation, © .NET Foundation and Contributors |
 | Microsoft.Extensions.AI.Abstractions | 11.1.0 | https://github.com/dotnet/extensions | MIT ([text](#mit-license)), © Microsoft Corporation |
@@ -60,6 +62,8 @@ The program contains no models. It downloads the one you choose.
 | Its GGML conversion (q5_0) by the whisper.cpp project, the file the program downloads | https://huggingface.co/ggerganov/whisper.cpp | MIT ([text](#mit-license)), Copyright (c) 2023-2026 The ggml authors |
 | Kokoro 82M v1.0 by hexgrad, the voice of Jarvis, with its British word list from misaki | https://huggingface.co/hexgrad/Kokoro-82M | Apache-2.0 ([text](#apache-license-20)) |
 | Its ONNX conversion by the sherpa-onnx project, the file the program downloads | https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models | Apache-2.0 ([text](#apache-license-20)), as the original. Changed: converted to ONNX |
+| CAM++ (`speech_campplus_sv_zh_en_16k-common_advanced`) by the 3D-Speaker project, which tells voices apart | https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced | Apache-2.0 ([text](#apache-license-20)) |
+| Its ONNX conversion by the sherpa-onnx project, the file the program downloads | https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models | Apache-2.0 ([text](#apache-license-20)), as the original. Changed: converted to ONNX |
 
 ## Programs Hyperglide talks to
 
@@ -90,6 +94,18 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+### BSD 3-Clause License (WebRTC)
+
+Copyright (c) 2011, The WebRTC project authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+* Neither the name of Google nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### KISS FFT
 

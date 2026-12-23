@@ -58,6 +58,26 @@ internal sealed class FakeJarvis : IJarvisVoice
     public void Delete() => Put(new(VoiceModelPhase.NotInstalled));
 }
 
+internal sealed class FakeOwner : IOwnerVoice
+{
+    public event Action? Changed;
+    public VoiceModelState State { get; private set; } = new(VoiceModelPhase.NotInstalled);
+    public string SizeText => "28 MB";
+    public bool HasSample { get; set; }
+    public TaskCompletionSource<VoiceSampleResult> Recording = new();
+    public void Put(VoiceModelState s) { State = s; Changed?.Invoke(); }
+    public Task DownloadAsync() { Put(new(VoiceModelPhase.Ready)); return Task.CompletedTask; }
+    public void CancelDownload() { }
+    public async Task<VoiceSampleResult> RecordAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel)
+    {
+        onLevel(0.4f);
+        var result = await Recording.Task.WaitAsync(cancel);
+        if (result == VoiceSampleResult.Saved) HasSample = true;
+        return result;
+    }
+    public void Forget() { HasSample = false; Put(new(VoiceModelPhase.NotInstalled)); }
+}
+
 internal sealed class FakeMicrophone : IMicrophoneCheck
 {
     public List<AudioInputDevice> All = [new("1", "Headset (Jabra Evolve2 65)", true), new("2", "Microphone Array (Realtek Audio)", false)];
@@ -84,6 +104,9 @@ internal sealed class Bench
     public readonly FakeHotKeys HotKeys = new();
     public readonly FakeVoiceModels VoiceModels = new();
     public readonly FakeJarvis Jarvis = new();
+    public readonly FakeOwner Owner = new();
+    public readonly FakePhone Phone = new();
+    public readonly FakeCalls Calls = new();
     public readonly FakeMicrophone Microphone = new();
     public readonly FakePermissions Permissions = new();
     public readonly FakeLogin Login = new();
@@ -118,8 +141,45 @@ internal sealed class Bench
         Keys = new(Vault);
         Models = new(Settings, Keys, Access);
         Shortcuts = new(Settings, HotKeys);
-        Services = new(Settings, Vault, Models, Shortcuts, VoiceModels, Microphone, Permissions, Login) { TestObs = (_, _, _) => Task.FromResult<string?>(null), OpenLink = Links.Add, ShowOnboarding = () => { }, Jarvis = Jarvis, TestJarvis = () => Jarvis.Tests++ };
+        Services = new(Settings, Vault, Models, Shortcuts, VoiceModels, Microphone, Permissions, Login) { TestObs = (_, _, _) => Task.FromResult<string?>(null), OpenLink = Links.Add, ShowOnboarding = () => { }, Phone = Phone, Calls = Calls, Owner = Owner, Jarvis = Jarvis, TestJarvis = () => Jarvis.Tests++ };
     }
     public void SetCodex(CodexAccountStatus? status, ulong revision = 1) { Codex = new(status, revision, CodexAccountContinuity.First); Access.NotifyAccountChanged(); }
     public void Use(string model) { Settings.Model = model; Settings.AiActivationState = AIActivationState.Activated; Settings.SavedProviders = [.. Settings.SavedProviders, Settings.ProviderId()]; }
+}
+
+public sealed class FakePhone : IPhoneCenter
+{
+    private const string Dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    public byte[] Picture = Convert.FromBase64String(Dot);
+    public PhoneStatus Status { get; private set; } = new(PhonePhase.Off);
+    public event Action? Changed;
+    public int Checks;
+    public void Put(PhoneStatus next) { Status = next; Changed?.Invoke(); }
+    public Task SetOnAsync(bool on) { Put(new(on ? PhonePhase.SignedOut : PhonePhase.Off)); return Task.CompletedTask; }
+    public Task CheckAsync() { Checks++; return Task.CompletedTask; }
+    public PhoneInvite? Invite() => new("ABCD-2345", "https://dom.tail1.ts.net", DateTimeOffset.UtcNow.AddMinutes(10), Picture);
+    public void Unpair() => Put(Status with { IsPaired = false });
+    public void HangUp() => Put(Status with { IsConnected = false });
+    public bool CanNotify { get; set; }
+    public Task<bool> TestNotificationAsync() => Task.FromResult(true);
+}
+
+public sealed class FakeCalls : IPhoneCalls
+{
+    public CallPhase Phase { get; private set; }
+    public CallResult? Last { get; private set; }
+    public string Detail => "488 Not Acceptable Here";
+    public bool HeardPhone { get; set; } = true;
+    public string Password = "";
+    public int Calls;
+    public bool HasPassword => Password.Length > 0;
+    public bool IsReady => HasPassword;
+    public void SavePassword(string password) { Password = password; Changed?.Invoke(); }
+    public string Code = "";
+    public bool HasCode => Code.Length > 0;
+    public void SaveCode(string code) { if (code.Length is > 0 and < 4) throw new ArgumentException("digits"); Code = code; Changed?.Invoke(); }
+    public Task<CallResult> TryAsync() { Calls++; Put(CallPhase.Dialing, null); return Task.FromResult(CallResult.Answered); }
+    public void HangUp() => Put(CallPhase.Idle, CallResult.Cancelled);
+    public void Put(CallPhase phase, CallResult? last) { (Phase, Last) = (phase, last); Changed?.Invoke(); }
+    public event Action? Changed;
 }

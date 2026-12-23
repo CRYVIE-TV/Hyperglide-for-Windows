@@ -20,8 +20,10 @@ internal sealed class VoiceSection : Section
         test.Changed += Refresh;
         devices = test.Devices();
         if (Services.Jarvis is { } jarvis) jarvis.Changed += Refresh;
+        if (Services.Owner is { } owner) { sample = new(owner, Settings, () => Services.Permissions.State(PermissionKind.Microphone)); owner.Changed += Refresh; sample.Changed += Refresh; }
     }
-    public override void Dispose() { if (Services.Jarvis is { } jarvis) jarvis.Changed -= Refresh; test.Changed -= Refresh; test.Cancel(); }
+    private readonly VoiceSample? sample;
+    public override void Dispose() { if (Services.Jarvis is { } jarvis) jarvis.Changed -= Refresh; if (sample is not null) { Services.Owner!.Changed -= Refresh; sample.Changed -= Refresh; sample.Cancel(); } test.Changed -= Refresh; test.Cancel(); }
 
     public override FrameworkElement Build(Live l)
     {
@@ -36,6 +38,7 @@ internal sealed class VoiceSection : Section
                 l.ToggleRow(() => L10n.Tr("settings.voice.speak_replies"), () => s.SpeakReplies, v => s.SpeakReplies = v, "voice.speak")),
             Services.Jarvis is { } jarvis ? JarvisCard(l, jarvis) : new StackPanel(),
             HandsFreeCard(l),
+            sample is not null ? OwnerCard(l, Services.Owner!, sample) : new StackPanel(),
             l.Card(() => L10n.Tr("settings.voice.end_header"), () => VoiceCopy.CommitDescription(s.VoiceCommitMode, s.VoiceCommitPause),
                 l.Row(() => L10n.Tr("settings.voice.commit_mode"), l.Segmented([VoiceCommitMode.Auto, VoiceCommitMode.Fixed], m => L10n.Tr(m == VoiceCommitMode.Auto ? "settings.voice.commit_mode.auto" : "settings.voice.commit_mode.fixed"), () => s.VoiceCommitMode, v => s.VoiceCommitMode = v, "voice.commit")),
                 l.Row(() => L10n.Tr(s.VoiceCommitMode == VoiceCommitMode.Auto ? "settings.voice.pause_limit_auto" : "settings.voice.pause_fixed"), Pause(l))),
@@ -103,6 +106,49 @@ internal sealed class VoiceSection : Section
                 i.Segmented([WakeSensitivity.Low, WakeSensitivity.Normal, WakeSensitivity.High], v => L10n.Tr("settings.wake.sensitivity." + v.ToString().ToLowerInvariant()), () => s.WakeSensitivity, v => s.WakeSensitivity = v, "voice.wake.sensitivity"))),
             l.ToggleRow(() => L10n.Tr("settings.wake.confirm"), () => s.ConfirmByVoice, v => s.ConfirmByVoice = v, "voice.wake.confirm", () => L10n.Tr("settings.wake.confirm_detail")),
             l.Slot(() => NeedsModel(), i => NeedsModel() ? i.Message(() => L10n.Tr("settings.wake.needs_model"), () => Tone.Danger, false) : null));
+    }
+
+    private FrameworkElement OwnerCard(Live l, IOwnerVoice owner, VoiceSample sample)
+    {
+        var s = Settings;
+        async void Forget()
+        {
+            if (await Context.Ask(L10n.Tr("settings.owner.delete.title"), L10n.Tr("settings.owner.delete.message"), L10n.Tr("settings.commands.delete_alert.delete"), true)) { sample.Cancel(); owner.Forget(); }
+        }
+        string Detail() => owner.State switch
+        {
+            { Phase: VoiceModelPhase.Downloading } d => L10n.Format("voice.model.detail.downloading", (int)(d.Progress * 100)),
+            { Phase: VoiceModelPhase.Preparing } => L10n.Tr("voice.model.detail.preparing"),
+            { Phase: VoiceModelPhase.Failed } f => f.Error is { Length: > 0 } e ? e : L10n.Tr("voice.model.failed.generic"),
+            _ => owner.HasSample ? L10n.Tr("settings.owner.sample.saved") : L10n.Format("settings.owner.sample.none", owner.SizeText),
+        };
+        return l.Card(() => L10n.Tr("settings.owner.header"), () => L10n.Tr("settings.owner.footer"),
+            l.ToggleRow(() => L10n.Tr("settings.owner.echo"), () => s.CancelEcho, v => s.CancelEcho = v, "voice.echo", () => L10n.Tr("settings.owner.echo_detail")),
+            l.ToggleRow(() => L10n.Tr("settings.owner.toggle"), () => s.OnlyMyVoice, sample.Turn, "voice.owner", () => L10n.Tr("settings.owner.detail")),
+            l.Slot(() => (owner.State.Phase, owner.HasSample, sample.Phase), i =>
+            {
+                bool idle = sample.Phase == VoiceSamplePhase.Idle, loading = owner.State.Phase is VoiceModelPhase.Downloading or VoiceModelPhase.Preparing;
+                var action = Ui.Line(8);
+                if (!idle || loading) action.Children.Add(i.Button(() => L10n.Tr("voice.model.action.cancel"), sample.Cancel, id: "voice.owner.cancel"));
+                else action.Children.Add(i.Button(() => L10n.Tr(owner.HasSample ? "settings.owner.record_again" : "settings.owner.record"), () => _ = sample.StartAsync(), owner.HasSample ? Look.Normal : Look.Accent, id: "voice.owner.record"));
+                if (idle && owner.HasSample) action.Children.Add(i.IconButton(Glyphs.Delete, () => L10n.Tr("settings.owner.delete.title"), Forget, id: "voice.owner.delete"));
+                var detail = i.Message(Detail, () => owner.State.Phase == VoiceModelPhase.Failed ? Tone.Danger : Tone.Neutral, false);
+                detail.Margin = new(0); detail.VerticalAlignment = VerticalAlignment.Center;
+                return i.Row(() => L10n.Tr("settings.owner.sample"), Ui.Line(12, detail, action));
+            }),
+            l.Slot(() => sample.Phase, i =>
+            {
+                if (sample.Phase is not (VoiceSamplePhase.Ready or VoiceSamplePhase.Recording)) return null;
+                var level = new ProgressBar { Maximum = 1, Margin = new(0, 10, 0, 0) };
+                i.Do(() => { level.Value = Math.Sqrt(sample.Level); AutomationProperties.SetName(level, L10n.Tr("mic_check.level_a11y")); });
+                var text = i.Text(() => L10n.Tr("settings.owner.text"), 15, "Ink");
+                text.TextWrapping = TextWrapping.Wrap; text.LineHeight = 23;
+                var hint = i.Text(() => sample.Phase == VoiceSamplePhase.Ready ? L10n.Format("settings.owner.get_ready", sample.SecondsLeft) : L10n.Format("settings.owner.reading", sample.SecondsLeft), 12, "Accent");
+                hint.Margin = new(0, 0, 0, 6);
+                AutomationProperties.SetAutomationId(text, "voice.owner.text");
+                return new StackPanel { Margin = Ui.RowMargin, Children = { hint, text, level } };
+            }),
+            l.Slot(() => sample.Message, i => sample.Message.Length == 0 ? null : i.Message(() => sample.Message, () => sample.Tone, false)));
     }
 
     private FrameworkElement Pause(Live l)

@@ -14,6 +14,9 @@ internal sealed partial class Hyperglide : ILocalCommandHost
     {
         input = input.Trim();
         if (input.Length == 0) return;
+        desk.Say("you", input);
+        if (TakeCallRequest(input) is not { } left) return;
+        input = left;
         source = from;
         PerfTrace.Shared.Submitted(from == InputSource.Voice, input.Length);
         commands.SupersedeInterpretation(); // Also when this request is refused below.
@@ -43,6 +46,8 @@ internal sealed partial class Hyperglide : ILocalCommandHost
         }
         if (disposed) return;
         if (result.Outcome == LocalCommandOutcome.NotACommand) { ToAgent(input, from); return; }
+        if (!agent.Phase.IsBusy) TaskOver(result.Outcome == LocalCommandOutcome.Failed); // "Call me when it's done" holds for a quick command too.
+        if (result.Message is { } told) desk.Say("jarvis", told);
         if (result.Message is null) return;
         panel.ClearVoiceTranscribing();
         panel.ShowLocalMessage(result.Message, result.Outcome == LocalCommandOutcome.Failed);
@@ -52,6 +57,7 @@ internal sealed partial class Hyperglide : ILocalCommandHost
     private void ToAgent(string text, InputSource from)
     {
         if (from == InputSource.Voice) panel.VoiceCommitted(text);
+        if (agent.Phase.IsBusy) memory.Heard(text); // Joins the running task, which was noted when it started.
         agent.Submit(text, from);
     }
 

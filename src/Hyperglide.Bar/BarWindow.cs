@@ -136,6 +136,7 @@ internal sealed class BarWindow : Window, IBarWindow
 
     void IBarWindow.Show()
     {
+        if (closed) return; // The app is quitting: Windows Presentation closes the windows before the task is stopped.
         bool wasOnScreen = IsVisible;
         hiding = false;
         generation++;
@@ -327,6 +328,12 @@ internal sealed class BarWindow : Window, IBarWindow
             Native.Place(handle, to with { X = from.X + (to.X - from.X) * q, Y = from.Y + (to.Y - from.Y) * q });
         }
         CompositionTarget.Rendering += Step;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        closed = true;
+        base.OnClosed(e);
     }
 
     public void Dispose()

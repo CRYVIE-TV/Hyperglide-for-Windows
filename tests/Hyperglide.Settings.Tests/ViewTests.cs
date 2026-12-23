@@ -65,6 +65,16 @@ public partial class ViewTests
         }
     }
 
+    [Fact] public void TheStandInIsTurnedOnAndChosen() => Ui.Run(async b =>
+    {
+        b.Use("sonnet");
+        var v = new SettingsView(b.Services); v.Select(SettingsSection.Ai); await Ui.Settle(); Lay(v, 640);
+        Assert.False(Get<ComboBox>(v, "ai.fallback.provider").IsEnabled);
+        await Turn(v, "ai.fallback"); Lay(v, 640);
+        Assert.True(b.Settings.SwitchOnLimit && Get<ComboBox>(v, "ai.fallback.provider").IsEnabled);
+        Assert.DoesNotContain("settings.fallback.", Texts(v)); CheckShown(v, 640, "stand-in");
+    });
+
     [Theory]
     [InlineData(InterfaceLanguage.English, 900)] [InlineData(InterfaceLanguage.English, 640)] [InlineData(InterfaceLanguage.Polish, 900)] [InlineData(InterfaceLanguage.Polish, 640)]
     public void EverySectionIsNamedTranslatedAndFits(InterfaceLanguage language, double width) => Ui.Run(async b =>
@@ -111,11 +121,66 @@ public partial class ViewTests
             }
         v.Detach();
     });
+    [Fact] public void ATestCallIsMadeAndItsOutcomeShown() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services);
+        v.Select(SettingsSection.Phone);
+        await Ui.Settle(); Lay(v);
+        Assert.False(Find<Button>(v, "phone.call")!.IsEnabled);
+        b.Calls.SavePassword("x"); await Ui.Settle(); Lay(v);
+        await Click(v, "phone.call"); Lay(v);
+        Assert.Equal(1, b.Calls.Calls);
+        await Click(v, "phone.call.stop"); Lay(v);
+        Assert.Contains(L10n.Tr("settings.calls.result.cancelled"), Texts(v));
+        foreach (var result in Enum.GetValues<CallResult>())
+        {
+            b.Calls.Put(CallPhase.Idle, result); await Ui.Settle(); Lay(v, 640);
+            Assert.DoesNotContain("settings.calls.", Texts(v));
+            CheckShown(v, 640, "call " + result);
+        }
+        await Turn(v, "phone.call.talk"); Lay(v, 640);
+        Assert.True(b.Settings.TalkInCalls); Assert.Contains(L10n.Tr("settings.calls.talk_model"), Texts(v)); Assert.Null(Find<CheckBox>(v, "phone.call.code.first"));
+        var digits = Get<PasswordBox>(v, "phone.call.code");
+        digits.Password = "12"; await Ui.Settle(); await Click(v, "phone.call.code.save"); Assert.Contains("digits", Texts(v));
+        Assert.Same(digits, Get<PasswordBox>(v, "phone.call.code")); // Typing goes on in the same field.
+        digits.Password = "2580"; await Ui.Settle(); await Click(v, "phone.call.code.save"); Lay(v, 640);
+        Assert.Equal(("2580", ""), (b.Calls.Code, digits.Password)); await Turn(v, "phone.call.code.first"); Assert.True(b.Settings.CallCodeFirst); Lay(v, 640);
+        Assert.DoesNotContain("settings.calls.", Texts(v)); CheckShown(v, 640, "talk");
+        await Turn(v, "alerts.on"); Assert.True(b.Settings.PhoneAlerts);
+        b.Phone.CanNotify = true; b.Phone.Put(new(PhonePhase.Ready, "dom", true)); await Ui.Settle(); Lay(v, 640);
+        Assert.NotNull(Find<Button>(v, "alerts.test")); Assert.DoesNotContain("settings.alerts.", Texts(v)); CheckShown(v, 640, "alerts");
+        await Click(v, "phone.sip.forget"); Assert.Equal("", b.Calls.Password);
+    });
+
+    [Fact] public void ThePhoneIsTurnedOnPairedAndRemoved() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services);
+        v.Select(SettingsSection.Phone);
+        await Ui.Settle(); Lay(v);
+        Assert.Null(Find<Button>(v, "phone.code"));
+        await Turn(v, "phone.on"); Lay(v);
+        Assert.Contains(L10n.Tr("settings.phone.phase.signedout"), Texts(v));
+        await Click(v, "phone.check"); Assert.Equal(1, b.Phone.Checks);
+        foreach (var phase in Enum.GetValues<PhonePhase>())
+        {
+            b.Phone.Put(new(phase)); await Ui.Settle(); Lay(v, 640);
+            Assert.DoesNotContain("settings.phone.", Texts(v));
+            CheckShown(v, 640, "phone " + phase);
+        }
+        b.Phone.Put(new(PhonePhase.Ready, "dom")); await Ui.Settle(); Lay(v);
+        await Click(v, "phone.code"); Lay(v);
+        Assert.Contains("ABCD-2345", Texts(v));
+        b.Phone.Put(new(PhonePhase.Ready, "dom", true, true)); await Ui.Settle(); Lay(v);
+        Assert.DoesNotContain("ABCD-2345", Texts(v)); // Used up.
+        await Click(v, "phone.hangup"); Assert.False(b.Phone.Status.IsConnected); Lay(v);
+        await Click(v, "phone.unpair"); Assert.False(b.Phone.Status.IsPaired);
+        v.Detach();
+    });
     [Fact] public void SectionsStepAndHaveTheirNumbers()
     {
-        Assert.Equal(Enumerable.Range(1, 9), SettingsSections.All.Select(s => s.ShortcutNumber()));
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 0], SettingsSections.All.Select(s => s.ShortcutNumber()));
         Assert.Equal((SettingsSection?)SettingsSection.Voice, SettingsSections.ForNumber(2));
-        Assert.Null(SettingsSections.ForNumber(0)); Assert.Null(SettingsSections.ForNumber(10));
+        Assert.Equal((SettingsSection?)SettingsSection.About, SettingsSections.ForNumber(0)); Assert.Null(SettingsSections.ForNumber(-1)); Assert.Null(SettingsSections.ForNumber(10));
         Assert.Equal(SettingsSection.Ai, SettingsSection.Ai.Stepped(-1));
         Assert.Equal(SettingsSection.About, SettingsSection.About.Stepped(1));
         Assert.All(SettingsSections.All, s => { Assert.NotEqual("", s.Glyph()); Assert.DoesNotContain("settings.", s.Title() + s.Subtitle()); });
@@ -284,6 +349,32 @@ public partial class ViewTests
         Lay(v);
         Assert.Contains(L10n.Tr("settings.wake.sensitivity"), Texts(v));
         v.Detach();
+    });
+    [Fact] public void SwitchingOnOnlyMyVoiceRecordsASampleFirst() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Voice);
+        Lay(v);
+        await Turn(v, "voice.owner");
+        Lay(v);
+        Assert.False(b.Settings.OnlyMyVoice); // Not before there is a voice to know.
+        Assert.Contains(L10n.Tr("settings.owner.text"), Texts(v));
+        await Click(v, "voice.owner.cancel");
+        Lay(v);
+        Assert.DoesNotContain(L10n.Tr("settings.owner.text"), Texts(v));
+        v.Detach();
+
+        var sample = new VoiceSample(b.Owner, b.Settings, () => PermissionState.Granted, (_, _) => Task.CompletedTask);
+        b.Owner.Recording.SetResult(VoiceSampleResult.SeveralVoices);
+        await sample.StartAsync();
+        Assert.False(b.Settings.OnlyMyVoice);
+        Assert.Equal(L10n.Tr("settings.owner.result.several"), sample.Message);
+        b.Owner.Recording = new();
+        b.Owner.Recording.SetResult(VoiceSampleResult.Saved);
+        await sample.StartAsync();
+        Assert.True(b.Settings.OnlyMyVoice);
+        sample.Turn(false);
+        sample.Turn(true); // The sample is there already.
+        Assert.True(b.Settings.OnlyMyVoice && sample.Phase == VoiceSamplePhase.Idle);
     });
     [Fact] public void LicensesAreInsideTheProgram() => Ui.Run(async b =>
     {

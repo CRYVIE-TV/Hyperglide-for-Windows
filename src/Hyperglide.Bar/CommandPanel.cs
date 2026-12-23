@@ -54,6 +54,11 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
     public const double ConfirmDelay = 0.4;
     /// <summary>How long a card stays open before it expires as declined.</summary>
     public const double ConfirmTimeout = 60;
+    /// <summary>A question may reach the user on the phone: then it waits this long.</summary>
+    public const double LongConfirmTimeout = 30 * 60;
+    private double confirmTimeout = ConfirmTimeout;
+    /// <summary>Asked when the ordinary time is up: nobody is at the PC to answer.</summary>
+    public Func<bool>? QuestionMayWait { get; set; }
     /// <summary>How long the bar stays click-through after the agent's pointer arrives under it.</summary>
     private const double ClickThroughSlack = 0.6;
 
@@ -606,7 +611,14 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         ApplyCaptureVisibility();
         // Never grabs the keyboard to ask: keys meant for another app would land on the card.
         if (wasKey) FocusInput(); else Show();
-        After("confirm", ConfirmTimeout, () => { if (confirmToken == token) ResolveConfirmation(false); });
+        confirmTimeout = ConfirmTimeout;
+        After("confirm", ConfirmTimeout, () =>
+        {
+            if (confirmToken != token) return;
+            if (QuestionMayWait?.Invoke() != true) { ResolveConfirmation(false); return; }
+            confirmTimeout = LongConfirmTimeout;
+            After("confirm", LongConfirmTimeout - ConfirmTimeout, () => { if (confirmToken == token) ResolveConfirmation(false); });
+        });
         return answer.Task;
     }
 
@@ -617,9 +629,9 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         if (confirming is null || confirmToken != id) return;
         var pressed = Window.CurrentInput;
         if (pressed is { IsSynthetic: true }) { if (approved) Model.ConfirmationAttemptRefused = true; return; }
-        if (!approved || ConfirmationInput.IsExpired(confirmShownAt, clock.Now, ConfirmTimeout)) { ResolveConfirmation(false); return; }
+        if (!approved || ConfirmationInput.IsExpired(confirmShownAt, clock.Now, confirmTimeout)) { ResolveConfirmation(false); return; }
         if (IsVisible && Model.Surface == BarSurface.Confirming && ConfirmationInput.AdmitsButton(pressed, confirmShownAt, clock.Now,
-                Window.ScreenReaderRunning, ConfirmDelay, ConfirmTimeout)) ResolveConfirmation(true);
+                Window.ScreenReaderRunning, ConfirmDelay, confirmTimeout)) ResolveConfirmation(true);
         else Model.ConfirmationAttemptRefused = true;
     }
 
@@ -630,7 +642,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
     public void AnswerByVoice(bool approved, double minimumAge = 0)
     {
         if (confirming is null) return;
-        if (!approved || ConfirmationInput.IsExpired(confirmShownAt, clock.Now, ConfirmTimeout)) { ResolveConfirmation(false); return; }
+        if (!approved || ConfirmationInput.IsExpired(confirmShownAt, clock.Now, confirmTimeout)) { ResolveConfirmation(false); return; }
         if (IsVisible && Model.Surface == BarSurface.Confirming && clock.Now - confirmShownAt >= Math.Max(ConfirmDelay, minimumAge)) ResolveConfirmation(true);
     }
 
@@ -676,9 +688,9 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
                 return;
             }
             if (Model.Input.Length > 0) { Model.Input = ""; return; } // Whitespace is only cleared.
-            if (ConfirmationInput.IsExpired(confirmShownAt, clock.Now, ConfirmTimeout)) { ResolveConfirmation(false); return; }
+            if (ConfirmationInput.IsExpired(confirmShownAt, clock.Now, confirmTimeout)) { ResolveConfirmation(false); return; }
             if (IsVisible && IsFocused && Model.Surface == BarSurface.Confirming
-                && ConfirmationInput.AdmitsReturn(pressed, confirmShownAt, clock.Now, ConfirmDelay, ConfirmTimeout)) ResolveConfirmation(true);
+                && ConfirmationInput.AdmitsReturn(pressed, confirmShownAt, clock.Now, ConfirmDelay, confirmTimeout)) ResolveConfirmation(true);
             else Model.ConfirmationAttemptRefused = true;
             return;
         }

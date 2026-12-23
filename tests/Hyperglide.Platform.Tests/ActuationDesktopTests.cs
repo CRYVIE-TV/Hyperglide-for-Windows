@@ -223,6 +223,70 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         live.Delegate.Failures.Clear();
     }, "web");
 
+    // ---- Sending in a chat. The window only looks like Discord: nothing leaves it.
+
+    /// <summary>The real accessibility reads, but the test app says it is Discord.</summary>
+    public class AsDiscord : System.Reflection.DispatchProxy
+    {
+        private UiaAccess real = null!;
+        private FrontApp? Front => ((IActuationAccess)real).Front is { } f ? f with { Name = "Discord", AppId = "discord" } : null;
+        internal static IActuationAccess Of(UiaAccess real) { var p = Create<IActuationAccess, AsDiscord>(); ((AsDiscord)(object)p).real = real; return p; }
+        protected override object? Invoke(System.Reflection.MethodInfo? m, object?[]? args)
+        {
+            if (m!.Name == "get_Front") return Front;
+            if (m.Name == nameof(IActuationAccess.CaptureAsync)) args = [((ConsentRequest)args![0]!) with { ExpectedApp = Front }];
+            try { return m.Invoke(real, args); } catch (System.Reflection.TargetInvocationException e) { throw e.InnerException!; }
+        }
+    }
+
+    [Fact] public void AnApprovedChatMessageIsSentAndNothingElse() => With(async live =>
+    {
+        var executor = new ActionExecutor(live.Engine, new FakeOverlay(), new AppSettings(), AsDiscord.Of(live.Access), new Guarded(live.Window, new InputController(live.Clipboard, live.Access.PasteProbeAsync,
+            e => { if (Win.Pid(Win.Foreground) != live.Window.Pid) throw new NotInFront(); InputController.Send(e); }, () => Win.Cursor, k => (PInvoke.GetAsyncKeyState((int)k) & 0x8000) != 0, InputQueue.HandledAsync)), new FakeOpener()) { Delegate = live.Delegate };
+        async Task Send(params AgentAction[] actions)
+        {
+            live.Delegate.Prompts.Clear(); live.Delegate.Failures.Clear(); live.Window.Ask("clear"); executor.TakeFeedback();
+            live.Window.BringToFront(); live.Window.Ask("page focus"); await Task.Delay(300);
+            foreach (var a in actions) executor.Enqueue(a);
+            await executor.DrainAsync();
+            await Task.Delay(200);
+        }
+        var enter = new AgentAction.Key([new(0, "return")]);
+        string Sent() => string.Join("; ", live.Window.Ask("log").Split((char)124).Where(l => l.StartsWith("sent")));
+
+        // As any other app this window could never be approved: it isn't read completely and changes all the time.
+        live.Window.Ask("page focus"); await Task.Delay(300);
+        var whole = await live.Access.CaptureAsync(new(ConsentOperation.Send, "x", true) { IsKeyAction = true });
+        Assert.True(whole.Snapshot?.IsUnverifiable ?? true);
+
+        // The question takes the front and gives it back, as the card does.
+        live.Delegate.OnPrompt = _ => { live.Window.Ask("minimize"); Thread.Sleep(400); live.Window.Ask("restore"); live.Window.BringToFront(); return true; };
+        await Send(new AgentAction.Type("Jestem o 18"), new AgentAction.Confirm("Wysłać?"), enter);
+        Assert.Empty(live.Delegate.Failures);
+        var prompt = Assert.Single(live.Delegate.Prompts);
+        Assert.Contains("@Ala", prompt); Assert.Contains("Jestem o 18", prompt); Assert.DoesNotContain("Wiadomość 1", prompt);
+        Assert.Equal("sent Napisz na @Ala: Jestem o 18", Sent());
+
+        live.Delegate.OnPrompt = _ => true;
+        await Send(new AgentAction.Type("Druga\n"));
+        Assert.Empty(live.Delegate.Failures);
+        Assert.Equal("sent Napisz na @Ala: Druga", Sent());
+
+        // Approved for Ala and this text. Not for more text, and not for Bob.
+        foreach (var change in new[] { "more", "bob" })
+        {
+            live.Delegate.OnPrompt = _ => { live.Window.Ask("page " + change); Thread.Sleep(200); return true; };
+            await Send(new AgentAction.Type("Tajne"), enter);
+            Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Changed)], live.Delegate.Failures);
+            Assert.Equal("", Sent());
+        }
+        live.Delegate.OnPrompt = _ => false;
+        await Send(enter);
+        Assert.Contains("@Bob", Assert.Single(live.Delegate.Prompts));
+        Assert.Equal("", Sent());
+        live.Delegate.Failures.Clear();
+    }, "chat");
+
     /// <summary>The launcher's last step, with nothing but the test app.</summary>
     [Fact] public async Task TheLauncherStartsAndActivatesApps()
     {

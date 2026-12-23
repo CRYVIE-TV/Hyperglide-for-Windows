@@ -180,6 +180,11 @@ public sealed partial class AgentController : IActionExecutorDelegate
     public Func<Exception, ModelSessionErrorKind> ClassifyError { get; set; } = e => (e as ModelSessionException)?.Kind ?? ModelSessionErrorKind.Other;
     /// <summary>Hears what went wrong where the user isn't told (a failed prewarm). Never carries typed text or screen contents.</summary>
     public Action<string>? Log { get; set; }
+    /// <summary>The model's plan is used up (until then, when known): changes the settings to another model. Null once that is done; else why not, "" when
+    /// none is wanted. The task then goes on there.</summary>
+    public Func<DateTimeOffset?, Task<string?>>? OnUsageLimit { get; set; }
+    /// <summary>What was said in earlier conversations, given the request that opens a new one.</summary>
+    public Func<string, string?> Recall { get; set; } = _ => null;
     /// <summary>Times each request.</summary>
     public PerfTrace Perf { get; set; } = PerfTrace.Shared;
 
@@ -218,6 +223,10 @@ public sealed partial class AgentController : IActionExecutorDelegate
         needsRestart = false;
     }
 
+    /// <summary>What the model has to know about how the user gives the instruction; goes along with it.</summary>
+    public Func<string?>? OnInstruction { get; set; }
+    private string Situation() => OnInstruction?.Invoke() is { } note ? "\n\n" + note : "";
+
     /// <summary>A new task when idle; otherwise steers the running task toward the new instruction.</summary>
     public void Submit(string instruction, InputSource source)
     {
@@ -242,6 +251,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         unsentTaskInstruction = returnableInstruction = null;
         taskAwaitsCli = false;
         phaseBeforeConfirm = null;
+        handoff = Handoff.None;
         InterruptLiveTurn();
         Phase = AgentPhase.Idle;
         ui.AgentActivity(null);
@@ -321,6 +331,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
             Phase = AgentPhase.Starting; // The first message goes out once the CLI is found.
             return;
         }
+        if (handoff != Handoff.None) { Phase = AgentPhase.Thinking; ContinueHandoff(); return; }
         Outgoing outgoing = unsentTaskInstruction is not null ? new Outgoing.Task() : pendingSteer is not null ? new Outgoing.Steer() : new Outgoing.Continuation([TakeoverFeedback]);
         Phase = session.IsRunning ? AgentPhase.Thinking : AgentPhase.Starting;
         LookAndSend(outgoing);
@@ -366,6 +377,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
     {
         // The last moment before the effect, after any wait. Refusing cancels the queue, this action included.
         if (RefuseIfBlocked(action) || StopIfConnectionChanged()) return;
+        if (action.TouchesUI && !runsInstantly) steps.Add(description);
         ui.AgentActivity(description);
     }
 
@@ -379,6 +391,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
             return;
         }
         instantRunFailed = true;
+        if (action.TouchesUI && !runsInstantly && steps.Count > 0) steps[^1] += " (failed)";
         // The executor drops the rest of the batch; the model hears about it through TakeFeedback in the next screen, and this turn's
         // `done` doesn't count.
         if (BatchDrop.FailureDropsRest(action)) batchFailure ??= new(action.ShortDescription(), error);
@@ -413,6 +426,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
     {
         if (!Phase.IsBusy) return; // The task ended just before the reply's turn came.
         saidEarly = false;
+        steps.Add($"told the user: {text.TruncatedForDisplay(300)}");
         ui.AgentSaid(text);
         Perf.Mark(PerfMark.FirstVisibleSay);
     }
@@ -535,6 +549,10 @@ public sealed partial class AgentController : IActionExecutorDelegate
         unsentTaskInstruction = instruction;
         returnableInstruction = null;
         lastUnsent = null;
+        words.Clear();
+        words.Add(instruction);
+        steps.Clear();
+        handoff = Handoff.None;
         taskConnection = current.Connection;
         if (ShownIsForeignTo(current.Connection))
         {
@@ -831,6 +849,13 @@ public sealed partial class AgentController : IActionExecutorDelegate
         }
         stepCount = formatRetries = 0;
         ResetProgressTracking();
+        words.Add(instruction);
+        if (handoff != Handoff.None)
+        {
+            Phase = AgentPhase.Thinking;
+            ContinueHandoff();
+            return;
+        }
 
         if (unsentTaskInstruction is { } unsent)
         {
@@ -939,6 +964,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         unsentTaskInstruction = returnableInstruction = null;
         taskAwaitsCli = false;
         phaseBeforeConfirm = null;
+        handoff = Handoff.None;
         ui.AgentError(message);
         Phase = AgentPhase.Error(message);
         ui.AgentActivity(null);
@@ -954,6 +980,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         launchSettings = null;
         MarkShownForeign();
         lastUnsent = lastUnsent is { } u ? u with { IsProven = false } : null;
+        if (handoff == Handoff.Switching && Phase.IsBusy) return; // It isn't needed any more.
         if (!Phase.IsBusy || runsInstantly) return; // Commands without the model don't need it.
         EndTaskAfterConnectionChange(L10n.Tr("agent.error.claude_exited"), saysSo: false);
     }

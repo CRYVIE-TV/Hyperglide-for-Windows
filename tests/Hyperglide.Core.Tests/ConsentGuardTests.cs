@@ -2,6 +2,20 @@ namespace Hyperglide.Core.Tests;
 
 public class ConsentGuardTests
 {
+    [Theory]
+    [InlineData("Napisz na @Ala", "@Ala"), InlineData("Napisz do @Ala Nowak", "@Ala Nowak"), InlineData("Message #general", "#general"), InlineData("Message @bob", "@bob"), InlineData("Message to general", "general")]
+    [InlineData("Type a message to Ania", "Ania"), InlineData("Wpisz wiadomość do Ania", "Ania"), InlineData("Wiadomość na #ogólny", "#ogólny")]
+    [InlineData("Type a message", null), InlineData("Message", null), InlineData("Wpisz wiadomość", null), InlineData("", null), InlineData("Szukaj", null), InlineData("Message @", null)]
+    public void AChatFieldNamesItsConversation(string label, string? recipient) => Assert.Equal(recipient, ChatField.Recipient(label));
+
+    [Fact]
+    public void TheUnreadCountIsNoPartOfAChatsTitle()
+    {
+        Assert.Equal(ChatField.Title("@Ala - Discord"), ChatField.Title("(12) @Ala - Discord"));
+        Assert.NotEqual(ChatField.Title("(1) @Ala - Discord"), ChatField.Title("(1) @Bob - Discord"));
+        Assert.True(ChatField.IsBlank("\uFEFF\n")); Assert.False(ChatField.IsBlank("a"));
+    }
+
     [Fact]
     public void PasswordLabels()
     {

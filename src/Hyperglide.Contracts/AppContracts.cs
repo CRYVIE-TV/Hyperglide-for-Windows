@@ -78,7 +78,7 @@ public interface IOverlayPresenting
 
 // ---- Command bar
 
-public enum SettingsSection { Ai, Voice, Transcription, Commands, Shortcuts, AstraClips, Behavior, Permissions, About }
+public enum SettingsSection { Ai, Voice, Transcription, Commands, Shortcuts, AstraClips, Behavior, Phone, Permissions, About }
 
 /// <summary>Where the AI settings open. ProviderId only with Provider.</summary>
 public enum SettingsAITargetKind { Overview, Catalog, Connections, Provider }
@@ -226,6 +226,25 @@ public interface IJarvisVoice
     event Action? Changed;
 }
 
+public enum VoiceSampleResult { Saved, TooLittle, SeveralVoices, Failed }
+
+/// <summary>Knows the user by voice, from a sample recorded in Settings. All on this PC. UI thread.</summary>
+public interface IOwnerVoice
+{
+    /// <summary>The downloadable model that compares voices.</summary>
+    VoiceModelState State { get; }
+    string SizeText { get; }
+    bool HasSample { get; }
+    /// <summary>After an explicit user action. Never throws; the state says what failed.</summary>
+    Task DownloadAsync();
+    void CancelDownload();
+    /// <summary>Only what makes the voice recognizable is kept, not the recording.</summary>
+    Task<VoiceSampleResult> RecordAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel);
+    /// <summary>Deletes the sample and the model.</summary>
+    void Forget();
+    event Action? Changed;
+}
+
 public interface IReplySpeaker { void Speak(string text); void Stop(); }
 
 /// <summary>Held: records the screen and system sound, then asks GPT-6.3 Astra through Codex.</summary>
@@ -322,4 +341,52 @@ public interface ILocalCommandHost
     void SubmitToAgent(string instruction);
     Task<bool> ConfirmAsync(string question);
     bool IsTaskRunning { get; }
+}
+
+// ---- Access from the phone
+
+public enum PhonePhase { Off, Checking, NoTailscale, TailscaleOff, SignedOut, NoCertificates, PortTaken, AddressTaken, Public, Failed, Ready }
+public sealed record PhoneStatus(PhonePhase Phase, string Host = "", bool IsPaired = false, bool IsConnected = false);
+/// <summary>What pairs a phone: a code, the page's address, and both as a picture to scan.</summary>
+public sealed record PhoneInvite(string Code, string Address, DateTimeOffset Until, byte[] Picture);
+public interface IPhoneCenter
+{
+    PhoneStatus Status { get; }
+    event Action? Changed;
+    Task SetOnAsync(bool on);
+    Task CheckAsync();
+    /// <summary>A new code, in place of the one before; null when the page isn't up.</summary>
+    PhoneInvite? Invite();
+    void Unpair();
+    void HangUp();
+    /// <summary>The phone's page has allowed notifications.</summary>
+    bool CanNotify { get; }
+    Task<bool> TestNotificationAsync();
+}
+
+public enum CallPhase { Idle, Dialing, Ringing, Answered }
+/// <summary>PhoneOffline: the account exists, but no app is signed in to it. Silent: answered, but the two found no common sound.</summary>
+public enum CallResult { Answered, NoAnswer, Declined, Cancelled, WrongAccount, NoSuchPhone, PhoneOffline, Refused, Unreachable, Silent }
+
+/// <summary>Calls the user's phone over Linphone, from an account of Jarvis' own to the user's. UI thread.</summary>
+public interface IPhoneCalls
+{
+    CallPhase Phase { get; }
+    /// <summary>What became of the last call, and what the service said.</summary>
+    CallResult? Last { get; }
+    string Detail { get; }
+    /// <summary>Sound came back from the phone in the last call.</summary>
+    bool HeardPhone { get; }
+    bool HasPassword { get; }
+    /// <summary>Kept in Windows' credential store. Empty: deleted.</summary>
+    void SavePassword(string password);
+    /// <summary>4 to 8 digits, pressed on the phone to approve a risky step in a call. Kept in the credential store. Empty: deleted.
+    /// ArgumentException for anything else.</summary>
+    void SaveCode(string code);
+    bool HasCode { get; }
+    /// <summary>Both names and the password are there.</summary>
+    bool IsReady { get; }
+    Task<CallResult> TryAsync();
+    void HangUp();
+    event Action? Changed;
 }

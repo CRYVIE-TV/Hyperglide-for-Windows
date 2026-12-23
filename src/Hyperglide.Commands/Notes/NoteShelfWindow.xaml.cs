@@ -211,7 +211,7 @@ internal partial class NoteShelfWindow : Window, IShelfWindow
     private void OnReveal(object sender, RoutedEventArgs e)
     {
         if (shelf.Selected is not { } note) return;
-        try { using var _ = Process.Start("explorer.exe", $"/select,\"{shelf.Archive.Folder(note.Id)}\""); }
+        try { using var _ = ProgramStart.Start(new("explorer.exe", $"/select,\"{shelf.Archive.Folder(note.Id)}\"") { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception x) { shelf.Report(x.Message); }
     }
 

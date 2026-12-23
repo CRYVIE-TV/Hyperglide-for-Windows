@@ -143,7 +143,7 @@ internal sealed class ShelfProcess : IDisposable
         info.RedirectStandardInput = info.RedirectStandardOutput = info.RedirectStandardError = true;
         info.StandardInputEncoding = new UTF8Encoding(false);
         info.StandardOutputEncoding = new UTF8Encoding(false, true);
-        process = Process.Start(info) ?? throw new IOException();
+        process = ProgramStart.Start(info) ?? throw new IOException();
         process.ErrorDataReceived += (_, _) => { }; // Read so that the pipe never fills; never kept.
         process.BeginErrorReadLine();
         output = Task.Run(ReadAsync);

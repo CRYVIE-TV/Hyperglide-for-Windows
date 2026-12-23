@@ -59,13 +59,15 @@ public static partial class SpokenAnswer
         [.. "nie anuluj anulujemy stop przestan przerwij zostaw odrzuc odmawiam rezygnuje nigdy no not don't dont nope cancel never abort decline deny wait czekaj poczekaj zaczekaj".Split(' ')];
     private static readonly HashSet<string> Fillers = [.. "sir please prosze pan panie to a i jarvis dziekuje dzieki thanks thank you".Split(' ')];
     private static readonly HashSet<string> Stops =
-        [.. "stop|przestan|przerwij|anuluj|zatrzymaj|zatrzymaj sie|dosc|cicho|cisza|wystarczy|cancel|cancel that|quiet|enough|be quiet|stop it|abort|zamilcz".Split('|')];
+        [.. "stop|stops|przestan|przerwij|anuluj|zatrzymaj|zatrzymaj sie|dosc|cicho|cisza|wystarczy|cancel|cancel that|quiet|enough|be quiet|stop it|abort|zamilcz".Split('|')];
 
+    private static readonly HashSet<string> Farewells =
+        [.. "koniec|koniec rozmowy|zakoncz rozmowe|to wszystko|to juz wszystko|to tyle|to bedzie tyle|na razie|do widzenia|dobranoc|that's all|thats all|that is all|that will be all|goodbye|bye|good night|end conversation|end the conversation".Split('|')];
     /// <summary>Jarvis shall fall silent, while his work goes on.</summary>
     private static readonly HashSet<string> Hushes = [.. "cicho|cicho badz|badz cicho|cisza|zamilcz|dosc|wystarczy|quiet|be quiet|enough|silence|hush".Split('|')];
 
-    /// <summary>"Cicho" comes back as "Chijo" or "Tijo".</summary>
-    [GeneratedRegex("^(?:c|ch|t|ts|cz|k)i(?:ch|h|j|sh)o$")] private static partial Regex MisheardHush();
+    /// <summary>"Cicho" comes back as "Chijo", "Ticho" or "Chico".</summary>
+    [GeneratedRegex("^(?:c|ch|sh|h|t|ts|cz|k)[iy](?:ch|h|j|sh|c)o$")] private static partial Regex MisheardHush();
 
     /// <summary>How the speech model spells a short Polish "nie". So these never approve, whatever the language.</summary>
     private static readonly HashSet<string> MisheardNo = ["yeah", "yea", "yep", "yeh", "ye", "ne", "nee", "nje", "nye"];
@@ -92,6 +94,12 @@ public static partial class SpokenAnswer
 
     /// <summary>"Jarvis, stop": ends what he does or says, and nothing else.</summary>
     public static bool IsStop(string text) => Stops.Contains(string.Join(' ', Words(text).Where(w => w is not ("sir" or "prosze" or "please"))));
+
+    /// <summary>The user has nothing more to say: the conversation ends, a task goes on.</summary>
+    public static bool IsFarewell(string text) => Farewells.Contains(string.Join(' ', Words(text).Where(w => w is not ("sir" or "prosze" or "please" or "dziekuje" or "dzieki" or "thanks" or "thank" or "you"))));
+
+    /// <summary>A lone "Yeah" is how a short Polish "nie" comes back.</summary>
+    public static string WithoutMisheardNo(string text) => Words(text) is [var only] && MisheardNo.Contains(only) ? "Nie." : text;
 
     public static bool IsHush(string text)
     {

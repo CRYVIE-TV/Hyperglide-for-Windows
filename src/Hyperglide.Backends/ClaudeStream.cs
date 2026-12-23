@@ -49,6 +49,11 @@ public static class ClaudeStreamDecoder
                     InputTokens = usage.Int("input_tokens"), OutputTokens = usage.Int("output_tokens"), CacheReadTokens = usage.Int("cache_read_input_tokens"),
                     CacheCreationTokens = usage.Int("cache_creation_input_tokens"), TerminalReason = o.Get("terminal_reason").Text(),
                 });
+            case "rate_limit_event":
+                var limit = o.Get("rate_limit_info");
+                if (limit.Str("status") != "rejected") return new ModelEvent.Other(type);
+                // Seconds since 1970; anything else than some days ahead is no time to wait for.
+                return new ModelEvent.UsageLimit(((System.Text.Json.JsonElement?)limit).Double("resetsAt") is { } at and > 0 and < 1e11 ? DateTimeOffset.FromUnixTimeSeconds((long)at) : null);
             case "control_response":
                 var response = o.Get("response");
                 return new ModelEvent.ControlResponse(response.Str("request_id"), response.Str("subtype") == "success", response.Str("error"));

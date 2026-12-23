@@ -32,6 +32,8 @@ internal sealed class SpeechAudioSink
         meter = new(maxInitialNoiseFloor);
     }
 
+    /// <summary>What the loudspeakers play is taken out of the sound before it comes here.</summary>
+    public bool CancelsEcho { get; init; }
     public VoiceActivity Activity { get { lock (gate) return meter.Activity; } }
     /// <summary>More voice than a click or a cough.</summary>
     public bool HasMeaningfulSpeech => Activity.VoicedSeconds >= UtteranceEnd.ShortestSpeech.TotalSeconds - 0.001;

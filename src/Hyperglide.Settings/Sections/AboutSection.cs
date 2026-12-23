@@ -54,7 +54,7 @@ internal sealed class AboutSection(SettingsContext context) : Section(context)
         AutomationProperties.SetAutomationId(text, "licenses.text");
         l.Do(() => { text.Text = Licenses.Read(file) ?? L10n.Format("licenses.missing_title", file); AutomationProperties.SetName(text, file); text.ScrollToHome(); });
         var pick = l.Segmented([.. Licenses.Documents.Select(d => d.File)], f => L10n.Tr(Licenses.Documents.First(d => d.File == f).TitleKey), () => file, v => { file = v; l.Refresh(); }, "licenses.pick");
-        var reveal = l.Button(() => L10n.Tr("licenses.reveal_finder"), () => { if (Licenses.PathOf(file) is { } p) System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{p}\"")?.Dispose(); }, enabled: () => Licenses.PathOf(file) is not null, id: "licenses.reveal"); reveal.HorizontalAlignment = HorizontalAlignment.Left;
+        var reveal = l.Button(() => L10n.Tr("licenses.reveal_finder"), () => { if (Licenses.PathOf(file) is { } p) ProgramStart.Start(new("explorer.exe", $"/select,\"{p}\"") { UseShellExecute = true })?.Dispose(); }, enabled: () => Licenses.PathOf(file) is not null, id: "licenses.reveal"); reveal.HorizontalAlignment = HorizontalAlignment.Left;
         var done = l.Button(() => L10n.Tr("licenses.close"), Close, Look.Accent, id: "licenses.close"); done.IsDefault = true;
         close = Context.ShowCard(Ui.Stack(new FitRow { Children = { l.Text(() => L10n.Tr("licenses.window_title"), 16, "Ink", FontWeights.SemiBold), pick } }, text, new FitRow { Children = { reveal, done } }), L10n.Tr("licenses.window_title"), Close, 660);
     }

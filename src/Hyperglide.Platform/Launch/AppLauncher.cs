@@ -254,7 +254,7 @@ public sealed partial class AppLauncher : IAppOpener
         }
         var before = Win.TopLevel(Win.IsShown).ToHashSet();
         PInvoke.AllowSetForegroundWindow(PInvoke.ASFW_ANY);
-        using var process = await Task.Run(() => Process.Start(info!), CancellationToken.None);
+        using var process = await Task.Run(() => ProgramStart.Start(info!), CancellationToken.None);
         AppIdentity? found = null;
         bool Matches(HWND h) => Win.Pid(h) != Win.OwnPid && AppIdentity.Of((int)Win.AppPid(h)) is { } a && (isIt?.Invoke(a) ?? !before.Contains(h));
         long started = Stopwatch.GetTimestamp(), pushed = 0;

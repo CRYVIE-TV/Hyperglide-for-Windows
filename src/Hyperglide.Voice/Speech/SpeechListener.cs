@@ -64,11 +64,13 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     private CancellationTokenSource? commitTimer;
 
     /// <summary>The model's text of the utterance so far, worked out while it is quiet.</summary>
-    private sealed class EarlyTranscript(int voicedWindows, double seconds) { public readonly int VoicedWindows = voicedWindows; public readonly double Seconds = seconds; public ModelTranscript? Outcome; }
+    private sealed class EarlyTranscript(int voicedWindows, double seconds) { public readonly int VoicedWindows = voicedWindows; public readonly double Seconds = seconds; public ModelTranscript? Outcome; public bool IsStranger; }
     private EarlyTranscript? early;
     private bool decodingEarly;
     private double voicedBefore;
 
+    /// <summary>Whether it is the user's voice, asked in a conversation. Null, or true, also when nobody can tell. Takes what it needs of the sound before it returns.</summary>
+    public Func<float[], VoiceCheck, Task<bool>>? IsOwner { get; set; }
     public bool IsListening { get; private set; }
     public Action<string>? OnPartial { get; set; }
     public Action<string>? OnUtterance { get; set; }
@@ -148,7 +150,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         SpeechAudioSink? made = null;
         made = new(recorder, Post, environment.Now, level => { if (IsListening && sink == made) OnLevel?.Invoke(level); },
             conversation ? () => { if (sink == made) CommitIfQuiet(); } : null, maxInitialNoiseFloor,
-            conversation && speaker is not null ? () => speaker.IsSpeaking : null);
+            conversation && speaker is not null ? () => speaker.IsSpeaking : null) { CancelsEcho = conversation && settings.CancelEcho };
         return new(settings.VoiceInputDeviceId, made, environment.MicrophoneQueue, environment.OpenMicrophone);
     }
 
@@ -383,7 +385,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         var audio = recorder.TakeUtterance();
         var trace = perf.UtteranceEnded(PerfMode.Conversation, sink is null ? null : TimeSpan.FromSeconds(Math.Min(sink.Activity.Silence, 3600)), UtteranceEndReason.FixedPause);
         StartNextUtterance(voiced);
-        Deliver(text, audio, null, whom, trace);
+        Deliver(text, audio, null, whom, trace, true);
     }
 
     /// <summary>With automatic silence the quiet has the first say; the fixed pause is for when there is none.</summary>
@@ -420,9 +422,9 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
             return;
         }
         if (early.Outcome is not { } outcome) return;
-        if (outcome is ModelTranscript.Text { Value.Length: 0 } && uncommitted.Length == 0)
+        if (outcome is ModelTranscript.Text { Value.Length: 0 } && (uncommitted.Length == 0 || early.IsStranger))
         {
-            // A thud or a cough: forgotten, so it isn't decoded again with the next words.
+            // A thud, a cough or someone else: forgotten, so it isn't decoded again with the next words.
             if (activity.Silence < UtteranceEnd.Silence.TotalSeconds - Rounding) return;
             recorder.EndUtteranceAtPeek();
             StartNextUtterance(activity.VoicedSeconds);
@@ -449,7 +451,13 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         if (audio is null) { mine.Outcome = new ModelTranscript.AudioUnavailable(); return; }
         int token = session;
         decodingEarly = true;
-        try { mine.Outcome = await store.TranscribeAsync(audio, language, TimeSpan.FromSeconds(15)); }
+        try
+        {
+            var owner = IsOwner?.Invoke(audio, VoiceCheck.Command);
+            var outcome = await store.TranscribeAsync(audio, language, TimeSpan.FromSeconds(15));
+            mine.IsStranger = owner is not null && !await owner;
+            mine.Outcome = mine.IsStranger ? new ModelTranscript.Text("") : outcome;
+        }
         finally { decodingEarly = false; Array.Clear(audio); }
         if (token == session) CommitIfQuiet();
     }
@@ -467,7 +475,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         finally { perf.End(span); }
     }
 
-    private void Deliver(string liveText, float[]? audio, Task<float[]>? tail, object? whom, PerfId? trace)
+    private void Deliver(string liveText, float[]? audio, Task<float[]>? tail, object? whom, PerfId? trace, bool onlyOwner = false)
     {
         int generation = delivery;
         Enqueue(whom, trace, async () =>
@@ -475,8 +483,10 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
             audio = await WithTail(audio, tail);
             if (generation != delivery) return "";
             double seconds = Seconds(audio);
+            var owner = onlyOwner && audio is not null ? IsOwner?.Invoke(audio, VoiceCheck.Command) : null;
             var outcome = audio is null ? new ModelTranscript.AudioUnavailable() : await Timed(store.TranscribeAsync(audio, language, Deadline(liveText, seconds), liveText.Length > 0 ? Deadline(liveText, seconds) : null), trace);
             if (audio is not null && outcome is not ModelTranscript.TimedOut) Array.Clear(audio);
+            if (owner is not null && !await owner) return "";
             // Nothing to fall back on: say so instead of closing the bar silently.
             if (liveText.Length == 0 && outcome is not ModelTranscript.Text) ReportFailure(generation, outcome);
             var choice = FinalTranscriptDecision.Choose(liveText, outcome, seconds);

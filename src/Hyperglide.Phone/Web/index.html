@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1117">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <header><span id="dot"></span><h1>Jarvis</h1></header>
+  <p id="problem" role="alert" hidden></p>
+  <section id="wait"><p data-t="loading"></p></section>
+  <form id="pair" hidden>
+    <h2 data-t="pairTitle"></h2>
+    <p id="install" data-t="install" hidden></p>
+    <label><span data-t="code"></span><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required></label>
+    <label><span data-t="newPin"></span><input id="pin1" type="password" inputmode="numeric" autocomplete="off" maxlength="32" required></label>
+    <label><span data-t="repeatPin"></span><input id="pin2" type="password" inputmode="numeric" autocomplete="off" maxlength="32" required></label>
+    <button data-t="pair"></button>
+  </form>
+  <form id="enter" hidden>
+    <h2 data-t="enterTitle"></h2>
+    <label><span data-t="pin"></span><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="32" required></label>
+    <button data-t="enter"></button>
+  </form>
+  <section id="live" hidden>
+    <p id="status" role="status"></p>
+    <div id="ask" role="alertdialog" aria-labelledby="askTitle" aria-describedby="askText" hidden>
+      <h2 id="askTitle" data-t="askTitle"></h2>
+      <p id="askText"></p>
+      <div class="pair"><button id="no" type="button" class="quiet" data-t="no"></button><button id="yes" type="button" data-t="yes"></button></div>
+    </div>
+    <button id="talk" type="button"></button>
+    <div id="log" role="log"></div>
+    <form id="write"><input id="text" autocomplete="off" maxlength="4000" enterkeyhint="send"><button data-t="send"></button></form>
+    <button id="stop" type="button" class="quiet" data-t="stop" hidden></button>
+    <button id="notify" type="button" class="quiet" data-t="notify" hidden></button>
+    <button id="leave" type="button" class="quiet" data-t="leave"></button>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

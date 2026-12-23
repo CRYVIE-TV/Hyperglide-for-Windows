@@ -26,7 +26,11 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
     private readonly WasapiRecorder recorder;
     private readonly SpeechAudioSink sink;
     private readonly DefaultInputWatcher watcher;
+    private readonly EchoFilter? echo;
+    private readonly PlayedSound? played;
     private readonly Lock gate = new();
+    /// <summary>What the sink gets: the device's own format, or 16 kHz mono once the echo is taken out.</summary>
+    private readonly int channels, rate;
     private readonly float[] chunk;
     private int filled;
     private volatile bool running, closed;
@@ -45,10 +49,13 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
             DeviceName = device.FriendlyName;
             recorder = new WasapiRecorderBuilder().WithDevice(device).WithSharedMode().WithEventSync().WithBufferLength(60).WithMmcssThreadPriority("Audio").Build();
             var format = recorder.WaveFormat;
-            chunk = new float[Math.Max(1, format.SampleRate * ChunkMilliseconds / 1000) * format.Channels];
-            recorder.DataAvailable += (buffer, flags, _, _) => Received(buffer, flags, format);
+            echo = sink.CancelsEcho ? EchoFilter.Create() : null;
+            (channels, rate) = echo is null ? (format.Channels, format.SampleRate) : (1, Resampler.SpeechRate);
+            chunk = new float[Math.Max(1, rate * ChunkMilliseconds / 1000) * channels];
+            recorder.DataAvailable += (buffer, flags, _, time) => Received(buffer, flags, format, time);
             recorder.RecordingStopped += (_, _) => Interrupt();
-            if (!stillWanted()) { recorder.Dispose(); throw new OperationCanceledException(); }
+            if (!stillWanted()) { recorder.Dispose(); echo?.Dispose(); throw new OperationCanceledException(); }
+            if (echo is not null) played = new(echo);
             running = true;
             recorder.StartRecording();
             watcher = new(deviceId, device.ID, isChosen, Interrupt);
@@ -56,6 +63,8 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
         catch (Exception e) when (e is not (SpeechException or OperationCanceledException))
         {
             recorder?.Dispose();
+            played?.Dispose();
+            echo?.Dispose();
             throw (uint)e.HResult switch
             {
                 0x80070005 => new SpeechException(SpeechProblem.MicrophoneDenied),
@@ -65,32 +74,48 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
         }
     }
 
-    private void Received(ReadOnlySpan<byte> data, AudioClientBufferFlags flags, WaveFormat format)
+    private void Received(ReadOnlySpan<byte> data, AudioClientBufferFlags flags, WaveFormat format, long time)
     {
         lock (gate)
         {
             if (closed) return;
             var samples = Pcm.ToFloat(data, format);
             if ((flags & AudioClientBufferFlags.Silent) != 0) Array.Clear(samples);
-            for (int at = 0; at < samples.Length;)
-            {
-                int take = Math.Min(chunk.Length - filled, samples.Length - at);
-                samples.AsSpan(at, take).CopyTo(chunk.AsSpan(filled));
-                at += take;
-                if ((filled += take) == chunk.Length) Deliver();
-            }
+            if (echo is null) { Collect(samples); return; }
+            var clean = echo.Heard(samples, format.Channels, format.SampleRate, Pcm.TimeOf(time, flags, samples.Length / format.Channels, format.SampleRate));
             Array.Clear(samples);
+            Collect(clean);
         }
+    }
+
+    private void Collect(float[] samples)
+    {
+        for (int at = 0; at < samples.Length;)
+        {
+            int take = Math.Min(chunk.Length - filled, samples.Length - at);
+            samples.AsSpan(at, take).CopyTo(chunk.AsSpan(filled));
+            at += take;
+            if ((filled += take) == chunk.Length) Deliver();
+        }
+        Array.Clear(samples);
     }
 
     private void Deliver()
     {
-        sink.Consume(chunk.AsSpan(0, filled), recorder.WaveFormat.Channels, recorder.WaveFormat.SampleRate);
+        sink.Consume(chunk.AsSpan(0, filled), channels, rate);
         Array.Clear(chunk);
         filled = 0;
     }
 
-    public void Flush() { lock (gate) if (filled > 0 && !closed) Deliver(); }
+    public void Flush()
+    {
+        lock (gate)
+        {
+            if (closed) return;
+            if (echo is not null) Collect(echo.Flush());
+            if (filled > 0) Deliver();
+        }
+    }
 
     private void Interrupt()
     {
@@ -108,11 +133,76 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
         watcher?.Dispose();
         try { recorder.StopRecording(); } catch (Exception e) when (e is COMException or InvalidOperationException) { }
         recorder.Dispose();
+        played?.Dispose();
+        echo?.Dispose();
+    }
+}
+
+/// <summary>What the PC plays on its default output, handed to the echo filter and to nothing else. Without an output, or when it
+/// can't be read, the microphone simply isn't filtered. Follows the default output.</summary>
+internal sealed class PlayedSound : IDisposable
+{
+    private readonly EchoFilter echo;
+    private readonly MMDeviceEnumerator devices = new();
+    private readonly MMDeviceNotificationClient client;
+    private readonly Lock gate = new();
+    private WasapiRecorder? recorder;
+    private bool closed;
+
+    public PlayedSound(EchoFilter echo)
+    {
+        this.echo = echo;
+        client = devices.CreateNotificationClient(false);
+        // Off the notification thread, which mustn't wait for a device.
+        client.DefaultDeviceChanged += (_, e) => { if (e.Flow == DataFlow.Render && e.Role == Role.Multimedia) ThreadPool.QueueUserWorkItem(_ => Open()); };
+        Open();
+    }
+
+    private void Open()
+    {
+        lock (gate)
+        {
+            if (closed) return;
+            Stop();
+            try
+            {
+                if (!devices.TryGetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia, out var output)) return;
+                var made = recorder = new WasapiRecorderBuilder().WithDevice(output).WithLoopbackCapture().WithSharedMode().WithEventSync().WithBufferLength(60).WithMmcssThreadPriority("Audio").Build();
+                var format = made.WaveFormat;
+                made.DataAvailable += (data, flags, _, time) =>
+                {
+                    var samples = Pcm.ToFloat(data, format);
+                    if ((flags & AudioClientBufferFlags.Silent) != 0) Array.Clear(samples);
+                    echo.Played(samples, format.Channels, format.SampleRate, Pcm.TimeOf(time, flags, samples.Length / format.Channels, format.SampleRate));
+                    Array.Clear(samples);
+                };
+                made.StartRecording();
+            }
+            catch (Exception e) when (e is COMException or InvalidOperationException or ArgumentException or NotSupportedException) { Stop(); }
+        }
+    }
+
+    private void Stop()
+    {
+        if (recorder is not { } old) return;
+        recorder = null;
+        try { old.StopRecording(); } catch (Exception e) when (e is COMException or InvalidOperationException) { }
+        old.Dispose();
+    }
+
+    public void Dispose()
+    {
+        lock (gate) { closed = true; Stop(); }
+        client.Dispose();
+        devices.Dispose();
     }
 }
 
 internal static class Pcm
 {
+    /// <summary>When the first sample was captured or played, in 100 ns. A driver that doesn't know is helped out by the clock.</summary>
+    public static long TimeOf(long reported, AudioClientBufferFlags flags, int frames, int rate) => reported > 0 && (flags & AudioClientBufferFlags.TimestampError) == 0
+        ? reported : (long)((Int128)System.Diagnostics.Stopwatch.GetTimestamp() * 10_000_000 / System.Diagnostics.Stopwatch.Frequency) - 10_000_000L * frames / rate;
     private static readonly Guid Float = new("00000003-0000-0010-8000-00aa00389b71");
     /// <summary>Interleaved floats from any shared-mode PCM format.</summary>
     public static float[] ToFloat(ReadOnlySpan<byte> data, WaveFormat format)

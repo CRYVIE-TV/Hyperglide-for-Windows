@@ -38,6 +38,8 @@ internal sealed class ActivityRules
                 return e.ToOwnWindow ? Signal.None : Signal.Activity;
         }
     }
+    /// <summary>More than the nudge of a table.</summary>
+    public bool HasMoved => moved >= MovementThreshold;
     /// <summary>The agent moved the pointer: the next real move is measured from there.</summary>
     public void AgentMoved(PointD to) => last = to;
 }
@@ -55,6 +57,9 @@ public sealed class UserActivityMonitor : IUserActivityMonitoring, IDisposable
     private double lastPointer = double.NegativeInfinity;
 
     public bool AgentActive { get; set; }
+    private long lastInput = Environment.TickCount64;
+    /// <summary>Since the user's own mouse or keyboard last did anything, in this program's windows as well. The agent's clicks don't count.</summary>
+    public TimeSpan Idle => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref lastInput));
     public Action? OnUserTakeover { get; set; }
     public Action? OnUserIdle { get; set; }
     public Action? OnEscape { get; set; }
@@ -83,7 +88,9 @@ public sealed class UserActivityMonitor : IUserActivityMonitoring, IDisposable
     internal void Received(UserInput e)
     {
         ActivityRules.Signal signal;
-        lock (rules) signal = rules.Handle(e);
+        bool present;
+        lock (rules) { signal = rules.Handle(e); present = e.Kind != UserInputKind.Move || rules.HasMoved; }
+        if (present) Volatile.Write(ref lastInput, Environment.TickCount64);
         bool pointer = e.Kind == UserInputKind.Move && e.Seconds - lastPointer >= PointerInterval;
         if (pointer) lastPointer = e.Seconds;
         if (signal != 0 || pointer) Post(() => Deliver(signal, pointer ? e.Point : null));

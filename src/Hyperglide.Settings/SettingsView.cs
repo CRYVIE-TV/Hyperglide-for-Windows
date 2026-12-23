@@ -79,7 +79,7 @@ internal sealed class SettingsView : UserControl
     {
         SettingsSection.Ai => new AiSection(context, Center), SettingsSection.Voice => new VoiceSection(context), SettingsSection.Transcription => new TranscriptionSection(context),
         SettingsSection.Commands => new CommandsSection(context), SettingsSection.Shortcuts => new ShortcutsSection(context), SettingsSection.AstraClips => new AstraClipsSection(context, Center),
-        SettingsSection.Behavior => new BehaviorSection(context), SettingsSection.Permissions => new PermissionsSection(context), _ => new AboutSection(context),
+        SettingsSection.Behavior => new BehaviorSection(context), SettingsSection.Phone => new PhoneSection(context), SettingsSection.Permissions => new PermissionsSection(context), _ => new AboutSection(context),
     };
 
     // ---- Shell
@@ -234,7 +234,7 @@ internal sealed class SettingsView : UserControl
         if (e.Handled || overlay.IsOpen || context.Services.Shortcuts.IsRecording) return;
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
-            int number = e.Key is >= Key.D1 and <= Key.D9 ? e.Key - Key.D0 : e.Key is >= Key.NumPad1 and <= Key.NumPad9 ? e.Key - Key.NumPad0 : 0;
+            int number = e.Key is >= Key.D0 and <= Key.D9 ? e.Key - Key.D0 : e.Key is >= Key.NumPad0 and <= Key.NumPad9 ? e.Key - Key.NumPad0 : -1;
             if (SettingsSections.ForNumber(number) is { } s) { Select(s); if (Selected == s) tabs[s].Focus(); e.Handled = true; }
             else if (e.Key == Key.W) { RequestClose(); e.Handled = true; }
         }

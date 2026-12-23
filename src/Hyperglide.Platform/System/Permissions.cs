@@ -7,7 +7,7 @@ namespace Hyperglide.Platform;
 public sealed class Permissions : IPermissionsProviding
 {
     public PermissionState State(PermissionKind kind) => kind == PermissionKind.ElevatedApps
-        ? Elevation.IsElevated ? PermissionState.Granted : PermissionState.Denied
+        ? Elevation.OperatesAdministratorWindows ? PermissionState.Granted : PermissionState.Denied
         : Microphone();
 
     // Windows never asks a desktop app; the switches in Settings > Privacy > Microphone decide, and they are on unless changed.
@@ -26,11 +26,11 @@ public sealed class Permissions : IPermissionsProviding
     }
 
     /// <summary>False when the user declined the prompt. On true the caller ends this instance.</summary>
-    public bool RestartElevated() => Elevation.IsElevated || Start(new(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas", Arguments = "--restarted" });
+    public bool RestartElevated() => Elevation.OperatesAdministratorWindows || Start(new(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas", Arguments = "--restarted" });
 
     private static bool Start(ProcessStartInfo info)
     {
-        try { using var p = Process.Start(info); return true; }
+        try { using var p = info.Verb == "runas" ? Process.Start(info) : ProgramStart.Start(info); return true; }
         catch (Win32Exception) { return false; }
     }
 }
@@ -40,10 +40,12 @@ public static class Elevation
 {
     private const uint High = 0x3000;
     private static readonly uint Own = Level(Environment.ProcessId) ?? 0x2000;
-    public static bool IsElevated => Own >= High;
+    public static bool IsElevated => Own >= High && !ProgramStart.HasUiAccess;
+    /// <summary>As an administrator, or with the right to operate their windows only (UIAccess).</summary>
+    public static bool OperatesAdministratorWindows => Own >= High || ProgramStart.HasUiAccess;
 
     /// <summary>Whether this process may read and control that one. An unreadable process above us counts as "no".</summary>
-    public static bool CanControl(int pid) => pid == Environment.ProcessId || Own >= (Level(pid) ?? (IsElevated ? Own : High));
+    public static bool CanControl(int pid) => pid == Environment.ProcessId || (OperatesAdministratorWindows ? Math.Max(Own, High) : Own) >= (Level(pid) ?? High);
 
     private static unsafe uint? Level(int pid)
     {

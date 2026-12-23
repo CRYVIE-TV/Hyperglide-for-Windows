@@ -111,6 +111,7 @@ internal static class Program
         }
 
         yield return Page("01-ai-hub", SettingsSection.Ai, 900, b => { b.SetCodex(CodexAccountStatus.ChatGPT); b.Keys.Save("sk-demo", "openrouter", ModelPreset.Openrouter.BaseURL); });
+        yield return Page("01b-ai-standin", SettingsSection.Ai, 1200, b => { b.SetCodex(CodexAccountStatus.ChatGPT); b.Settings.SwitchOnLimit = true; });
         yield return Page("02-ai-choose", SettingsSection.Ai, 1900, b => { b.Settings.AiActivationState = AIActivationState.Unconfigured; b.Settings.HiddenProviders = ["groq"]; });
         yield return Page("03-ai-claude", SettingsSection.Ai, 900, then: v => v.Center.Inspect("claude"));
         yield return Page("04-ai-claude-missing", SettingsSection.Ai, 950, b => b.Claude = (_, _) => Task.FromResult(new ClaudeStatus()), then: v => v.Center.Inspect("claude"));
@@ -131,6 +132,11 @@ internal static class Program
         yield return Page("13-voice-narrow", SettingsSection.Voice, 1100, b => b.Settings.VoiceInputDeviceId = "9", 660);
         yield return Page("13b-voice-jarvis", SettingsSection.Voice, 1150, b => { b.Settings.JarvisMode = b.Settings.SpeakReplies = b.Settings.WakeWord = b.Settings.ConfirmByVoice = true; b.Jarvis.Put(new(VoiceModelPhase.Ready)); });
         yield return Page("13c-voice-jarvis-download", SettingsSection.Voice, 1250, b => { b.Settings.JarvisMode = true; b.Jarvis.Put(new(VoiceModelPhase.Downloading, 0.42)); }, 660);
+        yield return Page("13f-voice-sample", SettingsSection.Voice, 1500, b => { b.Owner.Put(new(VoiceModelPhase.Ready)); b.Owner.HasSample = true; b.Settings.OnlyMyVoice = true; });
+        yield return Page("13g-voice-sample-reading", SettingsSection.Voice, 1600, b => b.Owner.Put(new(VoiceModelPhase.Ready)), 660, v => Click(v, "voice.owner.record"));
+        yield return Page("13d-phone-signedout", SettingsSection.Phone, 600, b => { b.Settings.PhoneAccess = true; b.Phone.Put(new(PhonePhase.SignedOut)); });
+        yield return Page("13e-phone-paired", SettingsSection.Phone, 700, b => { b.Settings.PhoneAccess = true; b.Phone.Put(new(PhonePhase.Ready, "dom.tail1.ts.net", true, true)); }, 660);
+        yield return Page("13h-phone-calls", SettingsSection.Phone, 1800, b => { b.Settings.TalkInCalls = true; b.VoiceModels.States[b.Settings.VoiceAccuracy] = new(VoiceModelPhase.Ready); b.Calls.Code = "1"; b.Settings.PhoneAccess = true; b.Phone.Put(new(PhonePhase.Ready, "dom.tail1.ts.net", true)); b.Settings.UserSipName = "jan"; b.Settings.JarvisSipName = "jan-jarvis"; b.Calls.Password = "x"; b.Calls.Put(CallPhase.Idle, CallResult.Answered); });
         yield return Page("14-transcription", SettingsSection.Transcription, 700, b => b.VoiceModels.States[VoiceAccuracy.WhisperTurbo] = new(VoiceModelPhase.Downloading, 0.42));
         yield return Page("15-commands", SettingsSection.Commands, 1500, Aliases);
         yield return Page("16-commands-narrow", SettingsSection.Commands, 1500, Aliases, 660);

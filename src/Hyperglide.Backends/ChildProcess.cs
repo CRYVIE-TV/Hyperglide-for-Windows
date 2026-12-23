@@ -122,7 +122,7 @@ internal sealed class ChildProcess : IDisposable
         info.Environment.Clear();
         foreach (var (k, v) in environment) info.Environment[k] = v;
         job = new JobObject();
-        process = new Process { StartInfo = info };
+        process = new Process { StartInfo = ProgramStart.Lowered(info) };
         try
         {
             process.Start();

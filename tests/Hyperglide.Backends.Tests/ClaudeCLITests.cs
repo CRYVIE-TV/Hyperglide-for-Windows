@@ -257,6 +257,9 @@ public sealed class ClaudeStreamTests
     public void Samples()
     {
         void Is(ModelEvent? expected, string line) => Assert.Equal(expected, ClaudeStreamDecoder.Decode(line));
+        Is(new ModelEvent.UsageLimit(DateTimeOffset.FromUnixTimeSeconds(1798066800)), """{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1798066800,"rateLimitType":"five_hour"}}""");
+        Is(new ModelEvent.UsageLimit(null), """{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}""");
+        Is(new ModelEvent.Other("rate_limit_event"), """{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":1798066800}}""");
         Is(new ModelEvent.Initialized("6ed7", "claude-haiku-5-5"), """{"type":"system","subtype":"init","cwd":"/tmp","session_id":"6ed7","tools":[],"model":"claude-haiku-5-5"}""");
         Is(new ModelEvent.TextDelta("click #3\n"), """{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"click #3\n"}}}""");
         Is(new ModelEvent.Assistant("Not logged in", true), """{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Not logged in"}]}}""");

@@ -305,7 +305,7 @@ internal static class Glyphs
     public const string AI = "\uE950", Voice = "\uE720", Transcription = "\uE7F0", Commands = "\uE8BD", Shortcuts = "\uE765", Clip = "\uE7C8", Behavior = "\uE9E9",
         Lock = "\uE72E", Info = "\uE946", Check = "\uE73E", CheckCircle = "\uEC61", Warning = "\uE7BA", Key = "\uE8D7", Edit = "\uE70F", Add = "\uE710", Delete = "\uE74D",
         Refresh = "\uE72C", Copy = "\uE8C8", Right = "\uE76C", Down = "\uE70D", Left = "\uE76B", Undo = "\uE7A7", Person = "\uE77B", Download = "\uE896", Shield = "\uEA18", Image = "\uE91B",
-        Document = "\uE8A5", Circle = "\uEA3A", Sync = "\uE895", Hand = "\uE7C9", Screen = "\uE7F4", Chat = "\uE8F2", Play = "\uE768", Bookmark = "\uE8A4", Code = "\uE943", Bar = "\uE90E", Folder = "\uE838", Globe = "\uE774", Admin = "\uE7EF";
+        Document = "\uE8A5", Circle = "\uEA3A", Sync = "\uE895", Hand = "\uE7C9", Screen = "\uE7F4", Chat = "\uE8F2", Play = "\uE768", Bookmark = "\uE8A4", Code = "\uE943", Bar = "\uE90E", Folder = "\uE838", Globe = "\uE774", Admin = "\uE7EF", Phone = "\uE8EA";
 }
 
 internal static class Ui
@@ -442,7 +442,7 @@ internal static class Ui
     }
     public static void Open(string address)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true })?.Dispose(); }
+        try { ProgramStart.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception) { }
     }
 }

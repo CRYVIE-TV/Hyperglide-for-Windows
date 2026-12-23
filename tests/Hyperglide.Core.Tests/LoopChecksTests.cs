@@ -125,6 +125,7 @@ public class LoopChecksTests
         foreach (var mac in new[] { "macOS", "⌘", "Finder", "Safari", "Spotlight", "cmd+" }) Assert.DoesNotContain(mac, prompt);
         Assert.Contains("ALWAYS-SHORT", SystemPrompt.Build("ALWAYS-SHORT"));
         Assert.Equal(SystemPrompt.Base, SystemPrompt.Build());
+        Assert.Contains("run as administrator work like any other. User Account Control prompts can't be read", SystemPrompt.Build(administratorWindows: true));
         Assert.StartsWith(SystemPrompt.Base, SystemPrompt.Build("ALWAYS-SHORT", true)); // Jarvis changes no rule, and the user's words come last.
         Assert.Contains("# Manner: Jarvis", SystemPrompt.Build("ALWAYS-SHORT", true));
         Assert.EndsWith("ALWAYS-SHORT", SystemPrompt.Build("ALWAYS-SHORT", true));

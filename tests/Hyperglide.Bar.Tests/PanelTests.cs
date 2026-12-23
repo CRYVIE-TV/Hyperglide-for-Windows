@@ -60,6 +60,26 @@ public class ConfirmationTests : PanelTest
     }
 
     [Fact]
+    public async Task AQuestionWaitsForSomeoneWhoIsAway()
+    {
+        bool away = true;
+        Panel.QuestionMayWait = () => away;
+        var (_, answer) = Ask("Send?");
+        Clock.Advance(CommandPanel.ConfirmTimeout + 1);
+        Assert.True(Panel.HasPendingConfirmation);
+        Clock.Advance(600);
+        Panel.AnswerByVoice(true);
+        Assert.True(await answer);
+        (_, answer) = Ask("Send?");
+        Clock.Advance(CommandPanel.LongConfirmTimeout + 1);
+        Assert.False(await answer);
+        away = false;
+        (_, answer) = Ask("Send?");
+        Clock.Advance(CommandPanel.ConfirmTimeout + 1);
+        Assert.False(await answer);
+    }
+
+    [Fact]
     public async Task StraySyntheticAndEarlyInputNeverApproves()
     {
         Panel.FocusInput();

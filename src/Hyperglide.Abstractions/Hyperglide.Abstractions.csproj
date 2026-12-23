@@ -5,6 +5,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Strings\*.json" />
     <InternalsVisibleTo Include="Hyperglide.Abstractions.Tests" />
+    <InternalsVisibleTo Include="Hyperglide.Backends.Tests" />
+    <InternalsVisibleTo Include="Hyperglide.Platform.Tests" />
   </ItemGroup>
   <ItemGroup>
 

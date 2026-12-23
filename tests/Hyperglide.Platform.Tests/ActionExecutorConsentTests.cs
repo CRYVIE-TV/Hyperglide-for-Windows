@@ -58,6 +58,21 @@ public sealed class ActionExecutorConsentTests
         Assert.Equal(new PointD(350, 256), rig.Input.Clicks[0]);
     });
 
+    [Fact] public void TheFocusMayComeBackALittleAfterTheAnswer() => Pump.Run(async () =>
+    {
+        foreach (bool returns in new[] { true, false })
+        {
+            var rig = new Rig();
+            double answered = double.MaxValue;
+            rig.Access.OnCapture = r => rig.Access.Clock < answered + (returns ? 0.5 : 100) && answered < double.MaxValue ? ConsentRead.Unverifiable(ConsentStopReason.Unverifiable) : rig.Access.Form.Read(r);
+            rig.Delegate.OnPrompt = _ => { answered = rig.Access.Clock; return true; };
+            await rig.Run(Keys(K("return", KeyModifiers.Control)));
+            Assert.Single(rig.Delegate.Prompts);
+            Assert.Equal(returns ? 1 : 0, rig.Input.Keys.Count);
+            Assert.Equal(returns ? [] : [Unverifiable], rig.Delegate.Failures);
+        }
+    });
+
     [Fact] public void SetWithOnlyAnObservedFrameStops() => Pump.Run(async () =>
     {
         var rig = new Rig();

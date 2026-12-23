@@ -1,0 +1,32 @@
+:root { color-scheme: dark; --ground: #0d1117; --well: #161d27; --line: #2b3645; --ink: #e8eef6; --soft: #a3b1c2; --accent: #5cc8ff; --bad: #ff9a8f; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; background: var(--ground); color: var(--ink); font: 17px/1.5 -apple-system, system-ui, sans-serif; }
+main { max-width: 26rem; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 1.5rem) 1.25rem calc(env(safe-area-inset-bottom) + 1.5rem); }
+header { display: flex; align-items: center; gap: .6rem; margin-bottom: 1.5rem; }
+h1 { font-size: 1.35rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 0 0 1rem; }
+#dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--line); }
+#dot.on { background: var(--accent); }
+p { margin: 0 0 1rem; color: var(--soft); }
+#problem { color: var(--bad); }
+#status { color: var(--ink); }
+label { display: block; margin-bottom: 1rem; color: var(--soft); font-size: .95rem; }
+input { display: block; width: 100%; margin-top: .35rem; padding: .8rem; font: inherit; font-size: 1.15rem; color: var(--ink); background: var(--well); border: 1px solid var(--line); border-radius: .6rem; }
+button { width: 100%; min-height: 3.1rem; font: inherit; font-weight: 600; color: #06202e; background: var(--accent); border: 0; border-radius: .6rem; }
+button.quiet { color: var(--ink); background: var(--well); border: 1px solid var(--line); }
+button:disabled { opacity: .5; }
+.pair { display: flex; gap: .6rem; }
+#ask { margin-bottom: 1rem; padding: 1rem; background: var(--well); border: 1px solid var(--accent); border-radius: .8rem; }
+#askText { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+#ask .quiet { background: var(--ground); }
+#talk { min-height: 4.5rem; font-size: 1.15rem; }
+#talk.on { color: var(--ink); background: #7a2f2a; }
+#log { max-height: 42dvh; overflow-y: auto; margin: 1rem 0; }
+#log p { margin: 0 0 .5rem; padding: .55rem .8rem; color: var(--ink); background: var(--well); border-radius: .7rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+#log p.you { margin-left: 2rem; background: #173247; }
+#write { display: flex; gap: .5rem; margin-bottom: .8rem; }
+#write input { flex: 1; min-width: 0; margin: 0; }
+#write button { width: auto; padding: 0 1.1rem; }
+#stop, #notify { margin-bottom: .6rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

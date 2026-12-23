@@ -182,7 +182,7 @@ internal sealed class BehaviorSection : Section
     private string? loginProblem, obsMessage;
     private Tone obsTone;
     private string obsPassword = "", obsAddress;
-    private bool obsHasPassword, obsUnreadable;
+    private bool obsHasPassword, obsUnreadable, forgotten;
     private CancellationTokenSource? obsTest;
 
     public BehaviorSection(SettingsContext context) : base(context)
@@ -201,6 +201,9 @@ internal sealed class BehaviorSection : Section
                 l.Row(() => L10n.Tr("settings.language.picker"), LanguagePicker.Create(l, s, "behavior.language"))),
             l.Card(() => L10n.Tr("settings.behavior.confirm_every_change.header"), () => L10n.Tr(s.ConfirmEveryChange ? "settings.behavior.confirm_every_change.footer_on" : "settings.behavior.confirm_every_change.footer_off"),
                 Toggle("settings.behavior.confirm_every_change.toggle", () => s.ConfirmEveryChange, v => s.ConfirmEveryChange = v, "behavior.confirm")),
+            Services.ForgetConversations is not { } forget ? null : l.Card(() => L10n.Tr("settings.memory.header"), () => L10n.Tr("settings.memory.footer"),
+                l.ToggleRow(() => L10n.Tr("settings.memory.toggle"), () => s.RememberConversations, v => s.RememberConversations = v, "behavior.memory", () => L10n.Tr("settings.memory.detail")),
+                l.Row(() => L10n.Tr(forgotten ? "settings.memory.forgotten" : "settings.memory.stored"), l.Button(() => L10n.Tr("settings.memory.forget"), () => { forget(); forgotten = true; Refresh(); }, id: "behavior.forget"))),
             l.Card(() => L10n.Tr("settings.behavior.startup_header"), () => L10n.Tr("settings.behavior.login_footer"),
                 Toggle("settings.behavior.launch_at_login", () => { try { return Services.LoginItem.IsEnabled; } catch (Exception e) when (IsAccess(e)) { return false; } }, SetLogin, "behavior.login"),
                 l.Slot(() => loginProblem, i => loginProblem is null ? null : Ui.RowBox(i.Message(() => loginProblem, () => Tone.Danger))),
@@ -336,7 +339,7 @@ internal sealed class PermissionsSection : Section
             l.Banner(() => Glyphs.Shield, () => Tone.Positive, () => L10n.Tr("permissions.windows.title"), () => L10n.Tr("permissions.windows.detail"))),
         l.Card(() => L10n.Tr("permissions.section.optional"), () => L10n.Tr("permissions.section.optional.footer"),
             Row(l, PermissionKind.Microphone, Glyphs.Voice, "permission.microphone", i => i.Button(() => L10n.Tr("permission.action.open_settings"), () => Services.Permissions.OpenSystemSettings(PermissionKind.Microphone), id: "permission.microphone"))),
-        l.Card(() => L10n.Tr("permissions.section.elevated"), () => L10n.Tr("permissions.section.elevated.footer"),
+        l.Card(() => L10n.Tr("permissions.section.elevated"), () => Now().Item2 == PermissionState.Granted ? null : L10n.Tr("permissions.section.elevated.footer"),
             Row(l, PermissionKind.ElevatedApps, Glyphs.Admin, "permission.elevated", i => i.Button(() => L10n.Tr("permission.elevated.restart"), Restart, id: "permission.elevated")),
             l.Slot(() => restartProblem, i => restartProblem is null ? null : Ui.RowBox(i.Message(() => restartProblem, () => Tone.Warning)))));
 

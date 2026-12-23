@@ -29,7 +29,7 @@ internal sealed class TestWindow : IDisposable
         Pid = process.Id;
         Handle = nint.Parse(process.StandardOutput.ReadLine()!.Split(' ')[1]);
         Thread.Sleep(600);
-        if (mode == "web") for (int i = 0; i < 100 && Ask("webready") != "yes"; i++) Thread.Sleep(100);
+        if (mode is "web" or "chat") for (int i = 0; i < 100 && Ask("webready") != "yes"; i++) Thread.Sleep(100);
     }
 
     public static string Exe

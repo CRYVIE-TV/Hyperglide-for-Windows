@@ -21,6 +21,20 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
     public Action? OnAsking { get; set; }
     public Action? OnAnswered { get; set; }
 
+    /// <summary>What was asked and what was answered, for the memory.</summary>
+    public Action<string>? OnAsked { get; set; }
+    public Action<string>? OnReplied { get; set; }
+
+    /// <summary>The question put to the user, before OnAsking; and an error.</summary>
+    public Action<string>? OnQuestion { get; set; }
+    public Action<string>? OnFailed { get; set; }
+    public Action? OnDeclined { get; set; }
+    /// <summary>The user reads along on the phone and isn't here: nothing is said aloud to an empty room.</summary>
+    public Func<bool> IsReadOnPhone { get; set; } = () => false;
+
+    /// <summary>The user is in a call and sees nothing: everything is said, and the call reads the questions itself.</summary>
+    public Func<bool> IsOnCall { get; set; } = () => false;
+
     public Action? OnTaskStarted { get; set; }
     public Action<string>? OnNeedsAISetup { get; set; }
     /// <summary>What the agent drew or said belongs to a conversation that ended with its connection.</summary>
@@ -32,7 +46,7 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
         // Later: what ended the task may still say so itself.
         if (phase.Kind == AgentPhaseKind.Idle && owesWord) ui.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            if (owesWord && isJarvis()) Say(L10n.Tr("voice.jarvis.done." + (phrase++ % 3 + 1)));
+            if (owesWord && (isJarvis() || IsOnCall())) Say(L10n.Tr("voice.jarvis.done." + (phrase++ % 3 + 1)));
         });
     }
 
@@ -40,8 +54,9 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
     public void Say(string text)
     {
         owesWord = false;
+        if (IsReadOnPhone()) return;
         if (!mustStayQuiet() && held.Count == 0) { speaker.Speak(text); return; }
-        if (!isJarvis()) return;
+        if (!isJarvis() && !IsOnCall()) return;
         held.Enqueue(text);
         if (release is not null) return;
         int ticks = 0;
@@ -65,7 +80,8 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
     /// <summary>What isn't a reply of the model: only Jarvis reads it. He speaks English, so for a Polish text he says its gist.</summary>
     public void SayAsJarvis(string text, string gist)
     {
-        if (isJarvis()) Say(JarvisVoice.CanReadMessage(text) ? text : L10n.Tr("voice.jarvis." + gist));
+        if (IsOnCall()) Say(text);
+        else if (isJarvis()) Say(JarvisVoice.CanReadMessage(text) ? text : L10n.Tr("voice.jarvis." + gist));
         else owesWord = false;
     }
     /// <summary>The user stopped the task: nothing more is said about it.</summary>
@@ -82,24 +98,28 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
     public void AgentSaid(string text)
     {
         panel.AgentSaid(text);
+        OnReplied?.Invoke(text);
         Say(text);
     }
     public void AgentError(string text)
     {
         panel.AgentError(text);
+        OnFailed?.Invoke(text);
         SayAsJarvis(text, "failed");
     }
     public async Task<bool> AgentConfirmAsync(string question)
     {
         bool owed = owesWord;
-        SayAsJarvis(question, "confirm");
+        if (!IsOnCall()) SayAsJarvis(question, "confirm");
         owesWord = owed;
         var answer = panel.AgentConfirmAsync(question);
+        OnQuestion?.Invoke(question);
         OnAsking?.Invoke();
         bool approved = await answer;
+        if (!approved) OnDeclined?.Invoke();
         if (panel.HasPendingConfirmation) return approved; // A newer question took its place, and is being read.
+        if (isJarvis() || IsOnCall()) { DropHeld(); speaker.Stop(); } // The rest of the question is no longer needed.
         OnAnswered?.Invoke();
-        if (isJarvis()) { DropHeld(); speaker.Stop(); } // The rest of the question is no longer needed.
         return approved;
     }
     public void AgentMetrics(TurnMetrics metrics) => panel.AgentMetrics(metrics);
@@ -108,6 +128,7 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
         DropHeld();
         speaker.Stop();
         owesWord = true;
+        OnAsked?.Invoke(instruction);
         OnTaskStarted?.Invoke();
         panel.AgentTaskStarted(instruction);
     }

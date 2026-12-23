@@ -7,8 +7,10 @@
     <Project Path="src/Hyperglide.Commands/Hyperglide.Commands.csproj" />
     <Project Path="src/Hyperglide.Contracts/Hyperglide.Contracts.csproj" />
     <Project Path="src/Hyperglide.Core/Hyperglide.Core.csproj" />
+    <Project Path="src/Hyperglide.Phone/Hyperglide.Phone.csproj" />
     <Project Path="src/Hyperglide.Platform/Hyperglide.Platform.csproj" />
     <Project Path="src/Hyperglide.Settings/Hyperglide.Settings.csproj" />
+    <Project Path="src/Hyperglide.Start/Hyperglide.Start.csproj" />
     <Project Path="src/Hyperglide.Voice/Hyperglide.Voice.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -18,6 +20,7 @@
     <Project Path="tests/Hyperglide.Commands.Tests/Hyperglide.Commands.Tests.csproj" />
     <Project Path="tests/Hyperglide.Contracts.Tests/Hyperglide.Contracts.Tests.csproj" />
     <Project Path="tests/Hyperglide.Core.Tests/Hyperglide.Core.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Phone.Tests/Hyperglide.Phone.Tests.csproj" />
     <Project Path="tests/Hyperglide.Platform.Tests/Hyperglide.Platform.Tests.csproj" />
     <Project Path="tests/Hyperglide.Settings.Tests/Hyperglide.Settings.Tests.csproj" />
     <Project Path="tests/Hyperglide.Voice.Tests/Hyperglide.Voice.Tests.csproj" />

@@ -228,6 +228,20 @@ public sealed class AiModels : IModelCatalog
         ModelActivated?.Invoke();
         return true;
     }
+    /// <summary>The one change a running task makes itself: its own model can't go on. Null once done, else why not.</summary>
+    public async Task<string?> ReplaceDuringTaskAsync(string modelId)
+    {
+        var before = settings.Model;
+        string? problem;
+        try { problem = await ReadinessProblemAsync(modelId, CancellationToken.None); }
+        catch (OperationCanceledException) { problem = L10n.Tr("codex.status.not_checked"); }
+        if (problem is not null) return problem;
+        if (settings.Model != before || !settings.IsAIActivated) return L10n.Tr("provider.detail.changed_elsewhere");
+        settings.SetModel(modelId);
+        MarkProviderSaved(settings.ProviderId());
+        ModelActivated?.Invoke();
+        return null;
+    }
     public bool Skip()
     {
         if (ActivationBusyProblem() is not null) return false;

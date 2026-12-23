@@ -121,6 +121,10 @@ internal sealed class Rig : IDisposable
     public bool MicrophoneAllowed = true;
     public Exception? OpenFails;
     public double SpeechEnd;
+    /// <summary>What is said is said into this instead.</summary>
+    public CallAudio? Phone;
+    /// <summary>2: the phone sends only every second sample.</summary>
+    public int PhoneStep = 1;
     /// <summary>How far the live words trail the audio.</summary>
     public double LiveLag = 0.5;
     public double ModelLatency = 0.09;
@@ -236,7 +240,7 @@ internal sealed class Rig : IDisposable
             pending.RemoveRange(0, 1600);
             audioTime += 0.1;
             await Advance(audioTime);
-            Microphone.Feed(buffer);
+            if (Phone is { } phone) phone.Hear(System.Runtime.InteropServices.MemoryMarshal.AsBytes<short>(Array.ConvertAll([.. buffer.Where((_, i) => i % PhoneStep == 0)], v => (short)(v * 32767))).ToArray()); else Microphone.Feed(buffer);
             await Ui.Settle();
         }
     }

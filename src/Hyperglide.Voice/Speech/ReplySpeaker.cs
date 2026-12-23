@@ -10,7 +10,7 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     /// <summary>The room and the sound buffers still carry the voice for a moment.</summary>
     private const double EchoSeconds = 0.3;
     private readonly AppSettings settings;
-    private readonly ISoundOutput output;
+    private readonly RoutedOutput output;
     private readonly Func<string, string, Task<byte[]?>> synthesize;
     private readonly Func<double> now;
     private readonly Lock gate = new();
@@ -22,7 +22,7 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
         (settings.JarvisMode && jarvis is not null ? await jarvis.SynthesizeAsync(text, language).ConfigureAwait(false) : null) ?? await SpeechVoices.SynthesizeAsync(text, language).ConfigureAwait(false), () => Environment.TickCount64 / 1000.0) { }
     internal ReplySpeaker(AppSettings settings, ISoundOutput output, Func<string, string, Task<byte[]?>> synthesize, Func<double> now)
     {
-        (this.settings, this.output, this.synthesize, this.now) = (settings, output, synthesize, now);
+        (this.settings, this.output, this.synthesize, this.now) = (settings, new RoutedOutput(output), synthesize, now);
         settings.PropertyChanged += SettingsChanged;
     }
 
@@ -30,6 +30,9 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     {
         if (e.PropertyName == nameof(AppSettings.SpeakReplies) && !settings.SpeakReplies) Stop();
     }
+
+    /// <summary>Each piece of a reply just before it is heard. Any thread.</summary>
+    internal Action<byte[]>? OnPlaying { get; set; }
 
     /// <summary>A reply is being read, or was a moment ago: what the microphone hears isn't the user. Any thread.</summary>
     public bool IsSpeaking { get { lock (gate) return speaking is not null || now() - silentSince < EchoSeconds; } }
@@ -41,7 +44,10 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     public string Words { get { lock (gate) return words; } }
 
     /// <summary>Cuts off anything still being spoken; Jarvis finishes that first. Does nothing when replies are muted.</summary>
-    public void Speak(string text) { if (settings.SpeakReplies) Say(text, settings.JarvisMode); }
+    public void Speak(string text) { if (settings.SpeakReplies || output.Call is not null) Say(output.Call?.Safe?.Invoke(text) ?? text, settings.JarvisMode || output.Call is not null); }
+
+    /// <summary>From now on he is heard on the phone, also while replies are muted here; null brings him back.</summary>
+    public CallAudio? Call { get => output.Call; set { if (output.Call == value) return; Stop(); output.Call = value; } }
 
     /// <summary>For the test in Settings: heard at once, also while replies are muted.</summary>
     public void Preview(string text) => Say(text, false);
@@ -87,6 +93,7 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
                 ready = Next(reading, false); // Made while this one is heard.
                 if (wav is null) continue;
                 lock (gate) reading.IsHeard = true;
+                OnPlaying?.Invoke(wav);
                 await output.PlayAsync(wav, reading.Cancel.Token);
             }
             catch (Exception) { } // No voice, no sound: the reply is on screen anyway.

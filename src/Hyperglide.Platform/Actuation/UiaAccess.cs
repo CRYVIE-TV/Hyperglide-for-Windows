@@ -417,6 +417,8 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
             if (surface != place?.Surface && FindDialog(tree) is { } inner) surface = tree = inner;
             title = Roles.Clean(tree.Name, 200) is { Length: > 0 } name ? name : Win.Title(window);
             identity = $"{front.Pid}:{(nint)window}:{surface.Key}:{surface.AutomationId}";
+            if (r.Operation == ConsentOperation.Send && element?.Role is "AXTextArea" or "AXTextField" && element.Subrole != "AXSearchField" && place?.Surface is null && surface.Key == tree.Key
+                && FindDialog(tree) is null && RiskGate.IsMessagingApp(front.AppId, front.Name) && ChatSend(element, r, front, title, identity) is { } chat) return ConsentRead.Verified(chat);
             var seen = new HashSet<string>();
             complete = Collect(tree, r.Salt, fields, texts, seen);
             // Fields that are scrolled out of view, such as the recipient of a long letter.
@@ -444,6 +446,27 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
             ElementLabel = element is null ? null : Info(element).Label is { Length: > 0 } label ? label : null, ElementIdentifier = element?.AutomationId,
             ElementIdentityKey = element is null ? null : $"{front.Pid}:{element.Key}:{element.AutomationId}",
         }, r.Salt, r.Detail, r.Payload, fields, dialogText is null ? null : RiskGate.Warning(dialogText), string.Concat(texts.Prepend(title ?? "").Select(t => $"{t.Length}:{t}")), complete, r.IsRisky));
+    }
+
+    /// <summary>What Return sends in a chat: the text in the field, to the conversation the field belongs to. The rest of the window lives on by itself (new
+    /// messages, "is typing", counters, calls), so it can neither be part of the approval nor of the check. Null: the field doesn't tell the conversation.</summary>
+    private static ConsentSnapshot? ChatSend(UiNode field, ConsentRequest r, FrontApp front, string title, string identity)
+    {
+        var label = Info(field).Label;
+        if (ChatField.Recipient(label) is not { } recipient) return null;
+        var fields = new List<ConsentField> { new(ConsentFieldKind.Recipient, "", recipient, false, true, r.Salt) };
+        // `set` replaces what is there; a key or a paste sends it along.
+        if (r.IsKeyAction)
+        {
+            var written = field.FullValue ?? UiaClient.Try(() => UiaText.Visible((IUIAutomationElement)field.Native!, MaxText));
+            if (written is null || ChatField.HasText(written) || ChatField.IsBlank(r.TypedText)) fields.Add(new(ConsentFieldKind.Content, "", ChatField.HasText(written) ? written : null, false, ChatField.HasText(written), r.Salt));
+        }
+        if (!ChatField.IsBlank(r.TypedText)) fields.Add(new(ConsentFieldKind.Content, "", r.TypedText, r.TypedTextIsSensitive, true, r.Salt));
+        return new(r.Operation, new()
+        {
+            AppName = front.Name, AppId = front.AppId, Pid = front.Pid, WindowTitle = ChatField.Title(title), WindowIdentity = identity, ElementRole = field.Role, ElementId = r.ElementId,
+            ElementLabel = label, ElementIdentifier = field.AutomationId, ElementIdentityKey = $"{front.Pid}:{field.Key}:{field.AutomationId}",
+        }, r.Salt, r.Detail, r.Payload, fields, isRisky: r.IsRisky);
     }
 
     private static HWND FrontWindow(int pid)

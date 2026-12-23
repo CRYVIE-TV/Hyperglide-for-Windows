@@ -68,7 +68,7 @@ public sealed class LiveT3Environment(ICommandInput input, ICommandClipboard cli
         int pid;
         try
         {
-            using var started = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+            using var started = ProgramStart.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
             pid = started?.Id ?? 0;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { throw new T3Exception(T3Error.LaunchFailed, e.Message); }

@@ -1,21 +1,32 @@
-; Built by packaging/build.ps1. Installs for the current user, without administrator rights.
+; Built by packaging/build.ps1. Installs for the current user, without administrator rights. With AdministratorWindows (see
+; packaging/install-administrator-windows.ps1) it goes to Program Files: only there does Windows grant UIAccess.
 #ifndef Version
   #error Run packaging/build.ps1
+#endif
+#ifdef AdministratorWindows
+  #define Suffix "-this-pc"
+#else
+  #define Suffix ""
 #endif
 [Setup]
 AppId={{8B0B5C0E-5D0B-4E58-9E0C-6B1C2F7A41D3}
 AppName=Hyperglide
 AppVersion={#Version}
 AppPublisher=Hyperglide contributors
+#ifdef AdministratorWindows
+DefaultDirName={commonpf}\Hyperglide
+PrivilegesRequired=admin
+#else
 DefaultDirName={localappdata}\Programs\Hyperglide
+PrivilegesRequired=lowest
+#endif
 DisableProgramGroupPage=yes
 DisableDirPage=yes
-PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22621
 OutputDir={#Output}
-OutputBaseFilename=Hyperglide-{#Version}-setup
+OutputBaseFilename=Hyperglide-{#Version}{#Suffix}-setup
 SetupIconFile=..\assets\hyperglide.ico
 UninstallDisplayIcon={app}\Hyperglide.exe
 LicenseFile=..\LICENSE
@@ -51,7 +62,7 @@ Name: "{autoprograms}\Hyperglide"; Filename: "{app}\Hyperglide.exe"
 Name: "{autodesktop}\Hyperglide"; Filename: "{app}\Hyperglide.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Hyperglide.exe"; Description: "{cm:LaunchProgram,Hyperglide}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Hyperglide.exe"; Description: "{cm:LaunchProgram,Hyperglide}"; Flags: nowait postinstall skipifsilent shellexec runasoriginaluser
 
 [Code]
 function QuitRunning(): Boolean;
@@ -59,7 +70,8 @@ var Code: Integer;
 begin
   Result := True;
   if FileExists(ExpandConstant('{app}\Hyperglide.exe')) then
-    Result := Exec(ExpandConstant('{app}\Hyperglide.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+    // Through the shell: Windows starts a program with UIAccess no other way.
+    Result := ShellExec('', ExpandConstant('{app}\Hyperglide.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

@@ -128,6 +128,8 @@ public abstract record ModelEvent
     public sealed record Result(TurnResult Turn) : ModelEvent;
     public sealed record ControlResponse(string? RequestId, bool Success, string? Error) : ModelEvent;
     public sealed record ControlRequest(string RequestId, string Subtype) : ModelEvent;
+    /// <summary>The plan's limit is used up: the service refuses until then (null: it didn't say).</summary>
+    public sealed record UsageLimit(DateTimeOffset? ResetsAt) : ModelEvent;
     public sealed record Other(string Type) : ModelEvent;
 }
 
@@ -163,6 +165,10 @@ public sealed record TurnResult
             return parts.Any(p => p is not null) ? parts.Sum(p => p ?? 0) : null;
         }
     }
+
+    /// <summary>Claude Code's own words for a used-up plan.</summary>
+    public static bool LooksLikeUsageLimit(string? text) => text is not null && System.Text.RegularExpressions.Regex.IsMatch(text,
+        @"\b(?:hit your (?:\w+ ){0,2}limit|usage limit reached|out of (?:extra usage|usage credits))\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     public bool LooksLikeAuthError
     {

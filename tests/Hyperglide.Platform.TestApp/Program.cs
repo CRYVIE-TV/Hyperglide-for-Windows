@@ -23,7 +23,7 @@ static class Program
     {
         var app = new Application();
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly; // Hardware rendering sometimes shows blank windows on the PC this was written on.
-        window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("web") ? Web() : args.Contains("color") ? Color() : Form() };
+        window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("chat") ? Web(Chat) : args.Contains("web") ? Web() : args.Contains("color") ? Color() : Form() };
         window.SourceInitialized += (_, _) => Say("handle " + new WindowInteropHelper(window).Handle);
         window.PreviewKeyDown += (_, e) => Log.Add("key " + (e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key));
         window.MouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
@@ -54,6 +54,7 @@ static class Program
             case "scroll": return ((int)(scroller?.VerticalOffset ?? 0)).ToString();
             case "hang": Say("ok"); Thread.Sleep(int.Parse(rest)); return "done";
             case "dialog": window.Dispatcher.BeginInvoke(Dialog); return "ok";
+            case "page": web!.Focus(); web.CoreWebView2.PostWebMessageAsString(rest); return "ok";
             case "webready": return web?.CoreWebView2 is not null && loaded ? "yes" : "no";
             default: return "?";
         }
@@ -103,7 +104,21 @@ static class Program
     }
 
     static bool loaded;
-    static UIElement Web()
+    /// <summary>Behaves like Discord: a long list, clocks and "is typing" that change all the time, a count in the title, a nameless field, and a field whose
+    /// name says who gets the message. What Return sends goes to the log only.</summary>
+    const string Chat = """
+        <!doctype html><title>(1) @Ala - Discord</title><div role=textbox tabindex=0></div><input aria-label="Szukaj"><ul id=list style="height:260px;overflow:auto"></ul><p id=typing></p>
+        <div id=to role=textbox contenteditable=true aria-multiline=true aria-label="Napisz na @Ala" style="border:1px solid;min-height:30px"></div>
+        <script>
+        for (let i = 0; i < 900; i++) list.insertAdjacentHTML("beforeend", `<li><h3>Ala</h3><span>12:${i}</span><div>Wiadomość ${i} za ${i} zł</div></li>`);
+        let n = 0;
+        setInterval(() => { n++; typing.textContent = `Ala pisze ${n}`; document.title = `(${n}) @Ala - Discord`; list.insertAdjacentHTML("beforeend", `<li>Nowa ${n}</li>`); }, 40);
+        to.addEventListener("keydown", e => { if (e.key !== "Enter") return; e.preventDefault(); chrome.webview.postMessage(`sent ${to.getAttribute("aria-label")}: ${to.textContent}`); to.textContent = ""; });
+        chrome.webview.addEventListener("message", e => { if (e.data === "bob") to.setAttribute("aria-label", "Napisz na @Bob"); else if (e.data === "more") to.textContent += " i jeszcze"; else to.focus(); });
+        </script>
+        """;
+
+    static UIElement Web(string? page = null)
     {
         web = new WebView2();
         var html = new StringBuilder("<!doctype html><title>Shop</title><style>dialog{border:1px solid}</style><h1>Big shop</h1><label>Search <input type=search id=q></label><label>Card <input type=password id=p value=hunter2></label>"
@@ -112,7 +127,11 @@ static class Program
         for (int i = 0; i < 600; i++) html.Append($"<div><a href='#{i}'>Product {i}</a> <span>costs {i} zł</span> <button>Add {i}</button></div>");
         web.CreationProperties = new() { UserDataFolder = Path.Combine(Path.GetTempPath(), "hyperglide-test-webview") };
         web.NavigationCompleted += (_, _) => loaded = true;
-        web.Loaded += async (_, _) => { await web.EnsureCoreWebView2Async(); web.NavigateToString(html.ToString()); };
+        web.Loaded += async (_, _) => { await web.EnsureCoreWebView2Async();
+            web.CoreWebView2.WebMessageReceived += (_, e) => Log.Add(e.TryGetWebMessageAsString());
+            if (page is not null) web.CoreWebView2.DocumentTitleChanged += (_, _) => window.Title = web.CoreWebView2.DocumentTitle;
+            web.NavigateToString(page ?? html.ToString());
+        };
         return web;
     }
 }

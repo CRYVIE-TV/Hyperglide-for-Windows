@@ -9,6 +9,8 @@ internal sealed partial class Hyperglide
     private CommandTargetReading? wakeTarget;
     /// <summary>The name brought the bar up, so it hides again if nothing follows.</summary>
     private bool wakeOpenedPanel;
+    /// <summary>Something was asked of the model since, so the bar has something to show.</summary>
+    private bool wakeSubmitted;
     private bool askedAgain;
     /// <summary>The question came while the user was already saying something else.</summary>
     private bool askedMeanwhile;
@@ -16,15 +18,25 @@ internal sealed partial class Hyperglide
     private void WireWake()
     {
         // The conversation and a held shortcut listen themselves; a clip records.
-        wake.IsMicrophoneTaken = () => speech.IsCapturing || clips.IsRecording;
+        wake.IsMicrophoneTaken = () => speech.IsCapturing || clips.IsRecording || owner.IsRecording;
         wake.IsAskingAloud = () => fanout.IsHolding;
+        wake.IsBusy = () => agent.Phase.IsBusy;
+        wake.OnConversing = on =>
+        {
+            if (speech.IsListening || manualVoiceStarting || ptt.IsListeningOrStarting) return; // They show their own.
+            panel.SetListening(on);
+            if (on) return;
+            panel.SetLiveTranscript(null);
+            if (wakeOpenedPanel && !wakeSubmitted && MayHideBar) panel.Hide();
+        };
         wake.OnCalled = () =>
         {
             speaker.Stop();
             askedMeanwhile = false;
             wakeTarget = commands.Targets.Target();
-            wakeOpenedPanel = !panel.IsVisible;
-            if (studio.ShouldPlayCues) cues.Play(VoiceCue.Start);
+            if (!panel.IsVisible) (wakeOpenedPanel, wakeSubmitted) = (true, false);
+            else if (!wake.IsConversing) wakeOpenedPanel = false;
+            if (wake.WasCalledByName && studio.ShouldPlayCues) cues.Play(VoiceCue.Start);
             if (panel.HasPendingConfirmation) return; // The card stays as it is: the words may answer it.
             hideIfEmpty = false;
             ShowWakeListening();
@@ -40,33 +52,66 @@ internal sealed partial class Hyperglide
         wake.OnTranscribing = shown =>
         {
             if (panel.HasPendingConfirmation) return;
-            panel.SetListening(false);
+            panel.SetListening(wake.IsConversing);
             panel.SetLiveTranscript(null);
             panel.BeginVoiceTranscribing(shown);
         };
+        bool stranger = false;
+        wake.OnStranger = () => stranger = true;
         wake.OnGaveUp = () =>
         {
             ClearVoice();
-            if (wakeOpenedPanel && MayHideBar) panel.Hide();
+            if (stranger)
+            {
+                stranger = false;
+                // Said plainly, for it may have been the user after all.
+                if (!panel.HasPendingConfirmation) panel.ShowLocalMessage(L10n.Tr("voice.owner.other"));
+                panel.SetListening(wake.IsConversing);
+                return;
+            }
+            if (wake.IsConversing) panel.SetListening(true); // It was nothing; the conversation goes on.
+            else if (wakeOpenedPanel && MayHideBar) panel.Hide();
         };
         wake.OnCommand = text =>
         {
-            if (panel.HasPendingConfirmation && !askedMeanwhile) { Answered(SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl"), 0); return; }
+            if (AnsweredOnPhone(text)) { ClearVoice(); return; }
+            if (panel.HasPendingConfirmation && !askedMeanwhile)
+            {
+                var answer = SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl");
+                // In an open conversation anyone's "yes" would do: it approves only when it was said to him, and never while spoken answers are off.
+                if (answer != true || settings.ConfirmByVoice && wake.WasCalledByName)
+                {
+                    if (answer is not null || settings.ConfirmByVoice) { Answered(answer, 0); return; }
+                }
+                else
+                {
+                    if (!settings.ConfirmByVoice) return; // The card's buttons decide.
+                    askedAgain = false;
+                    wake.AwaitAnswer();
+                    Answered(null, 0); // "Yes or no, sir?", and now an answer is listened for.
+                    return;
+                }
+            }
             ClearVoice();
-            if (SpokenAnswer.IsHush(text))
+            if (SpokenAnswer.IsFarewell(text))
             {
                 speaker.Stop();
-                if (wakeOpenedPanel && MayHideBar) panel.Hide();
+                if (callTalk.IsOn) { callTalk.Close(); return; }
+                desk.StopTalking();
+                wake.EndConversation();
+                if (MayHideBar) panel.Hide();
                 return;
             }
+            panel.SetListening(true);
+            if (SpokenAnswer.IsHush(text)) { speaker.Stop(); return; }
             if (SpokenAnswer.IsStop(text))
             {
                 speaker.Stop();
                 StopTask();
-                if (wakeOpenedPanel && MayHideBar) panel.Hide();
                 return;
             }
             panel.BeginVoiceTranscribing(text);
+            wakeSubmitted = true;
             Submit(text, InputSource.Voice, wakeTarget);
         };
         wake.OnAwaitingAnswer = panel.SetHearsAnswer;
@@ -76,11 +121,11 @@ internal sealed partial class Hyperglide
         {
             askedAgain = false;
             askedMeanwhile = wake.IsTakingCommand;
-            if (!settings.ConfirmByVoice) return;
+            if (!settings.ConfirmByVoice || IsOnPhone) return; // On the phone only a button or the code approves.
             if (speech.IsListening) panel.SetHearsAnswer(true); // The conversation hears the answer.
             else wake.AwaitAnswer();
         };
-        fanout.OnAnswered = wake.EndAnswer;
+        fanout.OnAnswered = () => { wake.EndAnswer(); QuestionAnswered(); };
         wake.Start();
     }
 

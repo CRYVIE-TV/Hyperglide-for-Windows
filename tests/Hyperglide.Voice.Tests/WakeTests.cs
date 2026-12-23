@@ -66,7 +66,10 @@ public class WakeWordTests
     [Fact]
     public void StopIsStopAndNothingMore()
     {
-        Assert.True(SpokenAnswer.IsHush("Cicho!") && SpokenAnswer.IsHush("Chijo.") && SpokenAnswer.IsHush("Tijo.") && SpokenAnswer.IsHush("Jarvis, wystarczy"));
+        Assert.True(SpokenAnswer.IsFarewell("Dziękuję, to wszystko.") && SpokenAnswer.IsFarewell("That's all, thanks.") && SpokenAnswer.IsFarewell("That's all, thank you."));
+        Assert.False(SpokenAnswer.IsFarewell("Thank you."));
+        Assert.False(SpokenAnswer.IsFarewell("Dziękuję") || SpokenAnswer.IsFarewell("Koniec filmu"));
+        Assert.True(SpokenAnswer.IsHush("Cicho!") && SpokenAnswer.IsHush("Chijo.") && SpokenAnswer.IsHush("Tijo.") && SpokenAnswer.IsHush("Ticho") && SpokenAnswer.IsHush("Shicho.") && SpokenAnswer.IsHush("Chico.") && SpokenAnswer.IsHush("Jarvis, wystarczy"));
         Assert.False(SpokenAnswer.IsHush("Stop.") || SpokenAnswer.IsHush("Ścisz muzykę"));
         Assert.True(SpokenAnswer.IsStop("Stop.") && SpokenAnswer.IsStop("Przestań") && SpokenAnswer.IsStop("Jarvis, przestań proszę"));
         Assert.False(SpokenAnswer.IsStop("Stop the music") || SpokenAnswer.IsStop("Anuluj spotkanie"));
@@ -112,6 +115,123 @@ public class WakeListenerTests
     }
     private static void On(Func<Bench, Rig, Task> body) => Ui.Run(async () => { var b = new Bench(); await body(b, b.Rig); });
 
+    // ---- On the phone
+
+    [Fact]
+    public void HeIsHeardAtTelephoneRateToo() => On(async (b, rig) =>
+    {
+        await b.Start();
+        var call = new CallAudio(_ => Task.FromResult(true), () => { }, 8000, 8000);
+        b.Wake.Call = call;
+        await Ui.Until(() => b.Wake.IsOpen && b.Wake.IsConversing);
+        (rig.Phone, rig.PhoneStep) = (call, 2);
+        await rig.Say("otwórz notatnik");
+        await rig.Listen(3);
+        Assert.Contains("> otwórz notatnik", b.Log);
+        await rig.Say("i zapisz plik");
+        await rig.Listen(3);
+        Assert.Contains("> i zapisz plik", b.Log);
+        rig.Phone = null; b.Wake.Call = null;
+    });
+
+    [Fact]
+    public void ThePhoneTakesThePlaceOfTheMicrophone() => On(async (b, rig) =>
+    {
+        b.Wake.IsOwner = (_, _) => Task.FromResult(false); // Another microphone: the voice print says nothing about it.
+        var conversing = new List<bool>();
+        b.Wake.OnConversing = conversing.Add;
+        await b.Start();
+        int before = rig.Microphones.Count;
+        var sent = new List<int>(); bool hushed = false;
+        var call = new CallAudio(s => { sent.Add(s.Length); return Task.FromResult(true); }, () => hushed = true);
+        b.Wake.Call = call;
+        await Ui.Until(() => b.Wake.IsOpen && b.Wake.IsConversing);
+        Assert.True(rig.Microphones[^1].IsClosed);
+        Assert.Equal(before, rig.Microphones.Count);
+        b.Away.Leave(); // The display goes off at home.
+        await Ui.Settle();
+        Assert.True(b.Wake.IsOpen);
+        rig.Phone = call;
+        await rig.Say("otwórz notatnik"); // Without his name.
+        await rig.Listen(3);
+        Assert.Contains("> otwórz notatnik", b.Log);
+        await rig.Listen(200);
+        Assert.True(b.Wake.IsConversing); // Until they hang up.
+        rig.Phone = null;
+        b.Wake.Call = null;
+        await Ui.Settle();
+        Assert.False(b.Wake.IsConversing || b.Wake.IsOpen);
+        b.Away.Return();
+        await Ui.Until(() => b.Wake.IsOpen);
+        Assert.Equal(before + 1, rig.Microphones.Count);
+        Assert.Equal([true, false], conversing);
+
+        var wav = WavFile.Encode(new short[12000], 24000); // Half a second.
+        await call.PlayAsync(wav, default);
+        Assert.Equal((24000, false), (sent.Sum(), hushed));
+        using var cancel = new CancellationTokenSource(50);
+        await call.PlayAsync(WavFile.Encode(new short[96000], 24000), cancel.Token);
+        Assert.True(hushed && sent.Sum() < 24000 + 100000);
+    });
+
+    // ---- Whose voice
+
+    [Fact]
+    public void AnotherVoiceIsntObeyed() => On(async (b, rig) =>
+    {
+        bool owner = false;
+        var asked = new List<VoiceCheck>();
+        b.Wake.IsOwner = (_, check) => { asked.Add(check); return Task.FromResult(owner); };
+        b.Wake.OnStranger = () => b.Log.Add("stranger");
+        await b.Start();
+        await rig.Say("Jarvis otwórz notatnik");
+        await rig.Listen(3);
+        Assert.Empty(b.Log);
+        Assert.Equal([VoiceCheck.Opening], asked); // Once, not again and again.
+        owner = true;
+        await rig.Say("Jarvis otwórz notatnik");
+        await rig.Listen(3);
+        Assert.Equal(["called", "> Otwórz notatnik"], b.Log);
+        owner = false;
+        await rig.Say("a co będzie jutro na obiad"); // Someone else, in an open conversation.
+        await rig.Listen(3);
+        Assert.Equal(2, b.Log.Count);
+        Assert.True(b.Wake.IsConversing);
+        await rig.Say("przestań"); // Anyone may.
+        await rig.Listen(2);
+        Assert.Equal("> przestań", b.Log[^1]);
+    });
+
+    [Fact]
+    public void AVoiceFoundOutToBeAnothersAtTheEndIsTurnedAway() => On(async (b, rig) =>
+    {
+        b.Wake.IsOwner = (_, check) => Task.FromResult(check == VoiceCheck.Opening);
+        b.Wake.OnStranger = () => b.Log.Add("stranger");
+        await b.Start();
+        await rig.Say("Jarvis otwórz notatnik");
+        await rig.Listen(3);
+        Assert.Equal(["called", "stranger", "gave up"], b.Log);
+        Assert.False(b.Wake.IsTakingCommand || b.Wake.IsConversing);
+    });
+
+    [Fact]
+    public void OnlyTheUserApprovesAndAnyoneRefuses() => On(async (b, rig) =>
+    {
+        b.Wake.IsOwner = (_, _) => Task.FromResult(false);
+        await b.Start();
+        b.Wake.AwaitAnswer();
+        await rig.Listen(1);
+        await rig.Say("tak potwierdzam");
+        await rig.Listen(1.5);
+        Assert.Equal(["asks", "answer ?"], b.Log);
+        await rig.Say("jutro będzie padać"); // Not meant for him.
+        await rig.Listen(1.5);
+        Assert.Equal(2, b.Log.Count);
+        await rig.Say("nie");
+        await rig.Listen(1.5);
+        Assert.Equal("answer False", b.Log[^1]);
+    });
+
     [Fact]
     public void TheNameAndTheInstructionInOneGo() => On(async (b, rig) =>
     {
@@ -122,6 +242,7 @@ public class WakeListenerTests
         await rig.Listen(2);
         Assert.Equal(["called", "> Otwórz notatnik"], b.Log);
         Assert.False(b.Wake.IsTakingCommand);
+        b.Wake.EndConversation();
         await rig.Say("a to już nie do niego");
         await rig.Listen(2);
         Assert.Equal(2, b.Log.Count);
@@ -205,6 +326,132 @@ public class WakeListenerTests
     });
 
     [Fact]
+    public void AfterTheFirstInstructionTheyJustTalk() => On(async (b, rig) =>
+    {
+        bool busy = false;
+        b.Wake.IsBusy = () => busy;
+        b.Wake.OnConversing = on => b.Log.Add(on ? "open" : "closed");
+        await b.Start();
+        await rig.Say("Jarvis jaka pogoda");
+        await rig.Listen(3);
+        busy = true;
+        await rig.Listen(60);
+        busy = false;
+        b.Speaker.Speak("Sunny, sir.");
+        await Ui.Until(() => b.Speaker.IsAudible);
+        await rig.Listen(2);
+        b.Speaker.Stop();
+        await rig.Listen(25);
+        await rig.Say("mhm");
+        await rig.Listen(1);
+        await rig.Say("a jutro w Krakowie");
+        await rig.Listen(3);
+        await rig.Say("yeah"); // "Nie".
+        await rig.Listen(3);
+        Assert.Equal(["called", "open", "> Jaka pogoda", "called", "> a jutro w Krakowie", "called", "> Nie."], b.Log);
+        await rig.Listen(59);
+        Assert.Equal("closed", b.Log[^1]);
+        await rig.Say("to już do kogoś innego");
+        await rig.Listen(3);
+        Assert.Equal("closed", b.Log[^1]);
+    });
+
+    [Theory, InlineData("tak"), InlineData("jutro"), InlineData("nie")]
+    public void OneWordIsEnoughInAConversation(string word) => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Say("Jarvis włącz muzykę");
+        await rig.Listen(5);
+        await rig.Say(word);
+        await rig.Listen(2);
+        Assert.Equal("> " + word, b.Log[^1]);
+    });
+
+    [Fact]
+    public void ANoiseBeforeTheReplyDoesntMakeHisWordsAnInstruction() => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Say("Jarvis jaka pogoda");
+        await rig.Listen(3);
+        int said = b.Log.Count;
+        await rig.Say("hm");
+        b.Speaker.Speak("Sunny and rather warm today, sir.");
+        await Ui.Until(() => b.Speaker.IsAudible);
+        await rig.Say("Sunny and rather warm today sir");
+        await rig.Listen(3);
+        Assert.Equal(said, b.Log.Count);
+        Assert.True(b.Speaker.IsAudible);
+    });
+
+    [Fact]
+    public void SomethingReadAloudLaterOpensNothing() => On(async (b, rig) =>
+    {
+        bool busy = true;
+        b.Wake.IsBusy = () => busy;
+        await b.Start();
+        await rig.Say("Jarvis posprzątaj pulpit");
+        await rig.Listen(190);
+        busy = false; // Stopped, without a word.
+        await rig.Listen(5);
+        b.Speaker.Speak("A reply to something typed.");
+        await Ui.Until(() => b.Speaker.IsAudible);
+        await rig.Listen(1);
+        Assert.False(b.Wake.IsConversing);
+    });
+
+    [Fact]
+    public void MurmursDontKeepAConversationOpen() => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Say("Jarvis włącz muzykę");
+        await rig.Listen(3);
+        for (int i = 0; i < 4; i++) { await rig.Say("hmm"); await rig.Listen(18); }
+        Assert.False(b.Wake.IsConversing);
+    });
+
+    [Fact]
+    public void AConversationEndsWithItsMicrophone() => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Say("Jarvis włącz muzykę");
+        await rig.Listen(3);
+        rig.Microphone.Break(); // Back at once: it goes on.
+        await rig.Run(1);
+        await Ui.Until(() => b.Wake.IsOpen);
+        Assert.True(b.Wake.IsConversing);
+        rig.OpenFails = new SpeechException(SpeechProblem.NoInputDevice);
+        rig.Microphone.Break();
+        await rig.Run(2);
+        await Ui.Settle();
+        Assert.False(b.Wake.IsConversing);
+    });
+
+    [Fact]
+    public void ALongTaskClosesTheConversationUntilItsReply() => On(async (b, rig) =>
+    {
+        b.Wake.IsBusy = () => true;
+        await b.Start();
+        await rig.Say("Jarvis posprzątaj pulpit");
+        await rig.Listen(190);
+        Assert.False(b.Wake.IsConversing);
+        await rig.Say("co na obiad mamo");
+        await rig.Listen(2);
+        Assert.Equal(2, b.Log.Count);
+        b.Speaker.Speak("Done, sir.");
+        await Ui.Until(() => b.Speaker.IsAudible);
+        await rig.Listen(1);
+        b.Speaker.Stop();
+        await rig.Listen(1);
+        await rig.Say("a teraz dokumenty");
+        await rig.Listen(3);
+        Assert.Equal("> a teraz dokumenty", b.Log[^1]);
+        b.Wake.CancelCommand();
+        await rig.Say("a teraz filmy");
+        await rig.Listen(3);
+        Assert.Equal("> a teraz dokumenty", b.Log[^1]);
+    });
+
+    [Fact]
     public void WhoeverTalksOverAReplyIsListenedTo() => On(async (b, rig) =>
     {
         await b.Start();
@@ -221,6 +468,7 @@ public class WakeListenerTests
         Assert.False(b.Speaker.IsSpeaking);
         await rig.Listen(4);
         Assert.Equal(["called", "> czekaj sprawdź jeszcze Kraków"], b.Log);
+        b.Wake.EndConversation();
         await rig.Say("a to już do kogoś innego"); // He is silent: only the name counts.
         await rig.Listen(3);
         Assert.Equal(2, b.Log.Count);
@@ -432,4 +680,125 @@ public class ReviewTests
         Assert.Single(rig.Sent);
         Assert.False(rig.Speech.IsMidUtterance);
     });
+}
+
+public class OwnVoiceSampleTests
+{
+    /// <summary>A "voice" is a tone here, and its print says which.</summary>
+    private static float[]? Print(float[] voice)
+    {
+        int crossings = 0;
+        for (int i = 1; i < voice.Length; i++) if (voice[i - 1] < 0 != voice[i] < 0) crossings++;
+        double tone = (double)crossings / voice.Length * Resampler.SpeechRate / 2;
+        double angle = Math.Clamp((tone - 200) / 200, 0, 1) * Math.PI / 2;
+        return [(float)Math.Cos(angle), (float)Math.Sin(angle)];
+    }
+    private static float[] Tone(double hertz, double seconds) => [.. Enumerable.Range(0, (int)(seconds * Resampler.SpeechRate)).Select(i => 0.3f * (float)Math.Sin(2 * Math.PI * hertz * i / Resampler.SpeechRate))];
+
+    private static OwnerVoice Make(Rig rig, string file) 
+    {
+        byte[] Hide(byte[] d) => [.. d.Select(x => (byte)(x ^ 7))];
+        var owner = new OwnerVoice(rig.Settings, file, Hide, Hide, rig.Environment, Path.GetTempPath(), Print);
+        Ui.Own(owner);
+        return owner;
+    }
+
+    private static async Task<VoiceSampleResult> Record(Rig rig, OwnerVoice owner, params float[][] spoken)
+    {
+        int open = rig.Microphones.Count;
+        var result = owner.RecordAsync(TimeSpan.FromSeconds(12), _ => { }, default);
+        Assert.True(owner.IsRecording);
+        await Ui.Until(() => rig.Microphones.Count > open);
+        await Ui.Settle();
+        foreach (var part in spoken) rig.Microphone.Sink.Consume(part, 1, Resampler.SpeechRate);
+        rig.Clock.MoveTo(rig.Clock.Now + 12.1);
+        return await result;
+    }
+
+    [Fact]
+    public void TheSampleTellsTheUserFromOthersAndGoesWhenAsked() => Ui.Run(async () =>
+    {
+        var rig = new Rig();
+        var file = Path.Combine(Path.GetTempPath(), $"hyperglide-voice-{Guid.NewGuid():N}.bin");
+        try
+        {
+            var owner = Make(rig, file);
+            Assert.True(await owner.IsOwnerAsync(Tone(400, 2), VoiceCheck.Command)); // Nobody is known yet.
+            Assert.Equal(VoiceSampleResult.TooLittle, await Record(rig, owner, Tone(200, 3)));
+            Assert.Equal(VoiceSampleResult.SeveralVoices, await Record(rig, owner, Tone(200, 5), Tone(400, 5)));
+            Assert.False(owner.HasSample || File.Exists(file));
+            Assert.Equal(VoiceSampleResult.Saved, await Record(rig, owner, Tone(200, 10)));
+            Assert.False(owner.IsRecording);
+            rig.Settings.OnlyMyVoice = true;
+            var again = Make(rig, file); // After a restart.
+            foreach (var o in new[] { owner, again })
+            {
+                Assert.True(await o.IsOwnerAsync(Tone(210, 2), VoiceCheck.Command));
+                Assert.False(await o.IsOwnerAsync(Tone(400, 2), VoiceCheck.Command));
+                Assert.False(await o.IsOwnerAsync(new float[16000], VoiceCheck.Approval)); // Nothing to go by.
+            }
+            rig.Settings.OnlyMyVoice = false;
+            Assert.True(await owner.IsOwnerAsync(Tone(400, 2), VoiceCheck.Command));
+            await owner.ForgetAsync();
+            Assert.False(owner.HasSample || File.Exists(file));
+        }
+        finally { File.Delete(file); }
+    });
+
+    [Fact]
+    public void ShortWordsAreJudgedMoreGently()
+    {
+        Assert.True(OwnerVoice.Mark(0.1) < OwnerVoice.Mark(0.6) && OwnerVoice.Mark(0.6) < OwnerVoice.Mark(1.2) && OwnerVoice.Mark(1.2) < OwnerVoice.Mark(3));
+        Assert.Equal(OwnerVoice.Mark(4), OwnerVoice.Mark(60));
+    }
+}
+
+public class EchoTests
+{
+    private const int Step = 480;
+    /// <summary>Noise in bursts, like speech, from loudspeakers at 48 kHz, heard 40 ms later and quieter.</summary>
+    private static (double Before, double After) Run(double drift = 0, Func<int, bool>? plays = null, float user = 0)
+    {
+        using var filter = EchoFilter.Create()!;
+        Assert.NotNull(filter);
+        var random = new Random(1);
+        int seconds = 8, total = seconds * 48_000, delay = 40 * 48;
+        var played = new float[total];
+        for (int i = 0; i < total; i++) played[i] = plays?.Invoke(i / 48_000) == false ? 0 : (float)((random.NextDouble() - 0.5) * 0.5 * Math.Max(0, Math.Sin(i / 5000.0)));
+        var output = new List<float>();
+        double before = 0;
+        for (int at = 0; at + Step <= total; at += Step)
+        {
+            long time = 50_000_000 + at * 10_000_000L / 48_000;
+            var part = played.AsSpan(at, Step);
+            filter.Played([], 1, 48_000, 0); // Between packets it reports empty ones.
+            if (part.ContainsAnyExcept(0f)) filter.Played(part, 1, 48_000, time); // Windows sends nothing while nothing plays.
+            var heard = new float[Step];
+            for (int i = 0; i < Step; i++)
+            {
+                heard[i] = (at + i >= delay ? played[at + i - delay] * 0.4f : 0) + user * (float)Math.Sin(i * 2 * Math.PI * 300 / 48_000);
+                if (at >= total / 2) before += heard[i] * heard[i];
+            }
+            output.AddRange(filter.Heard(heard, 1, 48_000, time + (long)(at * 10_000_000L / 48_000 * drift)));
+        }
+        output.AddRange(filter.Flush());
+        Assert.InRange(output.Count, seconds * 16_000 - 400, seconds * 16_000);
+        double after = output.Skip(output.Count / 2).Sum(x => (double)x * x) * 3;
+        return (before, after);
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(0.0001)]
+    public void WhatTheLoudspeakersPlayIsTakenOut(double drift)
+    {
+        var (before, after) = Run(drift);
+        Assert.True(after < before / 100, $"{before} -> {after}");
+    }
+
+    [Fact]
+    public void WithoutASoundTheVoiceStays()
+    {
+        var (before, after) = Run(plays: _ => false, user: 0.2f);
+        Assert.InRange(after / before, 0.7, 1.3);
+    }
 }

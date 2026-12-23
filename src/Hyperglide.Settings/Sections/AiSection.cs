@@ -35,6 +35,7 @@ internal sealed class AiSection : Section
                 return rows;
             }),
             Catalog(l),
+            l.Slot(() => Settings.IsAIActivated, i => Settings.IsAIActivated ? Fallback(i) : null),
             Instructions(l));
         ProviderRow.Second HideTitle(ProviderCatalogEntry e) => new(() => L10n.Tr("provider.center.action.hide"), () => L10n.Format("provider.center.action.hide.a11y", e.LocalizedTitle), () => L10n.Tr("provider.center.action.hide.hint"));
         void Hide(ProviderCatalogEntry e) => Context.Announce(L10n.Format(center.Hide(e.Id) ? "provider.center.a11y.hidden" : "provider.center.a11y.hide_failed", e.LocalizedTitle));
@@ -104,6 +105,17 @@ internal sealed class AiSection : Section
         l.Do(() => { AutomationProperties.SetName(toggle, L10n.Tr("provider.center.add_provider")); AutomationProperties.SetHelpText(toggle, L10n.Tr("provider.center.add_provider.subtitle")); toggle.IsExpanded = center.IsCatalogExpanded; });
         toggle.Click += (_, _) => { center.IsCatalogExpanded = !center.IsCatalogExpanded; Refresh(); };
         return Ui.Stack(toggle, l.Slot(() => center.IsCatalogExpanded, i => center.IsCatalogExpanded ? CatalogList.Create(i, center, center.Inspect, Context.Announce) : null));
+    }
+
+    private FrameworkElement Fallback(Live l)
+    {
+        var s = Settings;
+        string Note() => !s.SwitchOnLimit ? "" : s.ReturnToModel.Length == 0 ? L10n.Tr("settings.fallback.detail")
+            : L10n.Format("settings.fallback.standing_in", DateTimeOffset.TryParse(s.ReturnAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at.LocalDateTime.ToString("g", L10n.Culture) : "");
+        return l.Card(() => L10n.Tr("settings.fallback.title"), () => L10n.Tr("settings.fallback.footer"),
+            l.ToggleRow(() => L10n.Tr("settings.fallback.toggle"), () => s.SwitchOnLimit, on => { s.SwitchOnLimit = on; Refresh(); }, "ai.fallback", Note),
+            l.Row(() => L10n.Tr("settings.fallback.provider"), l.Combo<string>(() => [.. LimitFallback.Choices(s).Select(p => new Option<string>(p.Id, p.LocalizedTitle))], () => s.FallbackProvider, id => s.FallbackProvider = id,
+                "ai.fallback.provider", 250, () => s.SwitchOnLimit && s.ReturnToModel.Length == 0))).With(c => c.Margin = new(0, 8, 0, 14));
     }
 
     private FrameworkElement Instructions(Live l)

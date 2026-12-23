@@ -65,7 +65,7 @@ internal sealed partial class Hyperglide
 
     private void ToggleVoice()
     {
-        if (wake.IsTakingCommand) { wake.CancelCommand(); return; }
+        if (wake.IsTakingCommand || wake.IsConversing) { wake.CancelCommand(); return; }
         if (clips.IsRecording) { CancelClip(); return; } // The bar shows the clip as listening.
         if (ptt.IsSessionActive) { Handle(ptt.ManualVoiceStoppedOrCommitted()); return; }
         if (manualVoiceStarting) { CancelVoice(); return; }
@@ -145,6 +145,7 @@ internal sealed partial class Hyperglide
     private void CancelVoiceForBlockedAI()
     {
         pttOpenedPanel = hideIfEmpty = false;
+        wake.CancelCommand();
         if (IsVoiceActive) CancelVoice(); else speech.CancelPendingDeliveries();
         ClearVoice();
     }
@@ -152,6 +153,7 @@ internal sealed partial class Hyperglide
     /// <summary>The PC was locked or went to sleep.</summary>
     private void ResetVoice()
     {
+        if (IsOnPhone) return; // The display went off here, but the user is on the phone.
         commands.Cancel();
         cues.Stop();
         Handle(ptt.ResetAll());
@@ -165,7 +167,7 @@ internal sealed partial class Hyperglide
     private void ConversationPressed()
     {
         // A clip takes the screen and sound, or a hold of the main shortcut has the microphone.
-        if (!clips.IsRecording && !ptt.IsSessionActive) panel.ToggleConversation();
+        if (!clips.IsRecording && !ptt.IsSessionActive && !IsOnPhone) panel.ToggleConversation();
     }
 
     /// <summary>"Włącz rozmowę", "zakończ rozmowę": on the next turn, as the utterance they came in is still being finished.
@@ -175,8 +177,8 @@ internal sealed partial class Hyperglide
         var token = voiceGate.Current;
         ui.BeginInvoke(() =>
         {
-            if (disposed || !voiceGate.Owns(token) || clips.IsRecording || ptt.IsSessionActive || (manualVoiceStarting || speech.IsListening) == on) return;
-            if (on) { panel.Show(); ToggleVoice(); } else CancelVoice(); // The command was the last thing to say.
+            if (disposed || !voiceGate.Owns(token) || clips.IsRecording || ptt.IsSessionActive || (manualVoiceStarting || speech.IsListening || !on && wake.IsConversing) == on) return;
+            if (on) { wake.CancelCommand(); panel.Show(); ToggleVoice(); } else CancelVoice(); // The command was the last thing to say.
         });
     }
 
@@ -186,7 +188,7 @@ internal sealed partial class Hyperglide
     {
         if (clips.IsRecording) return; // It would record into the clip.
         if (panel.HasPendingConfirmation) { panel.FocusInput(); return; }
-        Handle(ptt.HotkeyPressed(settings.PushToTalk));
+        Handle(ptt.HotkeyPressed(settings.PushToTalk && !IsOnPhone));
     }
 
     private void Handle(IReadOnlyList<PushToTalkEffect> effects)

@@ -109,6 +109,12 @@ public sealed class AppSettings : INotifyPropertyChanged
     public string Effort { get => Get("low"); set => Put(value); }
     public Dictionary<string, string> CodexEfforts { get => Get(new Dictionary<string, string>()); set => Put(value); }
     public Dictionary<string, string> LearnedReasoningEfforts { get => Get(new Dictionary<string, string>()); set => Put(value); }
+    /// <summary>When Claude's plan is used up, FallbackProvider goes on, until the plan is renewed.</summary>
+    public bool SwitchOnLimit { get => Get(false); set => Put(value); }
+    public string FallbackProvider { get => Get("codex"); set => Put(value); }
+    /// <summary>While the other one stands in: the model to come back to, and when (ISO 8601).</summary>
+    public string ReturnToModel { get => Get(""); set => Put(value); }
+    public string ReturnAt { get => Get(""); set => Put(value); }
     public string CustomInstructions { get => Get(""); set => Put(value); }
     public string ClaudePath { get => Get(""); set => Put(value); }
     public string CodexPath { get => Get(""); set => Put(value); }
@@ -138,6 +144,10 @@ public sealed class AppSettings : INotifyPropertyChanged
     public WakeSensitivity WakeSensitivity { get => Get(WakeSensitivity.Normal); set => Put(value); }
     /// <summary>A question about a step can also be answered aloud: the microphone opens for the answer.</summary>
     public bool ConfirmByVoice { get => Get(false); set => Put(value); }
+    /// <summary>What the loudspeakers play is taken out of what the microphone hears.</summary>
+    public bool CancelEcho { get => Get(true); set => Put(value); }
+    /// <summary>Only the voice whose sample was recorded is obeyed.</summary>
+    public bool OnlyMyVoice { get => Get(false); set => Put(value); }
 
     // Commands
     public List<CommandAlias> CommandAliases { get => Get(new List<CommandAlias>()); set => Put(value); }
@@ -172,6 +182,25 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool PauseOnUserInput { get => Get(true); set => Put(value); }
     public bool ConfirmEveryChange { get => Get(false); set => Put(value); }
     public BarAnchor BarAnchor { get => Get(BarAnchor.Center); set => Put(value); }
+    /// <summary>What was said is kept on this PC, and a new conversation is told of it.</summary>
+    public bool RememberConversations { get => Get(false); set => Put(value); }
+    /// <summary>The page for the phone, over Tailscale only.</summary>
+    public bool PhoneAccess { get => Get(false); set => Put(value); }
+    /// <summary>The Linphone account Jarvis calls from, and the user's own. The password is in the credential store.</summary>
+    public string JarvisSipName { get => Get(""); set => Put(value); }
+    public string UserSipName { get => Get(""); set => Put(value); }
+    /// <summary>While nobody is at the PC: urgent things ring, others are a notification.</summary>
+    public bool PhoneAlerts { get => Get(false); set => Put(value); }
+    /// <summary>Hours of the day between which only a call the user asked for rings. The same twice: none.</summary>
+    public int QuietFrom { get => Get(22); set => Put(value); }
+    public int QuietTo { get => Get(8); set => Put(value); }
+    /// <summary>In a call the user can answer him and give him tasks; and he takes nothing before the call code was entered.</summary>
+    public bool TalkInCalls { get => Get(false); set => Put(value); }
+    public bool CallCodeFirst { get => Get(false); set => Put(value); }
+    /// <summary>What happened meanwhile is also said aloud when the user is back.</summary>
+    public bool SpeakSummary { get => Get(true); set => Put(value); }
+    /// <summary>The time of a call the user asked for; empty when there is none.</summary>
+    public string PlannedCallAt { get => Get(""); set => Put(value); }
     public bool HasCompletedOnboarding { get => Get(false); set => Put(value); }
     public InterfaceLanguage InterfaceLanguage { get => Get(InterfaceLanguage.System); set { Put(value); if (path is not null) L10n.SetSelection(value); } }
 

@@ -77,7 +77,7 @@ public sealed class BackendAccess
     }
     private static bool OpenBrowser(Uri address)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true })?.Dispose(); return true; }
+        try { ProgramStart.Start(new System.Diagnostics.ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true })?.Dispose(); return true; }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
     }
 

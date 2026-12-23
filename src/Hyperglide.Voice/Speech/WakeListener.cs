@@ -4,7 +4,7 @@ namespace Hyperglide.Voice;
 /// <summary>Hands-free: waits for "Jarvis" and takes the instruction that follows, and hears a yes or no while a question waits.
 /// <para>The microphone is open all the time while <see cref="AppSettings.WakeWord"/> is on, otherwise only for an answer. What it hears
 /// stays in memory for seconds. After a silence the local speech model reads just the opening of what is said; without the name the
-/// rest isn't read at all. While a reply is read aloud the name isn't needed: whoever talks over it is listened to. The microphone closes while the PC is locked, asleep or its display is off.</para>
+/// rest isn't read at all. The first instruction opens a conversation, in which the name isn't needed until nobody has said anything for a while. While a reply is read aloud the name isn't needed: whoever talks over it is listened to. The microphone closes while the PC is locked, asleep or its display is off.</para>
 /// UI thread only; callbacks too.</summary>
 public sealed class WakeListener : IDisposable
 {
@@ -18,11 +18,18 @@ public sealed class WakeListener : IDisposable
     private const double PartAfter = 22, PartLimit = 31, PartQuiet = 0.25;
     /// <summary>A soft "tak" is hardly more than a click; the model tells them apart.</summary>
     private const double ShortestAnswer = 0.1;
+    private const double ShortestCutIn = 0.1;
     /// <summary>Talking over a reply: first read after this, then again.</summary>
     private const double CutInFirst = 0.7, CutInAgain = 0.3;
     /// <summary>A yes that began sooner after the question wasn't meant for it.</summary>
     private const double SoonestYes = 0.7;
+    /// <summary>A conversation stays open this long after the last word of either side, and while a task runs, up to this long after the user's.</summary>
+    private const double ConversationWait = 60, ConversationInTask = 120;
+    /// <summary>The reply comes this soon after its task.</summary>
+    private const double ReplyWait = 3;
     private const double CommandWait = 8, LongestCommand = 300, AnswerWait = 12, LongestAnswer = 5;
+    /// <summary>Someone else talks on without a pause: after this it is listened to again, for the user may have joined in.</summary>
+    private const double StrangerSeconds = 5;
     private const double ReopenFirst = 0.5, ReopenMost = 30;
 
     private readonly AppSettings settings;
@@ -40,6 +47,8 @@ public sealed class WakeListener : IDisposable
     private SpeechAudioSink? sink;
     private ILiveWords? live;
     private bool isAway, disposed;
+    /// <summary>The user is on the phone: that is the microphone now, and everything said there is meant for him.</summary>
+    private CallAudio? call;
     /// <summary>Bumped whenever what is being heard no longer counts: a decode still under way is then ignored.</summary>
     private int turn;
     private bool decoding;
@@ -52,9 +61,16 @@ public sealed class WakeListener : IDisposable
     /// <summary>A question came while an instruction was being spoken: its answer is listened for afterwards.</summary>
     private bool answerNext;
     private double askedAt;
+    /// <summary>What is said needs no name; and whether a long task outlasted that, so the reply opens it again.</summary>
+    private bool conversing, resumes;
+    private double openUntil, lastCommand;
+    private double? idleSince;
     private string words = "";
     private readonly List<Task<string?>> parts = [];
     private double partBegan, voicedAtPart;
+    /// <summary>What is being heard is someone else's voice; and whose the first part of a long instruction was.</summary>
+    private bool stranger;
+    private Task<bool>? firstPartIsOwner;
 
     /// <summary>Another part has the microphone: nothing is heard meanwhile. Asked on any thread.</summary>
     public Func<bool> IsMicrophoneTaken { get; set; } = () => false;
@@ -76,6 +92,17 @@ public sealed class WakeListener : IDisposable
     /// <summary>Whether an answer is being listened for.</summary>
     public Action<bool>? OnAwaitingAnswer { get; set; }
 
+    /// <summary>A task is running.</summary>
+    public Func<bool> IsBusy { get; set; } = () => false;
+    /// <summary>Whether it is the user's voice. Null, or true, also when nobody can tell. Takes what it needs of the sound before it returns.</summary>
+    public Func<float[], VoiceCheck, Task<bool>>? IsOwner { get; set; }
+    /// <summary>An instruction wasn't followed, for someone else spoke it. OnGaveUp comes next.</summary>
+    public Action? OnStranger { get; set; }
+    /// <summary>A conversation began or ended.</summary>
+    public Action<bool>? OnConversing { get; set; }
+
+    public bool IsConversing => conversing;
+    public bool WasCalledByName => named;
     public bool IsTakingCommand => phase == Phase.Command;
     public bool IsAwaitingAnswer => phase == Phase.Answer;
     internal bool IsOpen => microphone is not null;
@@ -91,6 +118,21 @@ public sealed class WakeListener : IDisposable
 
     public void Start() => Sync();
 
+    public CallAudio? Call
+    {
+        get => call;
+        set
+        {
+            if (call == value) return;
+            CancelCommand();
+            EndAnswer();
+            Close();
+            call = value;
+            Sync();
+            if (call is not null) Converse(environment.Now());
+        }
+    }
+
     public void Dispose()
     {
         if (disposed) return;
@@ -105,22 +147,22 @@ public sealed class WakeListener : IDisposable
     {
         switch (e.PropertyName)
         {
-            case nameof(AppSettings.VoiceInputDeviceId): case nameof(AppSettings.VoiceAccuracy): case nameof(AppSettings.VoiceLocale): CancelCommand(); Close(); Sync(); break;
+            case nameof(AppSettings.VoiceInputDeviceId): case nameof(AppSettings.VoiceAccuracy): case nameof(AppSettings.VoiceLocale): case nameof(AppSettings.CancelEcho): CancelCommand(); Close(); Sync(); break;
             case nameof(AppSettings.WakeWord): if (!settings.WakeWord) CancelCommand(); Sync(); break;
         }
     }
 
-    private void Left() { isAway = true; CancelCommand(); EndAnswer(); Sync(); }
+    private void Left() { isAway = true; if (call is not null) return; CancelCommand(); EndAnswer(); Sync(); }
     private void Returned() { isAway = false; Sync(); }
 
     // ---- The microphone
 
-    private bool ShouldListen => !disposed && !isAway && (settings.WakeWord || phase == Phase.Answer)
-        && VoiceLanguages.For(settings) is not null && store.IsInstalled(settings.VoiceAccuracy) && environment.MicrophoneAllowed();
+    private bool ShouldListen => !disposed && (call is not null || !isAway && (settings.WakeWord || phase == Phase.Answer) && environment.MicrophoneAllowed())
+        && VoiceLanguages.For(settings) is not null && store.IsInstalled(settings.VoiceAccuracy);
 
     private void Sync()
     {
-        if (!ShouldListen) { Close(); return; }
+        if (!ShouldListen) { Close(); CancelCommand(); return; }
         if (held is not null || microphone is not null) return;
         if (!store.IsLoaded(settings.VoiceAccuracy) && store.State(settings.VoiceAccuracy).Phase == VoiceModelPhase.Ready) store.Prepare();
         if (held is null && microphone is null) _ = Open(); // The store may have reported its loading, which came back here.
@@ -128,8 +170,9 @@ public sealed class WakeListener : IDisposable
 
     private async Task Open()
     {
-        var newSink = new SpeechAudioSink(recorder, Post, environment.Now, Level, Heard, muted: () => IsMicrophoneTaken() || speaker?.IsAudible == true && !settings.WakeWord);
-        var h = held = new HeldMicrophone(settings.VoiceInputDeviceId, newSink, environment.MicrophoneQueue, environment.OpenMicrophone);
+        var phone = call;
+        var newSink = new SpeechAudioSink(recorder, Post, environment.Now, Level, Heard, muted: () => phone is null && (IsMicrophoneTaken() || speaker?.IsAudible == true && !settings.WakeWord)) { CancelsEcho = settings.CancelEcho };
+        var h = held = new HeldMicrophone(settings.VoiceInputDeviceId, newSink, environment.MicrophoneQueue, phone is null ? environment.OpenMicrophone : (_, sink, _) => new CallMicrophone(phone, sink));
         try
         {
             var opened = await h.Opened;
@@ -144,6 +187,7 @@ public sealed class WakeListener : IDisposable
         {
             if (held != h) return;
             h.Close();
+            CancelCommand(); // Nothing is heard any more, and nothing would end it.
             // Unplugged, or another program holds it: quietly tried again, less and less often.
             await environment.Sleep(reopenAfter);
             reopenAfter = Math.Min(ReopenMost, reopenAfter * 2);
@@ -169,13 +213,14 @@ public sealed class WakeListener : IDisposable
         recorder.Erase();
         parts.Clear();
         turn++;
+        (stranger, firstPartIsOwner) = (false, null);
         (decoding, voicedBefore, began, openingRead, failedWindows) = (false, 0, null, false, 0);
         overReply = hearsReplies = false;
     }
 
     private void Post(Action action) { if (context is null) action(); else context.Post(_ => action(), null); }
 
-    private void Level(float level) { if (phase == Phase.Command) OnLevel?.Invoke(level); }
+    private void Level(float level) { if (phase == Phase.Command || conversing) OnLevel?.Invoke(level); }
 
     // ---- Listening
 
@@ -184,6 +229,7 @@ public sealed class WakeListener : IDisposable
     {
         turn++;
         parts.Clear();
+        (stranger, firstPartIsOwner) = (false, null);
         recorder.Restart();
         (decoding, voicedBefore, began, openingRead, failedWindows, retryAt) = (false, sink?.Activity.VoicedSeconds ?? 0, null, false, -1, 0);
         overReply = false;
@@ -197,14 +243,18 @@ public sealed class WakeListener : IDisposable
         var activity = sink.Activity;
         double now = environment.Now(), voiced = activity.VoicedSeconds - voicedBefore;
         if (voiced > 0.001 && began is null) (began, overReply) = (now, speaker?.IsAudible == true);
+        // A cough just before the reply: from here on the recording holds his voice as well. Outside a conversation only the name counts then.
+        else if (began is not null && !overReply && (conversing || phase != Phase.Waiting) && speaker?.IsAudible == true) overReply = true;
+        KeepConversing(now);
         if (phase == Phase.Waiting) { Watch(activity, voiced, now); return; }
 
         if (IsAskingAloud() || speaker?.IsSpeaking == true) giveUpAt = now + (phase == Phase.Command ? CommandWait : AnswerWait);
-        if (voiced < (phase == Phase.Answer ? ShortestAnswer : UtteranceEnd.ShortestSpeech.TotalSeconds) - 0.001)
+        // What was already recognized is no click, however soft.
+        if (voiced < (phase == Phase.Answer || !named && words.Length > 0 ? ShortestAnswer : UtteranceEnd.ShortestSpeech.TotalSeconds) - 0.001)
         {
             if (voiced > 0.001 && activity.Silence >= PhraseEnd) Forget(); // A click.
             if (now < giveUpAt) return;
-            if (phase == Phase.Command) CancelCommand(); else EndAnswer();
+            if (phase == Phase.Command) GiveUp(); else EndAnswer();
             return;
         }
         if (phase == Phase.Command)
@@ -214,12 +264,52 @@ public sealed class WakeListener : IDisposable
             if (activity.Silence >= QuietNeeded(now - began!.Value - activity.Silence) - 0.001 || now - began > LongestCommand) { _ = FinishCommand(); return; }
             double part = now - (parts.Count == 0 ? began!.Value : partBegan);
             if (part < PartLimit && (part < PartAfter || activity.Silence < PartQuiet)) return;
-            parts.Add(TranscribePart(recorder.TakeUtterance()));
+            var audio = recorder.TakeUtterance();
+            if (parts.Count == 0 && audio is not null) firstPartIsOwner = IsOwners(audio, overReply ? VoiceCheck.Overlapping : VoiceCheck.Command);
+            parts.Add(TranscribePart(audio));
             (partBegan, voicedAtPart) = (now, activity.VoicedSeconds);
             live?.KeepWords();
         }
         else if (now - began > LongestAnswer) Forget(); // A conversation in the room, not an answer.
         else if (activity.Silence >= AfterAnswer - 0.001) _ = FinishAnswer();
+    }
+
+    private void KeepConversing(double now)
+    {
+        if (call is not null) { Converse(now); return; } // Until they hang up.
+        bool talks = speaker?.IsSpeaking == true;
+        if (!conversing)
+        {
+            if (!resumes) return;
+            // Only what is said about that task opens it again, not something read aloud much later.
+            if (talks) { resumes = false; Converse(now); }
+            else if (IsBusy()) idleSince = null;
+            else if (now - (idleSince ??= now) > ReplyWait) resumes = false;
+            return;
+        }
+        if (phase != Phase.Waiting || talks || now - lastCommand < ConversationInTask && IsBusy()) openUntil = now + ConversationWait;
+        else if (now >= openUntil + (began is null ? 0 : CommandWait / 2)) // Someone may just be beginning.
+        {
+            bool busy = IsBusy();
+            EndConversation();
+            (resumes, idleSince) = (busy, null);
+        }
+    }
+    private void Converse(double now)
+    {
+        openUntil = now + ConversationWait;
+        if (conversing) return;
+        conversing = true;
+        OnConversing?.Invoke(true);
+    }
+
+    /// <summary>From now on only the name counts.</summary>
+    public void EndConversation()
+    {
+        resumes = false;
+        if (!conversing) return;
+        conversing = false;
+        OnConversing?.Invoke(false);
     }
 
     private double QuietNeeded(double spoken)
@@ -233,11 +323,18 @@ public sealed class WakeListener : IDisposable
     {
         if (began is null) return;
         bool over = activity.Silence >= PhraseEnd;
-        if (overReply)
+        if (stranger)
+        {
+            if (over || now - began > StrangerSeconds) Forget();
+            return;
+        }
+        if (overReply || conversing)
         {
             bool heardOut = now - began >= OpeningSeconds || activity.Silence >= OpeningQuiet - 0.001;
-            if (voiced < ShortestName - 0.001 || activity.VoicedWindows == failedWindows) { if (over) Forget(); }
-            else if (now >= retryAt && (heardOut || now - began >= CutInFirst)) _ = ReadCutIn(activity.VoicedWindows, heardOut);
+            // In a conversation a soft "tak" counts, as in an answer.
+            // So does a "stop" over a reply, of which the echo canceller leaves only a part.
+            if (voiced < (conversing && !overReply ? ShortestAnswer : settings.CancelEcho && !hearsReplies ? ShortestCutIn : ShortestName) - 0.001) { if (over) Forget(); }
+            else if (now >= retryAt && (heardOut || now - began >= CutInFirst)) _ = ReadCutIn(heardOut);
             return;
         }
         if (openingRead || voiced < ShortestName - 0.001 || activity.VoicedWindows == failedWindows)
@@ -257,13 +354,19 @@ public sealed class WakeListener : IDisposable
         if (recorder.Snapshot(null) is not { } snapshot || VoiceLanguages.For(settings) is not { } language) { Forget(); return; }
         int mine = turn;
         decoding = true;
-        string? text;
-        try { text = await store.TryDecodeLiveAsync(snapshot.Audio, language); }
+        string? text, rest = null;
+        bool owner = true;
+        try
+        {
+            text = await store.TryDecodeLiveAsync(snapshot.Audio, language);
+            if (mine == turn && text is not null && (rest = WakeWord.After(text, settings.WakeSensitivity)) is not null) owner = await IsOwners(snapshot.Audio, VoiceCheck.Opening);
+        }
         finally { Array.Clear(snapshot.Audio); }
         if (mine != turn) return;
         decoding = false;
         if (text is null) { retryAt = environment.Now() + Retry; return; } // The model is busy or still loading.
-        if (WakeWord.After(text, settings.WakeSensitivity) is not { } rest)
+        if (!owner) { stranger = true; return; }
+        if (rest is null)
         {
             if (complete) openingRead = true; else failedWindows = windows;
             return;
@@ -272,25 +375,42 @@ public sealed class WakeListener : IDisposable
     }
 
     /// <summary>Someone talks while a reply is read: the reply itself, a "mhm", or the user who has something to say.</summary>
-    private async Task ReadCutIn(int windows, bool complete)
+    private async Task ReadCutIn(bool complete)
     {
         if (recorder.Snapshot(null) is not { } snapshot || VoiceLanguages.For(settings) is not { } language) { Forget(); return; }
         int mine = turn;
         decoding = true;
         string? text;
-        try { text = await store.TryDecodeLiveAsync(snapshot.Audio, language); }
+        bool owner = true;
+        try
+        {
+            text = await store.TryDecodeLiveAsync(snapshot.Audio, language);
+            if (mine == turn && text?.Any(char.IsLetterOrDigit) == true) owner = SilencesHim(text) || await IsOwners(snapshot.Audio, overReply ? VoiceCheck.Overlapping : VoiceCheck.Opening);
+        }
         finally { Array.Clear(snapshot.Audio); }
         if (mine != turn) return;
         decoding = false;
         if (text is null) { retryAt = environment.Now() + Retry; return; }
+        if (!owner)
+        {
+            if (complete) stranger = true; else retryAt = environment.Now() + CutInAgain; // More of the voice tells more.
+            return;
+        }
         var read = speaker?.Words ?? "";
-        if (text.Any(char.IsLetterOrDigit) && OwnVoice.Is(text, read)) { hearsReplies = true; Forget(); return; }
-        text = OwnVoice.Without(text, read, hearsReplies);
+        if (overReply)
+        {
+            if (text.Any(char.IsLetterOrDigit) && OwnVoice.Is(text, read)) { hearsReplies = true; Forget(); return; }
+            text = OwnVoice.Without(text, read, hearsReplies);
+        }
         if (WakeWord.After(text, settings.WakeSensitivity) is { } rest) Take(rest, true, language);
-        else if (OwnVoice.CutsIn(text, complete, hearsReplies ? read : null)) Take(text.Trim(), false, language);
+        else if ((overReply ? OwnVoice.CutsIn(text, complete, hearsReplies ? read : null) : OwnVoice.SaysSomething(text, complete))) Take(text.Trim(), false, language);
         else if (complete) Forget();
-        else (failedWindows, retryAt) = (windows, environment.Now() + CutInAgain);
+        else retryAt = environment.Now() + (sink?.Activity.Silence is > 0 and var quiet ? Math.Max(0, OpeningQuiet - quiet) : CutInAgain); // Once more when it is over, also without another sound.
     }
+
+    /// <summary>Whoever says it: a wrong "stop" does little harm, an ignored one does.</summary>
+    private static bool SilencesHim(string text) => SpokenAnswer.IsHush(text) || SpokenAnswer.IsStop(text);
+    private Task<bool> IsOwners(float[] audio, VoiceCheck check) => call is null && IsOwner is { } knows ? knows(audio, check) : Task.FromResult(true); // The page asked for the PIN. In a call the voice print of another microphone says nothing.
 
     /// <summary>From here on it is an instruction.</summary>
     private void Take(string rest, bool byName, string language)
@@ -335,13 +455,36 @@ public sealed class WakeListener : IDisposable
         EndWords();
         var shown = words;
         OnTranscribing?.Invoke(shown);
+        var owner = firstPartIsOwner;
+        if (owner is null && recorder.Snapshot(null) is { } said)
+        {
+            owner = IsOwners(said.Audio, overReply ? VoiceCheck.Overlapping : VoiceCheck.Command);
+            Array.Clear(said.Audio);
+        }
         var text = await TranscribeAll(shown);
+        bool isOwner = owner is null || await owner;
         if (mine != turn) return;
+        if (!isOwner && text.Any(char.IsLetterOrDigit) && !SilencesHim(text))
+        {
+            OnStranger?.Invoke();
+            GiveUp();
+            return;
+        }
         text = WithoutName(text);
+        if (VoiceLanguages.For(settings) == "pl") text = SpokenAnswer.WithoutMisheardNo(text);
         bool alone = named, onlyReply = !named && overReply;
         Forget();
         words = "";
-        if (text.Any(char.IsLetterOrDigit)) { phase = Phase.Waiting; OnCommand?.Invoke(text); AnswerNext(); return; }
+        if (text.Any(char.IsLetterOrDigit)) 
+        {
+            phase = Phase.Waiting;
+            resumes = false;
+            lastCommand = environment.Now();
+            Converse(lastCommand); // First, so that the instruction may end it.
+            OnCommand?.Invoke(text);
+            AnswerNext();
+            return;
+        }
         if (onlyReply && phase == Phase.Command && VoiceLanguages.For(settings) is { } same)
         {
             // Only his own "Yes, sir?" was heard.
@@ -349,7 +492,7 @@ public sealed class WakeListener : IDisposable
             ShowWords(same);
             return;
         }
-        if (!alone) { CancelCommand(); return; }
+        if (!alone) { GiveUp(); return; }
         (named, giveUpAt) = (false, environment.Now() + CommandWait);
         OnNameAlone?.Invoke();
         if (phase == Phase.Command && VoiceLanguages.For(settings) is { } language) ShowWords(language);
@@ -359,13 +502,22 @@ public sealed class WakeListener : IDisposable
     {
         int mine = turn;
         decoding = true;
+        var said = recorder.Snapshot(null)?.Audio;
         var text = await Transcribe("");
+        var answer = SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl");
+        // Anyone may say no. A yes has to be the user's, and what others talk about is no answer at all.
+        bool owner = answer == false || said is null || !text.Any(char.IsLetterOrDigit) || await IsOwners(said, answer == true ? VoiceCheck.Approval : VoiceCheck.Command);
+        if (said is not null) Array.Clear(said);
         if (mine != turn) return;
         var (over, start, read) = (overReply, began ?? 0, speaker?.Words ?? "");
         Forget();
         if (!text.Any(char.IsLetterOrDigit)) return;
         if (over && OwnVoice.Is(text, read)) { hearsReplies = true; return; }
-        var answer = SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl");
+        if (!owner)
+        {
+            if (answer == true) OnAnswer?.Invoke(null); // Asked once more, for a short "yes" is hard to tell.
+            return;
+        }
         // The question itself may say "yes": his own voice must never approve anything.
         if (over && answer == true && (OwnVoice.Shares(text, read) || start - askedAt < SoonestYes)) return;
         if (over) speaker?.Stop();
@@ -404,6 +556,12 @@ public sealed class WakeListener : IDisposable
     /// <summary>Escape, a held shortcut, the locked PC: the instruction isn't sent.</summary>
     public void CancelCommand()
     {
+        GiveUp();
+        EndConversation();
+    }
+
+    private void GiveUp()
+    {
         if (phase != Phase.Command) return;
         phase = Phase.Waiting;
         words = "";
@@ -424,7 +582,7 @@ public sealed class WakeListener : IDisposable
     /// <summary>A question waits: what is said from now on, once it has been read out, may answer it.</summary>
     public void AwaitAnswer()
     {
-        if (isAway || disposed) return;
+        if (isAway && call is null || disposed) return;
         if (phase == Phase.Command) { answerNext = true; return; } // The user is speaking, and is heard out first.
         phase = Phase.Answer;
         askedAt = environment.Now();

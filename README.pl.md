@@ -21,7 +21,12 @@ To nieoficjalny port (C#, WPF) programu [Hyperglide](https://github.com/Szewowsk
 - **Pokazuje, jak coś zrobić.** Zakreśla przyciski i numeruje kroki na ekranie.
 - **Rozpoznaje mowę lokalnie.** Parakeet lub Whisper działa na Twoim komputerze, więc głos go nie opuszcza.
 - **Mówi jak Jarvis.** Włączysz to w Ustawienia › Głos: odpowiedzi, pytania i błędy czyta po angielsku spokojny brytyjski kamerdyner. Mówić do niego możesz po polsku. Głos jest syntetyczny, powstaje na Twoim komputerze i nie jest kopią głosu aktora z filmu.
-- **Działa bez rąk, jeśli chcesz.** Powiedz „Jarvis, otwórz Notatnik”, a na pytania odpowiadaj głosem: „tak” albo „nie”. Gdy wejdziesz mu w słowo, zamilknie i posłucha, a praca pobiegnie dalej. Wszystko to jest wyłączone, dopóki nie włączysz tego w Ustawienia › Głos. Przy włączonym „Jarvis” mikrofon działa cały czas; dźwięk jest rozpoznawany na Twoim komputerze, nie jest zapisywany ani wysyłany.
+- **Pamięta, jeśli chcesz.** Włącz pamięć rozmów w Ustawienia › Zachowanie: po ponownym uruchomieniu wie, o czym ostatnio rozmawialiście. Zapis jest zaszyfrowany, zostaje na Twoim komputerze i nie zawiera treści ekranu.
+- **Działa bez rąk, jeśli chcesz.** Powiedz „Jarvis, otwórz Notatnik”, a na pytania odpowiadaj głosem: „tak” albo „nie”. Potem po prostu rozmawiaj dalej, bez wołania, aż do minuty ciszy albo słów „to wszystko”. Gdy wejdziesz mu w słowo, zamilknie i posłucha, a praca pobiegnie dalej. Wszystko to jest wyłączone, dopóki nie włączysz tego w Ustawienia › Głos. Przy włączonym „Jarvis” mikrofon działa cały czas; dźwięk jest rozpoznawany na Twoim komputerze, nie jest zapisywany ani wysyłany.
+- **Znajdzie Cię, gdy Cię nie ma.** Rozmawiasz z Jarvisem z telefonu przez prywatną stronę (Tailscale, nigdy publicznie w internecie), a ryzykowne kroki zatwierdzasz tam przyciskiem. Gdy zadanie się nie uda, coś czeka na decyzję, dysk jest prawie pełny albo karta graficzna się przegrzewa, dzwoni na telefon przez darmowe konto Linphone; drobniejsze sprawy przychodzą jako powiadomienie. Obowiązują godziny ciszy i limity. Powiedz „zadzwoń, gdy skończysz”, a zadzwoni i tak. Wszystko jest wyłączone, dopóki nie skonfigurujesz tego w Ustawienia › Telefon.
+- **Rozmawia przez telefon.** Gdy Jarvis dzwoni przez Linphone, możesz mówić do niego i słyszeć odpowiedzi w tym samym połączeniu. Ryzykowny krok zatwierdza tylko kod rozmowy wpisany na klawiaturze telefonu, nigdy samo „tak”; zdania o hasłach i kodach są pomijane. Wyłączone, dopóki nie włączysz tego w Ustawienia › Telefon.
+- **Nie staje na limicie.** Gdy skończy się limit Claude, zadanie może dokończyć inne skonfigurowane AI (np. Codex): dostaje listę wykonanych kroków, nie powtarza ich i o zgodę pyta od nowa. Po odnowieniu limitu Hyperglide wraca do Claude. Wyłączone, dopóki nie włączysz tego w Ustawienia › AI.
+- **Słucha Ciebie, nie siebie.** Usuwa z mikrofonu to, co gra w głośnikach, a po nagraniu krótkiej próbki w Ustawienia › Głos reaguje tylko na Twój głos. Nagranie nie jest zapisywane, a zaszyfrowany opis głosu zostaje na tym komputerze. To wygoda, nie zabezpieczenie.
 - **Korzysta z AI, które już masz.** Claude Code lub Codex z Twoim logowaniem, OpenCode, Ollama, LM Studio albo własny klucz API.
 - **Najpierw pyta.** Wysyłka, publikacja, płatność i usuwanie wymagają Twojej zgody. Haseł nie wpisuje.
 - **Ma Półkę.** Zapisujesz głosem zrzuty, zaznaczenia i notatki, a potem je wklejasz.
@@ -46,7 +51,7 @@ cd hyperglide-For-Windows
 pwsh packaging/build.ps1
 ```
 
-1. Uruchom `artifacts\release\Hyperglide-0.8.2-setup.exe`. Instaluje się tylko dla Ciebie, bez uprawnień administratora. Plik nie jest podpisany cyfrowo, więc SmartScreen może ostrzec.
+1. Uruchom `artifacts\release\Hyperglide-0.14.0-setup.exe`. Instaluje się tylko dla Ciebie, bez uprawnień administratora. Plik nie jest podpisany cyfrowo, więc SmartScreen może ostrzec.
 2. W kreatorze wybierz AI. Claude Code i Codex używają kont, na których są już zalogowane w terminalu.
 3. Jeśli chcesz mówić, pobierz model mowy (Parakeet, ok. 670 MB).
 
@@ -72,7 +77,7 @@ Ruch myszą lub pisanie wstrzymuje zadanie. Skróty globalne zmienisz w ustawien
 ## Warto wiedzieć
 
 - Prawdziwe mikrofony, klipy Astry, OBS Studio, T3 Code i dostawcy z kluczem API wymagają jeszcze testów w codziennym użyciu. Zgłoszenia mile widziane.
-- Okien uruchomionych jako administrator nie da się czytać ani klikać, dopóki Hyperglide sam nie działa jako administrator.
+- Okien uruchomionych jako administrator nie da się czytać ani klikać, dopóki Hyperglide sam nie działa jako administrator albo nie zainstalujesz go skryptem `packaging/install-administrator-windows.ps1`. Skrypt podpisuje program certyfikatem, któremu ufa tylko Twój komputer, i umieszcza go w Program Files, więc obsługuje te okna bez praw administratora. Pytania Kontroli konta użytkownika zawsze zostają Tobie.
 - Nagrywaniem steruje OBS Studio, a nie Screen Studio jak na Macu.
 - Jeśli okna są puste, uruchom program z `--software-rendering`.
 
