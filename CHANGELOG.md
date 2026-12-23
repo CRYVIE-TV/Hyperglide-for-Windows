@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0
+
+- Two modes to choose from in Settings › Behavior › How Hyperglide looks. Bar: along the top of the screen, as before. Avatar: Jarvis as a sphere with the same panel beside him for text, answers, approvals and the choice of a model, and nothing along the top.
+- In avatar mode a click on the middle of the sphere opens or hides the panel, and the sphere and the panel are dragged together.
+- If the sphere can’t start, hangs or ends, the bar takes its place at once, and what was on show stays.
+
 ## 0.15.0
 
 - Jarvis on the desktop: a sphere of light that listens, works, asks and pulses with his voice. Off until you turn it on in Settings › Behavior. It lets clicks through, stays out of recordings and leaves for games and films in full screen.

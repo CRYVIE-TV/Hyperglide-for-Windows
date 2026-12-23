@@ -57,7 +57,13 @@ internal static partial class Native
     public static void Raise(nint h) => SetWindowPos(h, TopMost, 0, 0, 0, 0, 0x10 | 0x1 | 0x2 | 0x200);
 
     /// <summary>Out of screenshots and recordings; before Windows 10 2004 the window shows there as black instead.</summary>
-    public static bool ExcludeFromCapture(nint h, bool on) => SetWindowDisplayAffinity(h, on ? 0x11u : 0) || SetWindowDisplayAffinity(h, on ? 1u : 0);
+    public static bool ExcludeFromCapture(nint h, bool on)
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("HYPERGLIDE_AVATAR_IN_PICTURES") == "1") on = false; // To look at it while working on it.
+#endif
+        return SetWindowDisplayAffinity(h, on ? 0x11u : 0) || SetWindowDisplayAffinity(h, on ? 1u : 0);
+    }
 
     public static bool IsOwn(nint h) { GetWindowThreadProcessId(h, out uint pid); return pid == Environment.ProcessId; }
 
