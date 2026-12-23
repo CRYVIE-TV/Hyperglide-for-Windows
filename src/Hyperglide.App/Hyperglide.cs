@@ -320,7 +320,12 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             if (role == ShortcutRole.Glide) Handle(ptt.ResetAll());
             else if (role == ShortcutRole.AstraClip) CancelClip();
         };
-        ReportShortcuts(shortcuts.Start());
+        var failed = shortcuts.Start();
+        // Until setup is done nobody has chosen a shortcut: where the default is taken (Claude's desktop app uses it), another
+        // suggestion stands in, and setup shows it.
+        if (!settings.HasCompletedOnboarding)
+            failed = [.. failed.Where(role => HotKeyCombo.Suggestions(role).Where(c => c != settings.HotKey(role)).All(combo => shortcuts.Change(role, combo) is not null))];
+        ReportShortcuts(failed);
     }
 
     private void ReportShortcuts(IReadOnlyList<ShortcutRole> failed)

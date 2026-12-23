@@ -157,7 +157,7 @@ internal static class DebugModes
         public bool IsPaused { get => inner?.IsPaused ?? false; set { if (inner is not null) inner.IsPaused = value; } }
         public bool IsIdle => inner?.IsIdle ?? true;
         public int? OpenedAppPid => inner?.OpenedAppPid;
-        public void Enqueue(AgentAction action) { if (inner is null) Print(action.ToString()!); else inner.Enqueue(action); }
+        public void Enqueue(AgentAction action) { if (inner is null) Print(action.ShortDescription()); else inner.Enqueue(action); }
         public Task DrainAsync() => inner?.DrainAsync() ?? Task.CompletedTask;
         public void CancelAll() => inner?.CancelAll();
         public IReadOnlyList<string> TakeFeedback() => inner?.TakeFeedback() ?? [];
