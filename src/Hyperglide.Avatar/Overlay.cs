@@ -32,6 +32,7 @@ internal sealed unsafe partial class Overlay : IDisposable
     public Action? OnClicked { get; set; }
     public Action? OnClosed { get; set; }
     public nint Handle => window;
+    public bool IsDragged => isDragged;
 
     public Overlay(Renderer renderer)
     {
@@ -102,15 +103,19 @@ internal sealed unsafe partial class Overlay : IDisposable
     /// <summary>With Ctrl held and the pointer over him he can be taken hold of.</summary>
     /// <param name="mayGrab">Not while something is being clicked for the user: Ctrl may be part of it.</param>
     /// <param name="takesClicks">His middle can be clicked and dragged without Ctrl.</param>
-    public void WatchPointer(bool mayGrab, bool takesClicks)
+    /// <returns>Whether a click there would be taken now.</returns>
+    public bool WatchPointer(bool mayGrab, bool takesClicks)
     {
-        if (!shown || grabbed is not null) return;
+        if (!shown) return false;
+        if (grabbed is not null) return takesClicks;
         GetCursorPos(out var at);
         GetWindowRect(window, out var r);
         bool inside = at.X >= r.Left && at.X < r.Right && at.Y >= r.Top && at.Y < r.Bottom;
-        bool free = mayGrab && inside && (GetAsyncKeyState(0x11) < 0 || takesClicks && InMiddle(at.X - (r.Left + r.Right) / 2.0, at.Y - (r.Top + r.Bottom) / 2.0, width));
+        bool click = mayGrab && takesClicks && InMiddle(at.X - (r.Left + r.Right) / 2.0, at.Y - (r.Top + r.Bottom) / 2.0, width);
+        bool free = click || mayGrab && inside && GetAsyncKeyState(0x11) < 0;
         int style = GetWindowLongW(window, -20), next = free ? style & ~Transparent : style | Transparent;
         if (next != style) SetWindowLongW(window, -20, next);
+        return click;
     }
 
     internal static bool InMiddle(double x, double y, int side) => x * x + y * y <= Math.Pow(SpherePlace.Clickable * side, 2);

@@ -73,7 +73,7 @@ internal sealed class Sphere : IDisposable
     public Sphere(Renderer renderer, Action<AvatarMessage> tell)
     {
         (this.tell, caption) = (tell, renderer.Caption);
-        overlay = new(renderer) { OnMoved = Moved, OnDragged = TellWhere, OnClicked = () => Tell(new() { Kind = "clicked" }) };
+        overlay = new(renderer) { OnMoved = Moved, OnDragged = TellWhere, OnClicked = () => { orb.Click(Program.Now); nextFrame = 0; Tell(new() { Kind = "clicked" }); } };
         Place();
         overlay.Draw(orb.Step(Program.Now, overlay.Size.Width, overlay.Size.Height)); // Unseen: graphics that can't do it fail before he is said to be ready.
     }
@@ -138,6 +138,8 @@ internal sealed class Sphere : IDisposable
         Tell(new() { Kind = "at", X = at.X, Y = at.Y, Side = (int)at.Width });
     }
     private RectD told;
+    private double drawnAt;
+    private PointD drawnWhere;
 
     private void Moved(int x, int y)
     {
@@ -158,7 +160,7 @@ internal sealed class Sphere : IDisposable
         {
             bool click = look.Click ?? false;
             // Also when he speaks or listens meanwhile, what is clicked may be clicked for the user.
-            overlay.WatchPointer(!busy && now >= handsOffUntil && orb.Mood is not (AvatarMood.Working or AvatarMood.Thinking), click);
+            orb.Hovered = overlay.WatchPointer(!busy && now >= handsOffUntil && orb.Mood is not (AvatarMood.Working or AvatarMood.Thinking), click);
             nextCtrl = now + PointerEvery;
             var (x, y) = overlay.Pointer;
             orb.Follow(x, y, overlay.Size.Width);
@@ -168,6 +170,11 @@ internal sealed class Sphere : IDisposable
         if (now >= nextFrame)
         {
             var (width, height) = overlay.Size;
+            var at = overlay.Frame.Center;
+            double passed = Math.Max(now - drawnAt, 0.001);
+            // Only the user's hand makes him lean, not a change of place by himself.
+            if (overlay.IsDragged && passed < 0.2) orb.Drag((at.X - drawnWhere.X) / width / passed, (drawnWhere.Y - at.Y) / width / passed); else orb.Drag(0, 0);
+            (drawnAt, drawnWhere) = (now, at);
             overlay.Draw(orb.Step(now, width, height));
             overlay.Show(true);
             nextFrame = Math.Max(nextFrame + 1.0 / rate, now); // Without catching up.

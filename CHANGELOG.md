@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
 
 - The sphere’s eye follows the mouse across all screens. Before, it only looked at what Jarvis clicked himself, and its bright middle never moved.
+- The sphere answers the mouse: where a click is taken it opens a little, a click makes it flash and sends a wave of light out, and dragged it leans into the way.
 
 ## 0.16.0
 

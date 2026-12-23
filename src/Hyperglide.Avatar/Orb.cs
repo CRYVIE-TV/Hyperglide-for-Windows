@@ -10,7 +10,8 @@ internal struct OrbValues
     public float Low, High, Presence, Still;
     public float SpinA, SpinB, Open, Order;
     public float LookX, LookY, Wave, Dim;
-    public float Work, SpinC, Unused1, Unused2;
+    public float Work, SpinC, Hover, Flash;
+    public float LeanX, LeanY, Unused1, Unused2;
 }
 
 /// <summary>Turns a state, a sound and a point on the screen into a sphere that moves. It is a sphere from the first moment and in every
@@ -18,11 +19,12 @@ internal struct OrbValues
 internal sealed class Orb
 {
     /// <summary>Unfolding, and staying a moment after the last word.</summary>
-    private const double Appear = 0.55, Vanish = 0.4, Linger = 2.5, WaveSeconds = 1.1, Glance = 3, LooksAtPoint = 1.8;
+    private const double Appear = 0.55, Vanish = 0.4, Linger = 2.5, WaveSeconds = 1.1, Glance = 3, LooksAtPoint = 1.8, ClickSeconds = 0.7;
     /// <summary>Longest step, for a program that stood still.</summary>
     private const double LongestStep = 0.1;
     private double last = double.NaN, moodSince, activeUntil = double.NegativeInfinity, pointSince = double.NegativeInfinity, clock;
-    private float pointX, pointY, mouseX, mouseY, speedX, speedY;
+    private float pointX, pointY, mouseX, mouseY, speedX, speedY, dragX, dragY, leanSpeedX, leanSpeedY, hoverSpeed;
+    private double clickedAt = double.NegativeInfinity;
     private SoundShape? shape;
     private double soundBegan;
     private OrbValues v = new() { Red = 1, Green = 0.50f, Blue = 0.14f, Opacity = 1 };
@@ -62,11 +64,22 @@ internal sealed class Orb
         double away = Math.Sqrt(x * x + y * y);
         return away < 1 ? (0, 0) : ((float)(x / (away + 0.6 * side)), (float)(y / (away + 0.6 * side)));
     }
+    /// <summary>The mouse is where a click would be taken.</summary>
+    public bool Hovered { get; set; }
+    public void Click(double now) => clickedAt = now;
+    /// <summary>How fast he is being dragged, in his own widths a second, y upwards; 0, 0 once he is let go.</summary>
+    public void Drag(double x, double y)
+    {
+        double speed = Math.Sqrt(x * x + y * y);
+        (dragX, dragY) = ((float)(x / (speed + 3)), (float)(y / (speed + 3)));
+    }
     /// <summary>What he does for the user comes before the mouse.</summary>
     private (float X, float Y) LooksTo(double now) => Mood is AvatarMood.Thinking or AvatarMood.Working && now - pointSince < LooksAtPoint ? (pointX, pointY) : Calm ? (0, 0) : (mouseX, mouseY);
-    /// <summary>His eye is still on its way.</summary>
-    private bool IsGlancing(double now)
+    /// <summary>His eye is still on its way, or he answers the mouse in another way.</summary>
+    private bool IsMoving(double now)
     {
+        if (now - clickedAt < ClickSeconds || Math.Abs((Hovered ? 1 : 0) - v.Hover) > 0.01) return true;
+        if (!Calm && Math.Abs(dragX - v.LeanX) + Math.Abs(dragY - v.LeanY) > 0.004) return true;
         var (x, y) = LooksTo(now);
         return Math.Abs(x - v.LookX) + Math.Abs(y - v.LookY) > 0.004 || Math.Abs(speedX) + Math.Abs(speedY) > 0.02;
     }
@@ -78,7 +91,7 @@ internal sealed class Orb
     {
         bool wanted = IsWanted(now);
         if (!wanted && v.Presence <= 0) return 0;
-        if (v.Presence != (wanted ? 1 : 0) || IsSounding(now) || now - moodSince < 1.2 || IsGlancing(now)) return 60;
+        if (v.Presence != (wanted ? 1 : 0) || IsSounding(now) || now - moodSince < 1.2 || IsMoving(now)) return 60;
         if (Calm) return Mood == AvatarMood.Waiting ? 1 : 10;
         return Mood == AvatarMood.Waiting ? 15 : 30;
     }
@@ -111,20 +124,24 @@ internal sealed class Orb
 
         // ---- What he does
         // Like a spring that never swings over: it sets off and arrives softly, however the mouse jumps.
-        void Spring(ref float at, ref float speed, float to)
+        void Spring(ref float at, ref float speed, float to, double stiff = 13)
         {
-            const double Stiff = 13;
-            double off = at - to, rest = Math.Exp(-Stiff * passed), push = (speed + Stiff * off) * passed;
-            (at, speed) = ((float)(to + (off + push) * rest), (float)((speed - Stiff * push) * rest));
+            double off = at - to, rest = Math.Exp(-stiff * passed), push = (speed + stiff * off) * passed;
+            (at, speed) = ((float)(to + (off + push) * rest), (float)((speed - stiff * push) * rest));
         }
         var (toX, toY) = LooksTo(now);
         Spring(ref v.LookX, ref speedX, toX);
         Spring(ref v.LookY, ref speedY, toY);
+        Spring(ref v.Hover, ref hoverSpeed, Hovered ? 1 : 0, 18);
+        Spring(ref v.LeanX, ref leanSpeedX, Calm ? 0 : dragX, 9);
+        Spring(ref v.LeanY, ref leanSpeedY, Calm ? 0 : dragY, 9);
+        double sinceClick = now - clickedAt;
+        v.Flash = sinceClick < ClickSeconds ? (float)Math.Pow(1 - sinceClick / ClickSeconds, 2) : 0;
         v.Open = Glide(v.Open, Mood == AvatarMood.Listening ? 1 : 0, 0.16);
         v.Order = Glide(v.Order, Mood == AvatarMood.Asking ? 1 : 0, 0.18);
         v.Work = Glide(v.Work, Mood == AvatarMood.Working ? 1 : Mood == AvatarMood.Thinking ? 0.55f : 0, 0.2);
         v.Dim = Glide(v.Dim, Mood == AvatarMood.Phone ? 0.7f : Mood == AvatarMood.Failed ? 0.45f : Mood == AvatarMood.Waiting ? 0.25f : 0, 0.25);
-        v.Wave = Mood == AvatarMood.Done && since < WaveSeconds ? (float)(since / WaveSeconds) : 0;
+        v.Wave = sinceClick < ClickSeconds && !Calm ? (float)(sinceClick / ClickSeconds) : Mood == AvatarMood.Done && since < WaveSeconds ? (float)(since / WaveSeconds) : 0;
 
         // ---- Turning: the speed glides, so a new state never makes him jump.
         double wantedSpeed = Calm || Mood == AvatarMood.Asking ? 0 : Mood switch { AvatarMood.Working => 2.4, AvatarMood.Thinking => 1.7, AvatarMood.Speaking => 0.9 + v.Level, AvatarMood.Listening => 0.55, _ => 0.4 };

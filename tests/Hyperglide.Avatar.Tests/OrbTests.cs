@@ -159,6 +159,82 @@ public class OrbTests
     }
 
     [Fact]
+    public void Under_the_mouse_he_opens_and_closes_again()
+    {
+        var orb = new Orb { Stays = true };
+        Run(orb, 0, 2);
+        orb.Hovered = true;
+        Assert.Equal(60, orb.FramesPerSecond(2));
+        Assert.True(Run(orb, 2, 2.4).Hover > 0.98); // Soon enough to be seen before the click.
+        Run(orb, 2.4, 3);
+        Assert.Equal(15, orb.FramesPerSecond(3));
+        orb.Hovered = false;
+        Assert.True(Run(orb, 3, 3.6).Hover < 0.02);
+    }
+
+    [Fact]
+    public void A_click_flashes_at_once_and_sends_one_wave_out()
+    {
+        var orb = new Orb { Stays = true };
+        Run(orb, 0, 2);
+        orb.Click(2);
+        var first = orb.Step(2.001, 300, 300);
+        Assert.True(first.Flash > 0.95 && first.Wave is >= 0 and < 0.05f);
+        var half = Run(orb, 2.01, 2.35);
+        Assert.True(half.Flash < first.Flash && half.Wave is > 0.4f and < 0.6f);
+        var over = Run(orb, 2.35, 3);
+        Assert.Equal((0, 0), (over.Flash, over.Wave));
+        orb.Calm = true;
+        orb.Click(3);
+        Assert.Equal(0, Run(orb, 3, 3.3).Wave); // Calm: light only.
+    }
+
+    [Fact]
+    public void Dragged_he_leans_that_way_and_rights_himself_softly()
+    {
+        var orb = new Orb { Stays = true };
+        Run(orb, 0, 2);
+        orb.Drag(6, -2);
+        var v = Run(orb, 2, 2.6);
+        Assert.True(v.LeanX is > 0.5f and < 1 && v.LeanY is < -0.1f and > -1);
+        orb.Drag(1000, 0);
+        Assert.True(Run(orb, 2.6, 4).LeanX <= 1);
+        orb.Drag(0, 0);
+        float at = orb.Step(4, 300, 300).LeanX;
+        for (double t = 4 + 1 / 60.0; t < 5.2; t += 1 / 60.0)
+        {
+            float next = orb.Step(t, 300, 300).LeanX;
+            Assert.True(next <= at && at - next < 0.08 && next > -0.001, $"{t}: {at} {next}");
+            at = next;
+        }
+        Assert.True(at < 0.01);
+        orb.Calm = true;
+        orb.Drag(6, 0);
+        Assert.True(Run(orb, 5.2, 6).LeanX < 0.01);
+    }
+
+    [Fact]
+    public void Every_reaction_is_seen_and_nothing_touches_the_edge()
+    {
+        using var renderer = new Renderer(software: true);
+        byte[] Picture(Action<Orb> does, double after)
+        {
+            var orb = new Orb { Stays = true };
+            for (double t = 0; t < 2; t += 1 / 60.0) orb.Step(t, 200, 200);
+            does(orb);
+            for (double t = 2; t < 2 + after; t += 1 / 60.0) orb.Step(t, 200, 200);
+            var picture = renderer.Picture(orb.Step(2 + after, 200, 200));
+            for (int i = 0; i < 200; i++) Assert.True(picture[i * 4 + 3] <= 2 && picture[i * 800 + 3] <= 2);
+            return picture;
+        }
+        double Light(byte[] p) => p.Sum(b => (double)b);
+        double Differs(byte[] a, byte[] b) => a.Zip(b, (x, y) => Math.Abs(x - y)).Average();
+        Assert.True(Light(Picture(o => o.Hovered = true, 0.5)) > 1.05 * Light(Picture(_ => { }, 0.5)));
+        Assert.True(Light(Picture(o => o.Click(2), 0.05)) > 1.05 * Light(Picture(_ => { }, 0.05)));
+        Assert.True(Differs(Picture(o => o.Drag(6, 0), 0.5), Picture(_ => { }, 0.5)) > 2);
+    }
+
+    [Fact]
     public void His_bright_middle_really_moves()
     {
         using var renderer = new Renderer(software: true);

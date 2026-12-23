@@ -7,7 +7,8 @@ cbuffer Orb : register(b0)
     float Low, High, Presence, Still;           // Of the voice: its dark and its bright part. Presence: 0 gone, 1 there
     float SpinA, SpinB, Open, Order;            // Open: the shells draw apart, he listens. Order: everything lines up, he waits for an answer
     float LookX, LookY, Wave, Dim;              // Wave: one ring of light from the middle outwards, 0…1
-    float Work, SpinC, Unused1, Unused2;
+    float Work, SpinC, Hover, Flash;            // Hover: the mouse is where a click is taken. Flash: he was clicked, 1…0
+    float LeanX, LeanY, Unused1, Unused2;       // Dragged that way, −1…1
 };
 
 static const float Pi = 3.14159265, Far = 3.4;
@@ -113,9 +114,13 @@ float4 sample_(float2 at)
     o.yz = mul(turn(LookY * 0.4), o.yz); d.yz = mul(turn(LookY * 0.4), d.yz);
     eye.xz = mul(turn(-LookX * 0.5), eye.xz); eye.yz = mul(turn(LookY * 0.4), eye.yz);
 
+    // Dragged, he leans into the way.
+    o.xz = mul(turn(-LeanX * 0.9), o.xz); d.xz = mul(turn(-LeanX * 0.9), d.xz); eye.xz = mul(turn(-LeanX * 0.9), eye.xz);
+    o.yz = mul(turn(LeanY * 0.9), o.yz); d.yz = mul(turn(LeanY * 0.9), d.yz); eye.yz = mul(turn(LeanY * 0.9), eye.yz);
+
     float away = length(cross(o, d));           // How near the ray comes to the middle.
     float beat = 0.012 * sin(Time * 1.5) * (1 - Still);
-    float outer = 0.70 + 0.045 * Open + beat, inner = 0.50 - 0.02 * Open + beat * 0.5, core = 0.25 + 0.06 * Level + beat;
+    float outer = 0.70 + 0.045 * Open + beat, inner = 0.50 - 0.02 * Open + beat * 0.5, core = 0.25 + 0.06 * Level + 0.12 * Hover + 0.05 * Flash + beat;
     float tidy = 1 - Order;
     float3 n;
     float light = 0, hot = 0;
@@ -128,7 +133,7 @@ float4 sample_(float2 at)
         light += 0.85 * shell(o - eye * 0.45, d, inner, side, float2(-0.75, 0.5) * tidy, 11, 9, -SpinB, 0.4, 0.72, pixel, n);
         hot += 0.9 * shell(o - eye, d, core * 1.25, side, float2(1.2, -0.4) * tidy, 7, 21, SpinB * 1.7, 0.6, 0.85, pixel, n);
     }
-    float spread = 0.05 * Open;
+    float spread = max(0.05 * Open, 0.07 * Hover);
     light += ring(o, d, 0.60 + spread, float2(0.30 + 0.25 * sin(SpinC * 0.31) * tidy, 0.42 * tidy), SpinC, 3, 0.18, pixel) * (0.55 + 0.45 * Work);
     light += ring(o, d, 0.80 + spread * 0.6, float2(lerp(0.36, 1.25 + 0.15 * sin(SpinC * 0.23), tidy), -0.30 * tidy), -SpinC * 0.7, 5, 0.25, pixel) * (0.45 + 0.45 * Work);
     light += ring(o, d, 0.86 + spread * 0.4, float2(Pi / 2 - 0.001, 0), SpinC * 0.35, 4, 0.55, pixel) * (0.30 + 0.5 * Order + 0.25 * Open);
@@ -140,7 +145,7 @@ float4 sample_(float2 at)
     float3 w = c / core * 2.2 + float3(0, Time * 0.25 * (1 - Still), 0);
     [unroll] for (int k = 0; k < 4; k++) { w += 0.55 * sin(w.yzx * 1.9 + float3(1, 2, 3) * k + Time * 0.5 * (1 - Still)); threads += abs(0.07 / (0.12 + abs(sin(w.x + w.z)))); }
     float centre = exp(-pow(fromEye / core, 2) * 2.4);
-    hot += centre * (0.42 + 0.16 * threads + 0.9 * Level);
+    hot += centre * (0.42 + 0.16 * threads + 0.9 * Level + 0.45 * Hover + 1.3 * Flash);
 
     // The voice runs outwards; when he is done, a single ring does.
     float voice = Level * (0.5 + 0.5 * sin(away * 34 - Time * 16)) * exp(-pow((away - 0.40) * 3.6, 2)) * 0.32;
@@ -150,7 +155,7 @@ float4 sample_(float2 at)
     float edge = exp(-pow((away - outer) * 16, 2)) * 0.20;
     float halo = exp(-max(away - 0.15, 0) * 3.6) * (0.20 + 0.32 * Level) * smoothstep(1.0, 0.72, away);
 
-    float strength = (1 - 0.55 * Dim);
+    float strength = (1 - 0.55 * Dim * (1 - Hover)) * (1 + 0.25 * Hover);
     light = (light + voice + wave + hears + edge) * strength;
     hot *= strength;
     // Dark glass behind the light, so that he is seen on a white page too.
