@@ -201,6 +201,17 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool SpeakSummary { get => Get(true); set => Put(value); }
     /// <summary>The time of a call the user asked for; empty when there is none.</summary>
     public string PlannedCallAt { get => Get(""); set => Put(value); }
+    /// <summary>Jarvis as a sphere of light on the desktop: its size in 1/96 inch, and also there while nothing happens.</summary>
+    public bool ShowSphere { get => Get(false); set => Put(value); }
+    public int SphereSide { get => Get(300); set => Put(value); }
+    public double SphereOpacity { get => Get(1.0); set => Put(value); }
+    public bool SphereStays { get => Get(false); set => Put(value); }
+    /// <summary>Its middle as a share of the screen; null: the lower right corner of the main screen.</summary>
+    public double? SphereX { get => Get<double?>(null); set => Put(value); }
+    public double? SphereY { get => Get<double?>(null); set => Put(value); }
+    public string SphereScreen { get => Get(""); set => Put(value); }
+    /// <summary>Programs during which it is gone, besides anything in full screen.</summary>
+    public string SphereAwayFrom { get => Get(""); set => Put(value); }
     public bool HasCompletedOnboarding { get => Get(false); set => Put(value); }
     public InterfaceLanguage InterfaceLanguage { get => Get(InterfaceLanguage.System); set { Put(value); if (path is not null) L10n.SetSelection(value); } }
 

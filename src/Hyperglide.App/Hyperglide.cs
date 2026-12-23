@@ -210,6 +210,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         WireMicrophone();
         WireClips();
         WireActivity();
+        WireSphere();
         WireShortcuts();
         settings.PropertyChanged += SettingChanged;
         keys.Changed += KeysChanged;
@@ -244,7 +245,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         // One part that fails to close must not keep the others open: above all the microphone, the hooks and the CLIs.
         Action[] steps =
         [
-            () => alertTimer?.Stop(), () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
+            () => alertTimer?.Stop(), CloseSphere, () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
             clips.Dispose, speaker.Dispose, jarvis.Dispose, hotKeys.Dispose, activity.Dispose, executor.CancelAll, agent.Stop, commands.Dispose, session.Shutdown,
             shelfClaude.Dispose, perception.Dispose, speech.Dispose, wake.Dispose, owner.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
             tray.Dispose, overlay.Dispose, panel.Dispose, http.Dispose, settings.Flush,
@@ -324,6 +325,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         desk.SetBusy(phase.IsBusy);
         overlay.SetWorking(phase.IsBusy && phase.Kind != AgentPhaseKind.Paused);
         if (phase.IsBusy) return;
+        NoteSphereEnd(phase.Kind == AgentPhaseKind.Error);
         TaskOver(phase.Kind == AgentPhaseKind.Error);
         perception.StopCapture();
         overlay.HideAgentCursor();
@@ -407,6 +409,9 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 panel.ClearVoiceTranscribing();
                 if (VoiceLanguages.For(settings) is not null) voiceModels.Prepare();
                 break;
+            case nameof(AppSettings.ShowSphere): SphereSwitched(); break;
+            case nameof(AppSettings.SphereSide): case nameof(AppSettings.SphereOpacity): case nameof(AppSettings.SphereStays):
+            case nameof(AppSettings.SphereX): case nameof(AppSettings.SphereY): case nameof(AppSettings.SphereScreen): SphereLooks(); break;
             case nameof(AppSettings.VoiceCommitPause): panel.SetVoicePause(settings.VoiceCommitPause); break;
             case nameof(AppSettings.PushToTalk): if (!settings.PushToTalk && ptt.IsSessionActive) Handle(ptt.Cancel()); break;
         }

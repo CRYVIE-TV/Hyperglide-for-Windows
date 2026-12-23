@@ -32,7 +32,13 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     }
 
     /// <summary>Each piece of a reply just before it is heard. Any thread.</summary>
-    internal Action<byte[]>? OnPlaying { get; set; }
+    internal event Action<byte[]>? Playing;
+
+    /// <summary>For the sphere on the desktop: how the next piece swells, how far it has been heard, and that it was cut off. Not while he is
+    /// heard on the phone. Any thread.</summary>
+    public event Action<SoundShape>? Sounding;
+    public event Action<double>? Heard;
+    public event Action? Hushed;
 
     /// <summary>A reply is being read, or was a moment ago: what the microphone hears isn't the user. Any thread.</summary>
     public bool IsSpeaking { get { lock (gate) return speaking is not null || now() - silentSince < EchoSeconds; } }
@@ -93,8 +99,10 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
                 ready = Next(reading, false); // Made while this one is heard.
                 if (wav is null) continue;
                 lock (gate) reading.IsHeard = true;
-                OnPlaying?.Invoke(wav);
-                await output.PlayAsync(wav, reading.Cancel.Token);
+                Playing?.Invoke(wav);
+                bool here = output.Call is null;
+                if (here && Sounding is { } sounding) sounding(Loudness.Of(wav));
+                await output.PlayAsync(wav, at => { if (here && !reading.Cancel.IsCancellationRequested) Heard?.Invoke(at); }, reading.Cancel.Token);
             }
             catch (Exception) { } // No voice, no sound: the reply is on screen anyway.
         }
@@ -132,6 +140,7 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
         if (current is null) return;
         End(current);
         current.Cancel.Cancel();
+        Hushed?.Invoke();
     }
 
     public void Dispose()

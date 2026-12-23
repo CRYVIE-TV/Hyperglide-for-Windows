@@ -56,8 +56,8 @@ internal sealed partial class Hyperglide
         calls.OnTalkEnded = CallEnded;
         agent.OnInstruction = () => callTalk.IsOn ? TurnMessage.OnThePhone : null;
         fanout.IsOnCall = () => callTalk.IsOn;
-        away.Away += () => isDark = true;
-        away.Returned += () => isDark = false;
+        away.Away += () => { isDark = true; SphereLooks(); };
+        away.Returned += () => { isDark = false; SphereLooks(); };
         panel.QuestionMayWait = () => callTalk.IsOn || settings.PhoneAlerts && (alerts.IsAway || desk.IsOpen || activity.Idle > TimeSpan.FromSeconds(CommandPanelQuiet));
         fanout.IsReadOnPhone = () => callTalk.IsOn ? callTalk.IsLocked : desk.IsOpen && !desk.IsTalking;
         fanout.OnQuestion = question =>

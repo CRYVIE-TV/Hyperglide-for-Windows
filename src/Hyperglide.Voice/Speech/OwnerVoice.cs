@@ -61,7 +61,7 @@ public sealed class OwnerVoice : IOwnerVoice, IDisposable
     /// <summary>From now on they ask whose voice it is.</summary>
     public void Attach(ReplySpeaker speaker, SpeechListener speech, WakeListener wake)
     {
-        speaker.OnPlaying = NoteReply;
+        speaker.Playing += NoteReply;
         speech.IsOwner = wake.IsOwner = IsOwnerAsync;
         Prepare();
     }

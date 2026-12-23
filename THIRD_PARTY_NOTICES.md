@@ -17,6 +17,9 @@ Hyperglide for Windows is under the MIT license (see [LICENSE](LICENSE)). This f
 | NAudio.Wasapi, NAudio.Core | 3.4.0 | https://github.com/naudio/NAudio | MIT ([text](#mit-license)), © Mark Heath 2026 |
 | SharpZipLib | 1.4.2 | https://github.com/icsharpcode/SharpZipLib | MIT ([text](#mit-license)), Copyright © 2000-2022 SharpZipLib Contributors |
 | WebRTC audio processing module (`webrtc-apm.dll`), in the PulseAudio project's version, built for SoundFlow.Extensions.WebRtc.Apm | 1.4.2 | https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing, https://github.com/LSXPrime/SoundFlow | BSD-3-Clause ([text](#bsd-3-clause-license-webrtc)), Copyright (c) 2011, The WebRTC project authors; the package: MIT ([text](#mit-license)), Copyright (c) 2025 LSXPrime |
+| Vortice.Direct3D11, Vortice.D3DCompiler, Vortice.DirectComposition, with Vortice.DirectX, Vortice.DXGI and Vortice.Direct2D1 | 3.9.0 | https://github.com/amerkoleci/Vortice.Windows | MIT ([text](#mit-license)), Copyright (c) Amer Koleci and Contributors |
+| Vortice.Mathematics | 2.1.0 | https://github.com/amerkoleci/Vortice.Mathematics | MIT ([text](#mit-license)), Copyright (c) Amer Koleci and Contributors |
+| SharpGen.Runtime, SharpGen.Runtime.COM | 2.4.2-beta | https://github.com/SharpGenTools/SharpGenTools | MIT ([text](#mit-license)), (c) 2010-2017 Alexandre Mutel, 2017-2023 Jeremy Koritzinsky, 2023-2024 Amer Koleci |
 | QRCoder | 1.8.1 | https://github.com/Shane32/QRCoder | MIT ([text](#mit-license)), Copyright (c) 2013-2025 Raffael Herrmann, 2024-2025 Shane Krueger |
 | System.Speech | 10.0.0 | https://github.com/dotnet/dotnet | MIT ([text](#mit-license)), © Microsoft Corporation, © .NET Foundation and Contributors |
 | System.Numerics.Tensors | 9.0.0 | https://github.com/dotnet/runtime | MIT ([text](#mit-license)), © Microsoft Corporation, © .NET Foundation and Contributors |

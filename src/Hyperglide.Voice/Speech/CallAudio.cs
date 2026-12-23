@@ -70,5 +70,6 @@ internal sealed class RoutedOutput(ISoundOutput speakers) : ISoundOutput
 {
     private volatile CallAudio? call;
     public CallAudio? Call { get => call; set => call = value; }
-    public Task PlayAsync(byte[] wav, CancellationToken cancel) => call is { } phone ? phone.PlayAsync(wav, cancel) : speakers.PlayAsync(wav, cancel);
+    public Task PlayAsync(byte[] wav, CancellationToken cancel) => PlayAsync(wav, null, cancel);
+    public Task PlayAsync(byte[] wav, Action<double>? heard, CancellationToken cancel) => call is { } phone ? phone.PlayAsync(wav, cancel) : speakers.PlayAsync(wav, heard, cancel);
 }

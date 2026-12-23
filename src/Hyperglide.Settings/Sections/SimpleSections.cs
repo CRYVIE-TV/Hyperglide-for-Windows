@@ -204,6 +204,9 @@ internal sealed class BehaviorSection : Section
             Services.ForgetConversations is not { } forget ? null : l.Card(() => L10n.Tr("settings.memory.header"), () => L10n.Tr("settings.memory.footer"),
                 l.ToggleRow(() => L10n.Tr("settings.memory.toggle"), () => s.RememberConversations, v => s.RememberConversations = v, "behavior.memory", () => L10n.Tr("settings.memory.detail")),
                 l.Row(() => L10n.Tr(forgotten ? "settings.memory.forgotten" : "settings.memory.stored"), l.Button(() => L10n.Tr("settings.memory.forget"), () => { forget(); forgotten = true; Refresh(); }, id: "behavior.forget"))),
+            l.Card(() => L10n.Tr("settings.sphere.header"), () => L10n.Tr("settings.sphere.footer"),
+                l.ToggleRow(() => L10n.Tr("settings.sphere.toggle"), () => s.ShowSphere, v => { s.ShowSphere = v; Refresh(); }, "sphere.on", () => L10n.Tr("settings.sphere.detail")),
+                l.Slot(() => (s.ShowSphere, L10n.Language), i => s.ShowSphere ? Sphere(i) : null)),
             l.Card(() => L10n.Tr("settings.behavior.startup_header"), () => L10n.Tr("settings.behavior.login_footer"),
                 Toggle("settings.behavior.launch_at_login", () => { try { return Services.LoginItem.IsEnabled; } catch (Exception e) when (IsAccess(e)) { return false; } }, SetLogin, "behavior.login"),
                 l.Slot(() => loginProblem, i => loginProblem is null ? null : Ui.RowBox(i.Message(() => loginProblem, () => Tone.Danger))),
@@ -230,6 +233,18 @@ internal sealed class BehaviorSection : Section
                 Toggle("settings.behavior.dismiss_on_mouse_move", () => s.DismissOnMouseMove, v => s.DismissOnMouseMove = v, "behavior.dismiss"),
                 Toggle("settings.behavior.fade_drawings", () => !s.KeepAnnotations, v => s.KeepAnnotations = !v, "behavior.fade")),
             l.Card(() => L10n.Tr("settings.obs.header"), () => L10n.Tr("settings.obs.footer"), Obs(l)));
+    }
+    private FrameworkElement Sphere(Live l)
+    {
+        var s = Settings;
+        string Size(int side) => L10n.Tr("settings.sphere.side." + (side <= 220 ? "small" : side <= 300 ? "medium" : "large"));
+        return Ui.Stack(
+            l.Row(() => L10n.Tr("settings.sphere.side"), l.Segmented([220, 300, 420], Size, () => s.SphereSide, v => s.SphereSide = v, "sphere.side")),
+            l.Row(() => L10n.Tr("settings.sphere.opacity"), l.Segmented([0.4, 0.7, 1.0], o => o.ToString("P0", L10n.Culture), () => s.SphereOpacity, v => s.SphereOpacity = v, "sphere.opacity")),
+            l.ToggleRow(() => L10n.Tr("settings.sphere.stays"), () => s.SphereStays, v => s.SphereStays = v, "sphere.stays", () => L10n.Tr("settings.sphere.stays.detail")),
+            l.Row(() => L10n.Tr("settings.sphere.away"), l.Field(() => s.SphereAwayFrom, v => s.SphereAwayFrom = v, "sphere.away", () => L10n.Tr("settings.sphere.away.hint"), width: 250), () => L10n.Tr("settings.sphere.away.detail")),
+            l.Row(() => L10n.Tr("settings.sphere.place"), l.Button(() => L10n.Tr("settings.sphere.place.reset"), () => { (s.SphereX, s.SphereY, s.SphereScreen) = (null, null, ""); Refresh(); },
+                enabled: () => s.SphereX is not null || s.SphereScreen.Length > 0, id: "sphere.place")));
     }
     private static bool IsAccess(Exception e) => e is UnauthorizedAccessException or System.Security.SecurityException or IOException;
     private void SetLogin(bool on)

@@ -21,7 +21,7 @@ if ($LASTEXITCODE) { throw 'publish failed' }
 Get-ChildItem "$app\runtimes" -Recurse -Directory | Where-Object Name -Match '^(linux|osx|macos|android|ios|win-(arm64|x86))' | ForEach-Object { if (Test-Path $_.FullName) { Remove-Item $_.FullName -Recurse -Force } }
 Copy-Item "$root\LICENSE", "$root\THIRD_PARTY_NOTICES.md" $app
 if ($Certificate) {
-    foreach ($exe in "$app\Hyperglide.exe", "$app\Hyperglide.Start.exe") {
+    foreach ($exe in "$app\Hyperglide.exe", "$app\Hyperglide.Start.exe", "$app\Hyperglide.Avatar.exe") {
         $signed = Set-AuthenticodeSignature $exe $Certificate -HashAlgorithm SHA256
         if ($signed.SignerCertificate.Thumbprint -ne $Certificate.Thumbprint) { throw "signing failed: $($signed.StatusMessage)" }
     }

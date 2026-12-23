@@ -136,6 +136,26 @@ public partial class ViewTests
             }
         v.Detach();
     });
+    [Fact] public void TheSphereIsSwitchedOnAndSetUp() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services);
+        v.Select(SettingsSection.Behavior);
+        await Ui.Settle(); Lay(v);
+        Assert.False(b.Settings.ShowSphere); // Off until the user wants it.
+        Assert.DoesNotContain(L10n.Tr("settings.sphere.side"), Texts(v));
+        await Turn(v, "sphere.on"); await Ui.Settle(); Lay(v);
+        Assert.True(b.Settings.ShowSphere);
+        await Turn(v, "sphere.stays");
+        Assert.True(b.Settings.SphereStays);
+        foreach (var language in new[] { InterfaceLanguage.Polish, InterfaceLanguage.English })
+        {
+            L10n.SetSelection(language);
+            await Ui.Settle(); Lay(v, 640);
+            Assert.Contains(L10n.Tr("settings.sphere.side"), Texts(v));
+            CheckShown(v, 640, $"sphere {language}");
+        }
+        v.Detach();
+    });
     [Fact] public void ATestCallIsMadeAndItsOutcomeShown() => Ui.Run(async b =>
     {
         var v = new SettingsView(b.Services);
