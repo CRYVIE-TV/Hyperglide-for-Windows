@@ -201,5 +201,13 @@
   "onboarding.done.try.ask": "„Co mogę zrobić w tym oknie?”",
   "onboarding.done.try.ask.detail": "Otwórz dowolną aplikację i o nią zapytaj.",
   "onboarding.done.try.shelf": "„Zapisz ekran na półce”",
-  "onboarding.done.try.shelf.detail": "Wbudowana komenda, która odkłada zrzut ekranu na później. Działa bez AI."
+  "onboarding.done.try.shelf.detail": "Wbudowana komenda, która odkłada zrzut ekranu na później. Działa bez AI.",
+  "settings.jarvis.toggle": "Mów do mnie jak Jarvis",
+  "settings.jarvis.detail": "Czyta na głos odpowiedzi, pytania i błędy, po angielsku, tonem uprzejmego kamerdynera.",
+  "settings.jarvis.voice": "Głos Jarvisa",
+  "settings.jarvis.listen": "Posłuchaj",
+  "settings.jarvis.download": "Pobierz",
+  "settings.jarvis.not_downloaded": "Do pobrania · {0}",
+  "settings.jarvis.delete": "Zwolni to {0}. Odpowiedzi będzie czytał głos systemu Windows.",
+  "settings.jarvis.footer": "Głos powstaje na tym komputerze, więc nic nie jest wysyłane, żeby go odtworzyć. Jarvis mówi po angielsku, ale rozumie też polski. To syntetyczny głos w stylu Jarvisa, nie głos aktora z filmu. Dwa razy Esc przerywa mówienie."
 }

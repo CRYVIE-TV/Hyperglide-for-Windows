@@ -131,6 +131,8 @@ public sealed class AppSettings : INotifyPropertyChanged
     public double VoiceCommitPause { get => Math.Clamp(Get(0.7), 0.3, 5); set => Put(value); }
     public VoiceAccuracy VoiceAccuracy { get => Get(VoiceAccuracy.ParakeetV3); set => Put(value); }
     public bool SpeakReplies { get => Get(false); set => Put(value); }
+    /// <summary>Replies in the manner of Jarvis, read in his voice while <see cref="SpeakReplies"/> is on.</summary>
+    public bool JarvisMode { get => Get(false); set => Put(value); }
 
     // Commands
     public List<CommandAlias> CommandAliases { get => Get(new List<CommandAlias>()); set => Put(value); }
@@ -178,7 +180,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public AgentSettings AgentSettings(ConnectionIdentity? connection = null) => new()
     {
         Model = Model, Effort = Effort, MaxStepsPerTask = MaxStepsPerTask, ScreenshotPolicy = ScreenshotPolicy,
-        CustomInstructions = CustomInstructions, ClaudePath = ClaudePath, InstantCommands = InstantCommands,
+        CustomInstructions = CustomInstructions, JarvisMode = JarvisMode, ClaudePath = ClaudePath, InstantCommands = InstantCommands,
         AiActivated = IsAIActivated, Connection = connection,
     };
 }

@@ -27,6 +27,8 @@ public sealed record AgentSettings
     public int MaxStepsPerTask { get; init; } = 40;
     public ScreenshotPolicy ScreenshotPolicy { get; init; } = ScreenshotPolicy.Auto;
     public string CustomInstructions { get; init; } = "";
+    /// <summary>The model answers in the manner of Jarvis, for its replies are read aloud.</summary>
+    public bool JarvisMode { get; init; }
     public string ClaudePath { get; init; } = "";
     public int SettleDelayMs { get; init; } = 120;
     public int SparseElementThreshold { get; init; } = 12;

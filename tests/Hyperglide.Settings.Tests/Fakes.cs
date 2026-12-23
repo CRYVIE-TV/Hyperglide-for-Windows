@@ -45,6 +45,19 @@ internal sealed class FakeVoiceModels : IVoiceModelStore
     public void Prepare() => Prepared++;
 }
 
+internal sealed class FakeJarvis : IJarvisVoice
+{
+    public int Tests;
+    public bool Waits;
+    public event Action? Changed;
+    public VoiceModelState State { get; private set; } = new(VoiceModelPhase.NotInstalled);
+    public string SizeText => "350 MB";
+    public void Put(VoiceModelState s) { State = s; Changed?.Invoke(); }
+    public Task DownloadAsync() { Put(Waits ? new(VoiceModelPhase.Downloading, 0.42) : new(VoiceModelPhase.Ready)); return Task.CompletedTask; }
+    public void CancelDownload() => Put(new(VoiceModelPhase.NotInstalled));
+    public void Delete() => Put(new(VoiceModelPhase.NotInstalled));
+}
+
 internal sealed class FakeMicrophone : IMicrophoneCheck
 {
     public List<AudioInputDevice> All = [new("1", "Headset (Jabra Evolve2 65)", true), new("2", "Microphone Array (Realtek Audio)", false)];
@@ -70,6 +83,7 @@ internal sealed class Bench
     public readonly FakeVault Vault = new();
     public readonly FakeHotKeys HotKeys = new();
     public readonly FakeVoiceModels VoiceModels = new();
+    public readonly FakeJarvis Jarvis = new();
     public readonly FakeMicrophone Microphone = new();
     public readonly FakePermissions Permissions = new();
     public readonly FakeLogin Login = new();
@@ -104,7 +118,7 @@ internal sealed class Bench
         Keys = new(Vault);
         Models = new(Settings, Keys, Access);
         Shortcuts = new(Settings, HotKeys);
-        Services = new(Settings, Vault, Models, Shortcuts, VoiceModels, Microphone, Permissions, Login) { TestObs = (_, _, _) => Task.FromResult<string?>(null), OpenLink = Links.Add, ShowOnboarding = () => { } };
+        Services = new(Settings, Vault, Models, Shortcuts, VoiceModels, Microphone, Permissions, Login) { TestObs = (_, _, _) => Task.FromResult<string?>(null), OpenLink = Links.Add, ShowOnboarding = () => { }, Jarvis = Jarvis, TestJarvis = () => Jarvis.Tests++ };
     }
     public void SetCodex(CodexAccountStatus? status, ulong revision = 1) { Codex = new(status, revision, CodexAccountContinuity.First); Access.NotifyAccountChanged(); }
     public void Use(string model) { Settings.Model = model; Settings.AiActivationState = AIActivationState.Activated; Settings.SavedProviders = [.. Settings.SavedProviders, Settings.ProviderId()]; }

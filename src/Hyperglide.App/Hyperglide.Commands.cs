@@ -46,6 +46,7 @@ internal sealed partial class Hyperglide : ILocalCommandHost
         if (result.Message is null) return;
         panel.ClearVoiceTranscribing();
         panel.ShowLocalMessage(result.Message, result.Outcome == LocalCommandOutcome.Failed);
+        fanout.SayAsJarvis(result.Message, result.Outcome == LocalCommandOutcome.Failed ? "failed" : "done.1");
     }
 
     private void ToAgent(string text, InputSource from)
@@ -66,5 +67,5 @@ internal sealed partial class Hyperglide : ILocalCommandHost
     void ILocalCommandHost.ClearDrawings() => overlay.ClearAnnotations();
     void ILocalCommandHost.StopTask() => StopTask();
     void ILocalCommandHost.SubmitToAgent(string instruction) => ToAgent(instruction, source);
-    Task<bool> ILocalCommandHost.ConfirmAsync(string question) => panel.AgentConfirmAsync(question);
+    Task<bool> ILocalCommandHost.ConfirmAsync(string question) => fanout.AgentConfirmAsync(question);
 }

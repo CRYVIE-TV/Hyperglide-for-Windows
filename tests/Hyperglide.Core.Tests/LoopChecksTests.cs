@@ -124,6 +124,10 @@ public class LoopChecksTests
         }) Assert.Contains(rule, prompt);
         foreach (var mac in new[] { "macOS", "⌘", "Finder", "Safari", "Spotlight", "cmd+" }) Assert.DoesNotContain(mac, prompt);
         Assert.Contains("ALWAYS-SHORT", SystemPrompt.Build("ALWAYS-SHORT"));
+        Assert.Equal(SystemPrompt.Base, SystemPrompt.Build());
+        Assert.StartsWith(SystemPrompt.Base, SystemPrompt.Build("ALWAYS-SHORT", true)); // Jarvis changes no rule, and the user's words come last.
+        Assert.Contains("# Manner: Jarvis", SystemPrompt.Build("ALWAYS-SHORT", true));
+        Assert.EndsWith("ALWAYS-SHORT", SystemPrompt.Build("ALWAYS-SHORT", true));
         // The example reply must be what the parser accepts.
         Assert.All(SystemPrompt.ExampleReply.Split('\n').Select(ActionParser.Parse).Where(r => r is not null), r => Assert.IsType<ParseResult.Command>(r));
     }

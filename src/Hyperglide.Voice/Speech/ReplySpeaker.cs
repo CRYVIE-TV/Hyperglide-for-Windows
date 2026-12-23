@@ -3,7 +3,8 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Media.SpeechSynthesis;
 namespace Hyperglide.Voice;
 
-/// <summary>Reads the agent's replies aloud when "Speak replies" is on, in a voice for the reply's own language. UI thread.</summary>
+/// <summary>Reads the agent's replies aloud when "Speak replies" is on, in a voice for the reply's own language. As Jarvis it
+/// reads sentence by sentence, so the first words come soon, and lets a reply finish before the next. UI thread.</summary>
 public sealed class ReplySpeaker : IReplySpeaker, IDisposable
 {
     /// <summary>The room and the sound buffers still carry the voice for a moment.</summary>
@@ -13,10 +14,11 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     private readonly Func<string, string, Task<byte[]?>> synthesize;
     private readonly Func<double> now;
     private readonly Lock gate = new();
-    private CancellationTokenSource? speaking;
+    private Reading? speaking;
     private double silentSince = double.NegativeInfinity;
 
-    public ReplySpeaker(AppSettings settings) : this(settings, new WasapiOutput(), SpeechVoices.SynthesizeAsync, () => Environment.TickCount64 / 1000.0) { }
+    public ReplySpeaker(AppSettings settings, JarvisVoice? jarvis = null) : this(settings, new WasapiOutput(), async (text, language) =>
+        (settings.JarvisMode && jarvis is not null ? await jarvis.SynthesizeAsync(text, language).ConfigureAwait(false) : null) ?? await SpeechVoices.SynthesizeAsync(text, language).ConfigureAwait(false), () => Environment.TickCount64 / 1000.0) { }
     internal ReplySpeaker(AppSettings settings, ISoundOutput output, Func<string, string, Task<byte[]?>> synthesize, Func<double> now)
     {
         (this.settings, this.output, this.synthesize, this.now) = (settings, output, synthesize, now);
@@ -31,28 +33,70 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     /// <summary>A reply is being read, or was a moment ago: what the microphone hears isn't the user. Any thread.</summary>
     public bool IsSpeaking { get { lock (gate) return speaking is not null || now() - silentSince < EchoSeconds; } }
 
-    /// <summary>Cuts off anything still being spoken. Does nothing when replies are muted.</summary>
-    public void Speak(string text)
+    /// <summary>Cuts off anything still being spoken; Jarvis finishes that first. Does nothing when replies are muted.</summary>
+    public void Speak(string text) { if (settings.SpeakReplies) Say(text, settings.JarvisMode); }
+
+    /// <summary>For the test in Settings: heard at once, also while replies are muted.</summary>
+    public void Preview(string text) => Say(text, false);
+
+    private void Say(string text, bool after)
     {
-        if (!settings.SpeakReplies || string.IsNullOrWhiteSpace(text)) return;
+        var language = settings.JarvisMode ? JarvisVoice.CanRead(text) ? "en-GB" : "pl-PL" : ReplyLanguage.Of(text, VoiceLanguages.Locale(settings));
+        IReadOnlyList<string> pieces = settings.JarvisMode ? SpokenText.Pieces(text, language) : string.IsNullOrWhiteSpace(text) ? [] : [text.Trim()];
+        if (pieces.Count == 0) return;
+        lock (gate)
+            if (after && speaking is { } current)
+            {
+                foreach (var piece in pieces) current.Pending.Enqueue((piece, language));
+                return;
+            }
         Stop();
-        var cancel = new CancellationTokenSource();
-        lock (gate) speaking = cancel;
-        _ = Run(text.Trim(), cancel);
+        var reading = new Reading();
+        foreach (var piece in pieces) reading.Pending.Enqueue((piece, language));
+        lock (gate) speaking = reading;
+        _ = Run(reading);
     }
 
-    private async Task Run(string text, CancellationTokenSource cancel)
+    private sealed class Reading
     {
-        try
-        {
-            if (await synthesize(text, ReplyLanguage.Of(text, VoiceLanguages.Locale(settings))) is { } wav && !cancel.IsCancellationRequested)
-                await output.PlayAsync(wav, cancel.Token);
-        }
-        catch (Exception) { } // No voice, no sound: the reply is on screen anyway.
-        finally { End(cancel); }
+        public readonly CancellationTokenSource Cancel = new();
+        /// <summary>Under the gate.</summary>
+        public readonly Queue<(string Text, string Language)> Pending = new();
     }
 
-    private void End(CancellationTokenSource ended)
+    private async Task Run(Reading reading)
+    {
+        Task<byte[]?>? ready = null;
+        while (!reading.Cancel.IsCancellationRequested)
+        {
+            if ((ready ?? Next(reading, true)) is not { } current) return;
+            ready = null;
+            try
+            {
+                var wav = await current;
+                if (reading.Cancel.IsCancellationRequested) return;
+                ready = Next(reading, false); // Made while this one is heard.
+                if (wav is not null) await output.PlayAsync(wav, reading.Cancel.Token);
+            }
+            catch (Exception) { } // No voice, no sound: the reply is on screen anyway.
+        }
+    }
+
+    /// <summary>The next piece being made. With none left, the reading ends in the same step, so nothing can be added to it unheard.</summary>
+    private Task<byte[]?>? Next(Reading reading, bool endIfNone)
+    {
+        (string Text, string Language) piece;
+        lock (gate)
+            if (!reading.Pending.TryDequeue(out piece))
+            {
+                if (endIfNone) End(reading);
+                return null;
+            }
+        try { return synthesize(piece.Text, piece.Language); }
+        catch (Exception e) { return Task.FromException<byte[]?>(e); }
+    }
+
+    private void End(Reading ended)
     {
         lock (gate)
         {
@@ -63,11 +107,11 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
 
     public void Stop()
     {
-        CancellationTokenSource? current;
+        Reading? current;
         lock (gate) current = speaking;
         if (current is null) return;
         End(current);
-        current.Cancel();
+        current.Cancel.Cancel();
     }
 
     public void Dispose()
@@ -85,9 +129,14 @@ internal static class ReplyLanguage
     /// <summary>"pl" or "en" when the text shows it, else the voice locale.</summary>
     public static string Of(string text, string locale)
     {
+        int lead = PolishLead(text);
+        return lead > 0 ? "pl-PL" : lead < 0 ? "en-US" : locale;
+    }
+    /// <summary>How much more the text looks Polish than English.</summary>
+    public static int PolishLead(string text)
+    {
         var words = TranscriptWords.Split(text);
-        int pl = words.Count(Polish.Contains) + words.Count(w => w.IndexOfAny([.. "ąćęłńśźż"]) >= 0) * 2, en = words.Count(English.Contains);
-        return pl > en ? "pl-PL" : en > pl ? "en-US" : locale;
+        return words.Count(Polish.Contains) + words.Count(w => w.IndexOfAny([.. "ąćęłńśźż"]) >= 0) * 2 - words.Count(English.Contains);
     }
 }
 

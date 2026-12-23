@@ -18,5 +18,11 @@
  "speech.error.local_not_ready": "Model mowy nie jest jeszcze gotowy. Sprawdź jego stan w ustawieniach Hyperglide › Głos.",
  "speech.error.language_unsupported": "Wybrany model mowy nie obsługuje tego języka. Zmień model albo język w ustawieniach Hyperglide › Głos.",
  "speech.error.no_input": "Nie znaleziono mikrofonu. Podłącz mikrofon albo wybierz wejście w Ustawieniach systemu Windows › System › Dźwięk.",
- "astra.capture.error.permission": "Windows nie pozwala na przechwytywanie ekranu na tym komputerze."
+ "astra.capture.error.permission": "Windows nie pozwala na przechwytywanie ekranu na tym komputerze.",
+ "voice.jarvis.greeting": "Good day, sir. All systems are operational. I am at your service.",
+ "voice.jarvis.done.1": "Done, sir.",
+ "voice.jarvis.done.2": "It is done, sir.",
+ "voice.jarvis.done.3": "Of course, sir. Done.",
+ "voice.jarvis.failed": "I am afraid that did not work, sir. The details are on your screen.",
+ "voice.jarvis.confirm": "I need your approval, sir. The question is on your screen."
 }

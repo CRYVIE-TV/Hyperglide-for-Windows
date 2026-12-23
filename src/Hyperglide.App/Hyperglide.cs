@@ -40,6 +40,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     private readonly LocalCommands commands;
     private readonly VoiceModelStore voiceModels;
     private readonly AwayObserver away = new();
+    private readonly JarvisVoice jarvis;
     private readonly ReplySpeaker speaker;
     private readonly SpeechListener speech;
     private readonly MicrophoneCheck microphone;
@@ -69,12 +70,15 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         panel = new CommandPanel(settings, models, studio, barPreferences) { Delegate = this };
 
         voiceModels = new VoiceModelStore(settings);
-        speaker = new ReplySpeaker(settings);
+        jarvis = new JarvisVoice(settings);
+        speaker = new ReplySpeaker(settings, jarvis);
         speech = new SpeechListener(settings, voiceModels, speaker, away);
         microphone = new MicrophoneCheck(settings, voiceModels, speech);
         clips = new AstraClips(settings, CodexClipAnalysis.For(settings, () => settings.ReasoningEffort(AppSettings.AstraClipModelId)), speaker, away);
-        // Don't speak into the microphone, nor into the system sound of a clip or a recording.
-        fanout = new AgentUIFanout(panel, speaker, () => IsVoiceActive || clips.IsRecording || studio.IsActive)
+        // Don't speak into the microphone, nor into the system sound of a clip or a recording. A conversation doesn't hear Jarvis, so
+        // he answers in it, only not while the user talks.
+        fanout = new AgentUIFanout(panel, speaker, () => clips.IsRecording || studio.IsActive
+            || (settings.JarvisMode && speech.IsListening && !manualVoiceStarting && !ptt.IsListeningOrStarting ? speech.IsHearingSpeech : IsVoiceActive), () => settings.JarvisMode)
         {
             OnTaskStarted = TaskStarted, OnNeedsAISetup = AISetupRequired,
             OnConnectionChanged = () => { overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
@@ -136,6 +140,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         var services = new SettingsServices(settings, secrets, models, shortcuts, voiceModels, microphone, new ElevatingPermissions(Quit), loginItem)
         {
             ShowOnboarding = () => onboarding!.Show(),
+            Jarvis = jarvis, TestJarvis = () => speaker.Preview(L10n.Tr("voice.jarvis.greeting")),
             Bar = new(() => barPreferences.HybridBar, on => barPreferences.HybridBar = on, () => studio.ShowBarInCapture, on => studio.ShowBarInCapture = on,
                 () => commands.Shelf.ShownInCapture, on => commands.Shelf.ShownInCapture = on, () => barPreferences.Animations, on => barPreferences.Animations = on),
         };
@@ -178,6 +183,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         away.Away += ResetVoice;
 
         if (VoiceLanguages.For(settings) is not null) voiceModels.Prepare(); // Only a model already on the disk; never downloads.
+        if (settings.JarvisMode) jarvis.Prepare();
         if (!settings.HasCompletedOnboarding) onboarding.Show();
         else if (!atLogin) ShowPanel();
 
@@ -202,7 +208,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         Action[] steps =
         [
             cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
-            clips.Dispose, speaker.Dispose, hotKeys.Dispose, activity.Dispose, executor.CancelAll, agent.Stop, commands.Dispose, session.Shutdown,
+            clips.Dispose, speaker.Dispose, jarvis.Dispose, hotKeys.Dispose, activity.Dispose, executor.CancelAll, agent.Stop, commands.Dispose, session.Shutdown,
             shelfClaude.Dispose, perception.Dispose, speech.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
             tray.Dispose, overlay.Dispose, panel.Dispose, http.Dispose, settings.Flush,
         ];
@@ -234,6 +240,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     {
         bool busy = agent.Phase.IsBusy;
         commands.Cancel();
+        if (settings.JarvisMode) fanout.Hush();
         if (!busy) return;
         panel.NoteStopRequested();
         agent.Stop();
@@ -306,7 +313,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             // The focused bar handles its own Escape, a question included.
             if (ptt.IsSessionActive || !panel.IsFocused && !panel.HasPendingConfirmation && (manualVoiceStarting || speech.IsListening)) CancelVoice();
         };
-        activity.OnDoubleEscape = () => { if (agent.Phase.IsBusy || commands.IsBusy) StopTask(); };
+        activity.OnDoubleEscape = () => { if (agent.Phase.IsBusy || commands.IsBusy) StopTask(); else speaker.Stop(); };
         activity.Start();
     }
 
@@ -348,7 +355,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 if (!settings.IsAIActivated && !agent.Phase.IsBusy) session.Shutdown();
                 goto case nameof(AppSettings.Effort);
             case nameof(AppSettings.Model): case nameof(AppSettings.ClaudePath): case nameof(AppSettings.CodexPath): case nameof(AppSettings.Effort):
-            case nameof(AppSettings.CodexEfforts): case nameof(AppSettings.CustomInstructions): case nameof(AppSettings.ProviderBaseUrls): case nameof(AppSettings.ProviderImageModes):
+            case nameof(AppSettings.CodexEfforts): case nameof(AppSettings.CustomInstructions): case nameof(AppSettings.JarvisMode): case nameof(AppSettings.ProviderBaseUrls): case nameof(AppSettings.ProviderImageModes):
                 settingsTimer.Stop();
                 settingsTimer.Start();
                 shelfClaude.SyncConfiguration();

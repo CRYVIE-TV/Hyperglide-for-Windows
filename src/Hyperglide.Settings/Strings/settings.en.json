@@ -201,5 +201,13 @@
   "onboarding.done.try.ask": "“What can I do in this window?”",
   "onboarding.done.try.ask.detail": "Open any app and ask about it.",
   "onboarding.done.try.shelf": "“Zapisz ekran na półce”",
-  "onboarding.done.try.shelf.detail": "A built-in command that keeps a screenshot for later. It works without AI."
+  "onboarding.done.try.shelf.detail": "A built-in command that keeps a screenshot for later. It works without AI.",
+  "settings.jarvis.toggle": "Talk to me like Jarvis",
+  "settings.jarvis.detail": "Reads replies, questions and errors aloud, in the manner of a polite butler.",
+  "settings.jarvis.voice": "Jarvis's voice",
+  "settings.jarvis.listen": "Listen",
+  "settings.jarvis.download": "Download",
+  "settings.jarvis.not_downloaded": "Available to download · {0}",
+  "settings.jarvis.delete": "This frees {0}. Windows' own voice will read the replies.",
+  "settings.jarvis.footer": "The voice is made on this PC, so nothing is sent to produce it. Jarvis speaks only English, whatever language you use. It is a synthetic voice in the style of Jarvis, not the film actor's. Esc twice stops it."
 }

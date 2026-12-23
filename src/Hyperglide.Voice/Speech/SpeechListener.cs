@@ -390,7 +390,8 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     private bool MayStillBeSpeaking => EndsOnQuiet && sink is not null
         ? decodingEarly || sink.Activity.Silence < UtteranceEnd.Required(uncommitted).Silence.TotalSeconds
         : IsHearingSpeech;
-    private bool IsHearingSpeech => sink?.HeardVoiceWithin(VoiceHoldWindow) ?? false;
+    /// <summary>The user is talking, or was a moment ago.</summary>
+    public bool IsHearingSpeech => sink?.HeardVoiceWithin(VoiceHoldWindow) ?? false;
     private bool EndsOnQuiet => mode == SpeechListeningMode.Continuous && settings.VoiceCommitMode == VoiceCommitMode.Auto && store.IsLoaded(settings.VoiceAccuracy);
 
     private void StartNextUtterance(double voiced)

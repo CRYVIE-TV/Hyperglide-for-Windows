@@ -77,7 +77,7 @@ internal static class DebugModes
         bool real = mode == "--run-task";
         settings.AiActivationState = AIActivationState.Activated;
         if (settings.ApiPreset() is { Backend: ModelBackend.Codex }) await CodexAccountCheck.RunAsync(false);
-        var prompt = SystemPrompt.Build(settings.CustomInstructions);
+        var prompt = SystemPrompt.Build(settings.CustomInstructions, settings.JarvisMode || args.Contains("--jarvis"));
         IModelSession session;
         if (Hyperglide.ForAgent(models.RequestConfig(settings.Model, prompt)) is { } config) session = ModelSessionRouter.MakeAPISession(config);
         else

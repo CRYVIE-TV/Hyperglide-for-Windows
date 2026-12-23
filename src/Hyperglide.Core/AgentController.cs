@@ -984,7 +984,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
 
     /// <summary>Whether a conversation launched with `a` may go on with `b`.</summary>
     public static bool SameLaunchSettings(AgentSettings a, AgentSettings b) =>
-        a.Model == b.Model && a.Effort == b.Effort && a.CustomInstructions == b.CustomInstructions && a.ClaudePath == b.ClaudePath
+        a.Model == b.Model && a.Effort == b.Effort && a.CustomInstructions == b.CustomInstructions && a.JarvisMode == b.JarvisMode && a.ClaudePath == b.ClaudePath
         && ConnectionIdentity.Continues(a.Connection, b.Connection);
 
     private static int? MillisecondsSince(long? start) => start is { } s ? Milliseconds(Stopwatch.GetElapsedTime(s)) : null;

@@ -129,6 +129,8 @@ internal static class Program
         yield return Page("11-ai-narrow", SettingsSection.Ai, 900, width: 660);
         yield return Page("12-voice", SettingsSection.Voice, 1000);
         yield return Page("13-voice-narrow", SettingsSection.Voice, 1100, b => b.Settings.VoiceInputDeviceId = "9", 660);
+        yield return Page("13b-voice-jarvis", SettingsSection.Voice, 1150, b => { b.Settings.JarvisMode = b.Settings.SpeakReplies = true; b.Jarvis.Put(new(VoiceModelPhase.Ready)); });
+        yield return Page("13c-voice-jarvis-download", SettingsSection.Voice, 1250, b => { b.Settings.JarvisMode = true; b.Jarvis.Put(new(VoiceModelPhase.Downloading, 0.42)); }, 660);
         yield return Page("14-transcription", SettingsSection.Transcription, 700, b => b.VoiceModels.States[VoiceAccuracy.WhisperTurbo] = new(VoiceModelPhase.Downloading, 0.42));
         yield return Page("15-commands", SettingsSection.Commands, 1500, Aliases);
         yield return Page("16-commands-narrow", SettingsSection.Commands, 1500, Aliases, 660);

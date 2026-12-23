@@ -252,6 +252,26 @@ public partial class ViewTests
         Assert.Contains("42", Texts(v));
         v.Detach();
     });
+    [Fact] public void JarvisIsTurnedOnDownloadedAndHeard() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Voice);
+        Lay(v);
+        b.Jarvis.Waits = true;
+        await Turn(v, "voice.jarvis");
+        Assert.True(b.Settings.JarvisMode && b.Settings.SpeakReplies);
+        Lay(v);
+        Assert.Contains("42", Texts(v));
+        Assert.Equal(0, b.Jarvis.Tests);
+        b.Jarvis.CancelDownload();
+        b.Jarvis.Waits = false;
+        await Ui.Settle(); Lay(v);
+        await Click(v, "voice.jarvis.download");
+        Assert.Equal(1, b.Jarvis.Tests); // He introduces himself.
+        await Ui.Settle(); Lay(v);
+        await Click(v, "voice.jarvis.test");
+        Assert.Equal(2, b.Jarvis.Tests);
+        v.Detach();
+    });
     [Fact] public void LicensesAreInsideTheProgram() => Ui.Run(async b =>
     {
         foreach (var (file, _) in Licenses.Documents) { Assert.False(string.IsNullOrWhiteSpace(Licenses.Read(file))); Assert.NotNull(Licenses.PathOf(file)); }

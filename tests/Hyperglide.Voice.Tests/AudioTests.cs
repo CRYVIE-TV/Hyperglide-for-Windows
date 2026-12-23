@@ -264,6 +264,93 @@ public class AudioTests
         await Task.CompletedTask;
     }
 
+    [Fact]
+    public async Task JarvisFinishesOneReplyBeforeTheNextAndStopDropsTheRest()
+    {
+        var settings = new AppSettings(null) { SpeakReplies = true, JarvisMode = true, VoiceLocale = "pl-PL" };
+        var sound = new FakeSound();
+        var asked = new List<string>();
+        double now = 10;
+        using var speaker = new ReplySpeaker(settings, sound, (t, _) => { asked.Add(t); return Task.FromResult<byte[]?>([(byte)asked.Count]); }, () => now);
+        async Task Heard(int count) { for (int i = 0; i < 200 && sound.Played.Count < count; i++) await Task.Delay(5); Assert.Equal(count, sound.Played.Count); }
+        speaker.Speak("Otworzyłem Notatnik, tak jak pan prosił. Czy życzy pan sobie czegoś jeszcze?");
+        Assert.Equal(2, asked.Count); // The second sentence is made while the first is heard.
+        speaker.Speak("Spotkanie zaczyna się o piętnastej, proszę pana.");
+        Assert.Equal(0, sound.Cancelled);
+        await Heard(1); sound.Finish();
+        await Heard(2); sound.Finish();
+        await Heard(3);
+        Assert.Equal("Spotkanie zaczyna się o piętnastej, proszę pana.", asked[2]);
+        speaker.Speak("Tego już nikt nie usłyszy, proszę pana.");
+        speaker.Stop();
+        now = 11;
+        Assert.False(speaker.IsSpeaking);
+        await Task.Delay(30);
+        Assert.Equal(3, sound.Played.Count);
+        Assert.True(sound.Cancelled > 0);
+        speaker.Speak("A to już tak, proszę pana.");
+        await Heard(4); sound.Finish();
+        for (int i = 0; i < 200 && speaker.IsSpeaking; i++) { now++; await Task.Delay(5); }
+        Assert.False(speaker.IsSpeaking);
+    }
+
+    [Fact]
+    public async Task APieceWithoutAVoiceDoesNotSilenceTheOthers()
+    {
+        var sound = new FakeSound();
+        using var speaker = new ReplySpeaker(new AppSettings(null) { SpeakReplies = true, JarvisMode = true }, sound,
+            (t, _) => t.StartsWith("Pierwsze") ? throw new InvalidOperationException() : Task.FromResult<byte[]?>([1]), () => 0);
+        speaker.Speak("Pierwsze zdanie nie ma głosu. Drugie zdanie już go ma.");
+        for (int i = 0; i < 200 && sound.Played.Count == 0; i++) await Task.Delay(5);
+        Assert.Single(sound.Played);
+    }
+
+    [Theory]
+    [InlineData("**Gotowe**, proszę pana! 🎉 Plik `raport.pdf` jest otwarty.", "Gotowe , proszę pana! Plik raport.pdf jest otwarty.")]
+    [InlineData("Dobrze, proszę pana. Spotkanie jest o 15:30, np. w sali 4.", "Dobrze, proszę pana. Spotkanie jest o 15:30, np. w sali 4.")]
+    [InlineData("Otworzyłem stronę https://www.example.com/a/b?c=1 dla pana.", "Otworzyłem stronę example.com dla pana.")]
+    [InlineData("Pierwszy krok to menu Plik\nDrugi krok to polecenie Zapisz", "Pierwszy krok to menu Plik.|Drugi krok to polecenie Zapisz.")]
+    [InlineData("Na zewnątrz jest 21°C, proszę pana. Proponuję zabrać okulary.", "Na zewnątrz jest 21 stopni, proszę pana.|Proponuję zabrać okulary.")]
+    [InlineData("Proszę otworzyć menu Plik i wybrać Zapisz, proszę pana, albo po prostu nacisnąć Control i S, ponieważ plik nie ma jeszcze tytułu, więc Notatnik poprosi o nazwę.",
+        "Proszę otworzyć menu Plik i wybrać Zapisz, proszę pana, albo po prostu nacisnąć Control i S, ponieważ plik nie ma jeszcze tytułu,|więc Notatnik poprosi o nazwę.")]
+    [InlineData(" 🎉 ** ", "")]
+    public void ARepliesTextIsMadeForTheEar(string text, string expected) => Assert.Equal(expected, string.Join('|', SpokenText.Pieces(text)));
+
+    [Theory]
+    [InlineData("Canberra, sir.", true), InlineData("I have opened Ania Wiśniewska's mail, sir.", true), InlineData("Gotowe, proszę pana.", false), InlineData("Nie udało się otworzyć pliku.", false)]
+    public void JarvisReadsEnglishAlsoWithPolishNames(string text, bool reads) => Assert.Equal(reads, JarvisVoice.CanRead(text));
+
+    [Theory]
+    [InlineData("The meeting is at 15:30, or 3:00, or 9:05.", "The meeting is at fifteen thirty, or three o'clock, or nine oh five.")]
+    [InlineData("In 2026 it cost £1,250 or 45% of 3.14.", "In twenty twenty-six it cost one thousand two hundred and fifty pounds or forty five percent of three point one four .")]
+    [InlineData("report.pdf is the 21st of 305 files", "report dot pdf is the twenty first of three hundred and five files")]
+    public void NumbersAreSpelled(string text, string expected) => Assert.Equal(expected.Replace("twenty-six", "twenty six"), System.Text.RegularExpressions.Regex.Replace(EnglishNumbers.Spell(text), " +", " ").Trim());
+
+    [Theory]
+    [InlineData("systems", "sˈɪstɪmz"), InlineData("opened", "ˈQpᵊnd"), InlineData("boxes", "bˈɒksɪz"), InlineData("moving", "mˈuːvɪŋ"), InlineData("tried", "tɹˈId"), InlineData("stopped", "stˈɒpt")]
+    [InlineData("the edge", "ði ˈɛʤ"), InlineData("the system, sir.", "ðə sˈɪstɪm, sˌɜː."), InlineData("PDF", "pˈiːdˈiːˈɛf"), InlineData("Kowalski", "kɒvˈalskiː"), InlineData("openEdge", "ˈQpᵊnˈɛʤ"), InlineData("sir's", "sˌɜːz")]
+    public void WordsMissingFromTheListAreStillPronounced(string text, string expected) =>
+        Assert.Equal(expected, new EnglishPhonemes(["system s ˈ ɪ s t ɪ m", "open ˈ Q p ᵊ n", "box b ˈ ɒ k s", "move m ˈ u ː v", "try t ɹ ˈ I", "stop s t ˈ ɒ p", "the ð ə", "edge ˈ ɛ ʤ", "sir s ˌ ɜ ː"]).Of(text));
+
+    [Fact]
+    public void TheEffectKeepsTheVoiceWithinRangeAndSilenceSilent()
+    {
+        var voice = Enumerable.Range(0, 24000).Select(i => MathF.Sin(i * 0.05f)).ToArray();
+        var heard = JarvisSound.Apply(voice, 24000);
+        Assert.True(heard.Length > voice.Length);
+        Assert.All(heard, v => Assert.InRange(v, -0.95f, 0.95f));
+        Assert.All(JarvisSound.Apply(new float[2400], 24000), v => Assert.Equal(0, v));
+    }
+
+    [Fact]
+    public async Task WithoutItsFilesTheJarvisVoiceLeavesTheReplyToAnother()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hyperglide-jarvis-" + Guid.NewGuid().ToString("N"));
+        using var jarvis = new JarvisVoice(new AppSettings(null) { JarvisMode = true }, root);
+        Assert.Equal(VoiceModelPhase.NotInstalled, jarvis.State.Phase);
+        Assert.Null(await jarvis.SynthesizeAsync("Good evening.", "en-GB"));
+    }
+
     [Theory, InlineData("Zażółć gęślą jaźń", "pl-PL"), InlineData("I opened the settings for you", "en-US"), InlineData("OK", "de-DE"), InlineData("Safari", "de-DE")]
     public void AReplyIsReadInItsOwnLanguage(string text, string expected) => Assert.Equal(expected, ReplyLanguage.Of(text, "de-DE"));
 

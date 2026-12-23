@@ -24,6 +24,7 @@ This is an unofficial Windows port, in C# and WPF, of [Hyperglide](https://githu
 - **Works in your apps.** Say or type a task. Hyperglide reads the window's controls, then clicks, types and scrolls.
 - **Shows you how.** It can circle buttons and number the steps right on your screen.
 - **Understands speech locally.** Parakeet or Whisper runs on your PC, so your voice never leaves it.
+- **Talks like Jarvis.** Turn it on in Settings › Voice: replies, questions and errors are read aloud by a calm British butler, in English. The voice is synthetic, made on your PC, and isn't a copy of the film actor's.
 - **Uses the AI you have.** Claude Code or Codex with your existing sign-in, OpenCode, Ollama, LM Studio, or your own API key.
 - **Asks first.** Sending, publishing, paying and deleting need your OK. It refuses to type into password fields.
 - **Keeps a Shelf.** Save screenshots, selections and notes by voice, and paste them later.
@@ -49,7 +50,7 @@ cd hyperglide-For-Windows
 pwsh packaging/build.ps1
 ```
 
-1. Run `artifacts\release\Hyperglide-0.6.2-setup.exe`. It installs for you only, without administrator rights. The file isn't signed, so SmartScreen may warn you.
+1. Run `artifacts\release\Hyperglide-0.7.1-setup.exe`. It installs for you only, without administrator rights. The file isn't signed, so SmartScreen may warn you.
 2. Choose your AI in the setup window. Claude Code and Codex use the account you are signed in to in the terminal.
 3. Download a speech model if you want to talk (Parakeet, about 670 MB).
 

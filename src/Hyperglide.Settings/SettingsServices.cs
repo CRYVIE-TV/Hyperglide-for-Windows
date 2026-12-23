@@ -12,6 +12,9 @@ public sealed record SettingsServices(AppSettings Settings, ISecretStore Secrets
     public Action<string> OpenLink { get; init; } = Ui.Open;
     /// <summary>Opens the setup window from About.</summary>
     public Action? ShowOnboarding { get; init; }
+    /// <summary>The voice of Jarvis, and saying a sentence with it. Null: his card isn't shown.</summary>
+    public IJarvisVoice? Jarvis { get; init; }
+    public Action? TestJarvis { get; init; }
     /// <summary>What the app's own parts keep outside AppSettings. Null: those rows aren't shown.</summary>
     public BarOptions? Bar { get; init; }
 }

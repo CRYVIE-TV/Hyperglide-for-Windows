@@ -47,7 +47,7 @@ internal sealed class ParakeetEngine : IVoiceEngine
     }
 
     /// <summary>The binding marshals paths as ANSI: a user name outside the code page needs the short path.</summary>
-    private static string Ansi(string folder, string name)
+    internal static string Ansi(string folder, string name)
     {
         var path = Path.Combine(folder, name);
         if (path.All(c => c < 128)) return path;

@@ -1195,7 +1195,7 @@ public class AgentControllerTests
         Assert.Equal(3, l.Session.Restarts);
         var s = new AgentSettings { Model = "haiku", CustomInstructions = "Be brief", ClaudePath = "claude.exe" };
         Assert.True(AgentController.SameLaunchSettings(s, s with { MaxStepsPerTask = 12, ScreenshotPolicy = ScreenshotPolicy.Never }));
-        foreach (var other in new[] { s with { Model = "sonnet" }, s with { Effort = "high" }, s with { CustomInstructions = "x" }, s with { ClaudePath = "y" }, s with { Connection = new("openai") } })
+        foreach (var other in new[] { s with { Model = "sonnet" }, s with { Effort = "high" }, s with { CustomInstructions = "x" }, s with { JarvisMode = true }, s with { ClaudePath = "y" }, s with { Connection = new("openai") } })
             Assert.False(AgentController.SameLaunchSettings(s, other));
     });
 

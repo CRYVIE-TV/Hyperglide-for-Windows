@@ -3,7 +3,7 @@ namespace Hyperglide.Voice;
 public sealed record ModelFile(string Name, long Size, string Sha256);
 
 /// <summary>One downloadable model: a single file, or a .tar.bz2 archive whose <see cref="Files"/> are kept.</summary>
-public sealed record VoiceModelSpec(VoiceAccuracy Model, string DisplayName, string Folder, Uri Url, ModelFile Download, bool IsArchive,
+public sealed record VoiceModelSpec(VoiceAccuracy? Model, string DisplayName, string Folder, Uri Url, ModelFile Download, bool IsArchive,
     ValueList<ModelFile> Files, string License, string Source)
 {
     /// <summary>NVIDIA Parakeet TDT 0.6b v3, int8 ONNX export by the sherpa-onnx project.</summary>
@@ -22,6 +22,18 @@ public sealed record VoiceModelSpec(VoiceAccuracy Model, string DisplayName, str
     public static readonly VoiceModelSpec Whisper = new(VoiceAccuracy.WhisperTurbo, "Whisper large-v3-turbo", "whisper-large-v3-turbo-q5_0",
         new("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin"),
         WhisperFile, false, [WhisperFile], "MIT", "https://huggingface.co/openai/whisper-large-v3-turbo");
+
+    /// <summary>Kokoro 82M v1.0, which speaks instead of listening; ONNX export by the sherpa-onnx project.</summary>
+    public static readonly VoiceModelSpec Kokoro = new(null, "Kokoro 82M", "kokoro-multi-lang-v1_0",
+        new("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"),
+        new("kokoro-multi-lang-v1_0.tar.bz2", 349_886_476, "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4"), true,
+        [
+            new("model.onnx", 325_560_556, "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11"),
+            new("voices.bin", 28_200_960, "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29"),
+            new("lexicon-gb-en.txt", 6_366_635, "c4cbb37316f62210dff52718a7afcaae24f50c032cc75ab47ae67b831d1049e7"),
+            new("tokens.txt", 687, "6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425"),
+            new("LICENSE", 11_358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
+        ], "Apache-2.0", "https://huggingface.co/hexgrad/Kokoro-82M");
 
     public static VoiceModelSpec For(VoiceAccuracy model) => model == VoiceAccuracy.WhisperTurbo ? Whisper : Parakeet;
 }

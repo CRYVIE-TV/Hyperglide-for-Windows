@@ -214,6 +214,18 @@ public interface IMicrophoneCheck
     Task<string?> RunAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel);
 }
 
+/// <summary>The downloadable voice of Jarvis. Without it Windows' own voice reads the replies.</summary>
+public interface IJarvisVoice
+{
+    VoiceModelState State { get; }
+    string SizeText { get; }
+    /// <summary>After an explicit user action. Never throws; the state says what failed.</summary>
+    Task DownloadAsync();
+    void CancelDownload();
+    void Delete();
+    event Action? Changed;
+}
+
 public interface IReplySpeaker { void Speak(string text); void Stop(); }
 
 /// <summary>Held: records the screen and system sound, then asks GPT-6.3 Astra through Codex.</summary>

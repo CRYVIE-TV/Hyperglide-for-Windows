@@ -19,8 +19,9 @@ internal sealed class VoiceSection : Section
         test = new(Services.Microphone, Settings, Services.VoiceModels, () => Services.Permissions.State(PermissionKind.Microphone));
         test.Changed += Refresh;
         devices = test.Devices();
+        if (Services.Jarvis is { } jarvis) jarvis.Changed += Refresh;
     }
-    public override void Dispose() { test.Changed -= Refresh; test.Cancel(); }
+    public override void Dispose() { if (Services.Jarvis is { } jarvis) jarvis.Changed -= Refresh; test.Changed -= Refresh; test.Cancel(); }
 
     public override FrameworkElement Build(Live l)
     {
@@ -33,6 +34,7 @@ internal sealed class VoiceSection : Section
                     () => L10n.Format("settings.voice.mode.talk_detail", s.HotKey(ShortcutRole.Conversation) is { } k ? L10n.Format("settings.voice.mode.talk_global_hint", k.DisplayName) : "")),
                 l.ToggleRow(() => L10n.Tr("settings.voice.push_to_talk"), () => s.PushToTalk, v => s.PushToTalk = v, "voice.ptt", () => L10n.Tr("settings.voice.modes_footer")),
                 l.ToggleRow(() => L10n.Tr("settings.voice.speak_replies"), () => s.SpeakReplies, v => s.SpeakReplies = v, "voice.speak")),
+            Services.Jarvis is { } jarvis ? JarvisCard(l, jarvis) : new StackPanel(),
             l.Card(() => L10n.Tr("settings.voice.end_header"), () => VoiceCopy.CommitDescription(s.VoiceCommitMode, s.VoiceCommitPause),
                 l.Row(() => L10n.Tr("settings.voice.commit_mode"), l.Segmented([VoiceCommitMode.Auto, VoiceCommitMode.Fixed], m => L10n.Tr(m == VoiceCommitMode.Auto ? "settings.voice.commit_mode.auto" : "settings.voice.commit_mode.fixed"), () => s.VoiceCommitMode, v => s.VoiceCommitMode = v, "voice.commit")),
                 l.Row(() => L10n.Tr(s.VoiceCommitMode == VoiceCommitMode.Auto ? "settings.voice.pause_limit_auto" : "settings.voice.pause_fixed"), Pause(l))),
@@ -41,6 +43,53 @@ internal sealed class VoiceSection : Section
                 l.Row(() => L10n.Tr("settings.voice.microphone_label"), l.Combo(MicrophoneOptions, () => s.VoiceInputDeviceId, PickMicrophone, "voice.microphone", 300)),
                 l.Slot(() => IsMissing(), _ => IsMissing() ? l.Row(() => L10n.Tr("settings.voice.mic_using_now"), l.Detail(() => VoiceCopy.ActiveMicrophone(s.VoiceInputDeviceId, s.VoiceInputDeviceName, devices))) : null),
                 MicrophoneTestRow.Create(l, test, Reload)));
+    }
+
+    private FrameworkElement JarvisCard(Live l, IJarvisVoice jarvis)
+    {
+        var s = Settings;
+        async void Download()
+        {
+            await jarvis.DownloadAsync();
+            if (jarvis.State.Phase == VoiceModelPhase.Ready && s.JarvisMode) Services.TestJarvis?.Invoke(); // He introduces himself.
+        }
+        void Turn(bool on)
+        {
+            if (on) s.SpeakReplies = true;
+            s.JarvisMode = on;
+            if (!on) return;
+            if (jarvis.State.Phase == VoiceModelPhase.Ready) Services.TestJarvis?.Invoke(); else Download();
+        }
+        async void Delete()
+        {
+            if (await Context.Ask(L10n.Format("settings.transcription.delete.title", L10n.Tr("settings.jarvis.voice")), L10n.Format("settings.jarvis.delete", jarvis.SizeText), L10n.Tr("settings.commands.delete_alert.delete"), true)) jarvis.Delete();
+        }
+        string Detail() => jarvis.State switch
+        {
+            { Phase: VoiceModelPhase.NotInstalled } => L10n.Format("settings.jarvis.not_downloaded", jarvis.SizeText),
+            { Phase: VoiceModelPhase.Downloading } d => L10n.Format("voice.model.detail.downloading", (int)(d.Progress * 100)),
+            { Phase: VoiceModelPhase.Preparing } => L10n.Tr("voice.model.detail.preparing"),
+            { Phase: VoiceModelPhase.Failed } f => f.Error is { Length: > 0 } e ? e : L10n.Tr("voice.model.failed.generic"),
+            _ => L10n.Tr("voice.model.detail.ready"),
+        };
+        return l.Card(() => "Jarvis", () => L10n.Tr("settings.jarvis.footer"),
+            l.ToggleRow(() => L10n.Tr("settings.jarvis.toggle"), () => s.JarvisMode, Turn, "voice.jarvis", () => L10n.Tr("settings.jarvis.detail")),
+            l.Slot(() => (s.JarvisMode, jarvis.State.Phase), i =>
+            {
+                if (!s.JarvisMode) return null;
+                var phase = jarvis.State.Phase;
+                FrameworkElement? action = phase switch
+                {
+                    VoiceModelPhase.Ready => Ui.Line(8, i.Button(() => L10n.Tr("settings.jarvis.listen"), () => Services.TestJarvis?.Invoke(), id: "voice.jarvis.test"),
+                        i.IconButton(Glyphs.Delete, () => L10n.Format("settings.transcription.delete.a11y", L10n.Tr("settings.jarvis.voice")), Delete, id: "voice.jarvis.delete")),
+                    VoiceModelPhase.Downloading => i.Button(() => L10n.Tr("voice.model.action.cancel"), jarvis.CancelDownload, id: "voice.jarvis.cancel"),
+                    VoiceModelPhase.Preparing => null,
+                    _ => i.Button(() => L10n.Tr(phase == VoiceModelPhase.Failed ? "voice.model.action.retry" : "settings.jarvis.download"), Download, Look.Accent, id: "voice.jarvis.download"),
+                };
+                var detail = i.Message(Detail, () => jarvis.State.Phase == VoiceModelPhase.Failed ? Tone.Danger : Tone.Neutral, false);
+                detail.Margin = new(0); detail.VerticalAlignment = VerticalAlignment.Center;
+                return i.Row(() => L10n.Tr("settings.jarvis.voice"), action is null ? detail : Ui.Line(12, detail, action));
+            }));
     }
 
     private FrameworkElement Pause(Live l)
