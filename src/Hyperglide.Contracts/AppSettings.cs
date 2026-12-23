@@ -9,6 +9,8 @@ public enum MouseSpeed { Instant, Fast, Balanced, Deliberate }
 public enum ProviderImageMode { Automatic, Always, Never }
 public enum AIActivationState { Unconfigured, Skipped, Activated }
 public enum BarAnchor { Leading, Center, Trailing }
+/// <summary>What Hyperglide looks like: the bar along the top of the screen, or Jarvis as a sphere with the same panel beside him.</summary>
+public enum InterfaceMode { Bar, Avatar }
 
 /// <summary>User preferences: %LOCALAPPDATA%\Hyperglide\settings.json, written atomically shortly after a change.
 /// UI thread only. Collections are replaced, never mutated. Provider logic (readiness, activation, catalog) is in
@@ -201,7 +203,10 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool SpeakSummary { get => Get(true); set => Put(value); }
     /// <summary>The time of a call the user asked for; empty when there is none.</summary>
     public string PlannedCallAt { get => Get(""); set => Put(value); }
-    /// <summary>Jarvis as a sphere of light on the desktop: its size in 1/96 inch, and also there while nothing happens.</summary>
+    public InterfaceMode Interface { get => Get(InterfaceMode.Bar); set => Put(value); }
+    /// <summary>As the interface the sphere is also there while nothing happens, unless it is told otherwise.</summary>
+    public bool AvatarStays { get => Get(true); set => Put(value); }
+    /// <summary>Jarvis as a sphere of light on the desktop, besides the bar: its size in 1/96 inch, and also there while nothing happens.</summary>
     public bool ShowSphere { get => Get(false); set => Put(value); }
     public int SphereSide { get => Get(300); set => Put(value); }
     public double SphereOpacity { get => Get(1.0); set => Put(value); }

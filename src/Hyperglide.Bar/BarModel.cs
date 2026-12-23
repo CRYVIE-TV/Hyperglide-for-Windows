@@ -71,6 +71,7 @@ public sealed partial class BarModel
     private BarOutcome? outcome;
     private BarClipStatus? clipStatus;
     private BarAnchor anchor = BarAnchor.Center;
+    private DockSide? dock;
     private double voicePause = 0.7, maxCardHeight = double.PositiveInfinity, maxWidth = double.PositiveInfinity;
     private double? taskStartedAt;
     private IReadOnlyList<ModelMenuSection> modelSections = [];
@@ -118,6 +119,8 @@ public sealed partial class BarModel
     public bool HistoryExpanded { get => historyExpanded; set => Set(ref historyExpanded, value); }
     public bool NewThreadNotice { get => newThreadNotice; set => Set(ref newThreadNotice, value); }
     public double MaxCardHeight { get => maxCardHeight; set => Set(ref maxCardHeight, value); }
+    /// <summary>Beside the sphere instead of along the top of the screen; null: along the top.</summary>
+    public DockSide? Dock { get => dock; set => Set(ref dock, value); }
     public double MaxWidth { get => maxWidth; set => Set(ref maxWidth, value); }
     public bool IsOnScreen { get => isOnScreen; set => Set(ref isOnScreen, value); }
     public IReadOnlyList<ModelMenuSection> ModelSections { get => modelSections; set { modelSections = value; Raise(); } }

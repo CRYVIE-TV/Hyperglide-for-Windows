@@ -409,9 +409,9 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 panel.ClearVoiceTranscribing();
                 if (VoiceLanguages.For(settings) is not null) voiceModels.Prepare();
                 break;
-            case nameof(AppSettings.ShowSphere): SphereSwitched(); break;
-            case nameof(AppSettings.SphereSide): case nameof(AppSettings.SphereOpacity): case nameof(AppSettings.SphereStays):
-            case nameof(AppSettings.SphereX): case nameof(AppSettings.SphereY): case nameof(AppSettings.SphereScreen): if (!sphereMoves) SphereLooks(); break;
+            case nameof(AppSettings.ShowSphere): case nameof(AppSettings.Interface): SphereSwitched(); break;
+            case nameof(AppSettings.SphereSide): case nameof(AppSettings.SphereOpacity): case nameof(AppSettings.SphereStays): case nameof(AppSettings.AvatarStays):
+            case nameof(AppSettings.SphereX): case nameof(AppSettings.SphereY): case nameof(AppSettings.SphereScreen): if (!sphereMoves) SpherePlaced(); break;
             case nameof(AppSettings.VoiceInputDeviceId): MicrophonePicked(); break;
             case nameof(AppSettings.VoiceCommitPause): panel.SetVoicePause(settings.VoiceCommitPause); break;
             case nameof(AppSettings.PushToTalk): if (!settings.PushToTalk && ptt.IsSessionActive) Handle(ptt.Cancel()); break;

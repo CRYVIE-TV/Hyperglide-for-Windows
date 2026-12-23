@@ -204,13 +204,16 @@ internal sealed class BehaviorSection : Section
             Services.ForgetConversations is not { } forget ? null : l.Card(() => L10n.Tr("settings.memory.header"), () => L10n.Tr("settings.memory.footer"),
                 l.ToggleRow(() => L10n.Tr("settings.memory.toggle"), () => s.RememberConversations, v => s.RememberConversations = v, "behavior.memory", () => L10n.Tr("settings.memory.detail")),
                 l.Row(() => L10n.Tr(forgotten ? "settings.memory.forgotten" : "settings.memory.stored"), l.Button(() => L10n.Tr("settings.memory.forget"), () => { forget(); forgotten = true; Refresh(); }, id: "behavior.forget"))),
-            l.Card(() => L10n.Tr("settings.sphere.header"), () => L10n.Tr("settings.sphere.footer"),
-                l.ToggleRow(() => L10n.Tr("settings.sphere.toggle"), () => s.ShowSphere, v => { s.ShowSphere = v; Refresh(); }, "sphere.on", () => L10n.Tr("settings.sphere.detail")),
-                l.Slot(() => (s.ShowSphere, L10n.Language), i => s.ShowSphere ? Sphere(i) : null)),
+            l.Card(() => L10n.Tr("settings.interface.header"), () => L10n.Tr("settings.interface.footer"),
+                l.Row(() => L10n.Tr("settings.interface.mode"), l.Segmented([InterfaceMode.Bar, InterfaceMode.Avatar], m => L10n.Tr("settings.interface." + m.ToString().ToLowerInvariant()), () => s.Interface, v => { s.Interface = v; Refresh(); }, "interface.mode"),
+                    () => L10n.Tr(IsAvatar ? "settings.interface.avatar.detail" : "settings.interface.bar.detail"))),
+            l.Card(() => L10n.Tr("settings.sphere.header"), () => L10n.Tr(IsAvatar ? "settings.sphere.footer_avatar" : "settings.sphere.footer"),
+                l.Slot(() => (IsAvatar, L10n.Language), i => IsAvatar ? null : i.ToggleRow(() => L10n.Tr("settings.sphere.toggle"), () => s.ShowSphere, v => { s.ShowSphere = v; Refresh(); }, "sphere.on", () => L10n.Tr("settings.sphere.detail"))),
+                l.Slot(() => (IsAvatar, s.ShowSphere, L10n.Language), i => IsAvatar || s.ShowSphere ? Sphere(i) : null)),
             l.Card(() => L10n.Tr("settings.behavior.startup_header"), () => L10n.Tr("settings.behavior.login_footer"),
                 Toggle("settings.behavior.launch_at_login", () => { try { return Services.LoginItem.IsEnabled; } catch (Exception e) when (IsAccess(e)) { return false; } }, SetLogin, "behavior.login"),
                 l.Slot(() => loginProblem, i => loginProblem is null ? null : Ui.RowBox(i.Message(() => loginProblem, () => Tone.Danger))),
-                l.Row(() => L10n.Tr("settings.behavior.bar_position"), l.Segmented([BarAnchor.Leading, BarAnchor.Center, BarAnchor.Trailing], a => L10n.Tr("settings.behavior.bar_position." + a.ToString().ToLowerInvariant()), () => s.BarAnchor, v => s.BarAnchor = v, "behavior.anchor"))),
+                l.Slot(() => (IsAvatar, L10n.Language), i => IsAvatar ? null : i.Row(() => L10n.Tr("settings.behavior.bar_position"), i.Segmented([BarAnchor.Leading, BarAnchor.Center, BarAnchor.Trailing], a => L10n.Tr("settings.behavior.bar_position." + a.ToString().ToLowerInvariant()), () => s.BarAnchor, v => s.BarAnchor = v, "behavior.anchor")))),
             Services.Bar is not { } look ? null : l.Card(null, () => L10n.Tr("settings.behavior.bar_footer"),
                 l.Row(() => L10n.Tr("settings.behavior.bar_appearance"), l.Segmented([false, true], h => L10n.Tr(h ? "settings.behavior.bar.hybrid" : "settings.behavior.bar.classic"), look.IsHybrid, v => { look.SetHybrid(v); Refresh(); }, "behavior.look")),
                 l.ToggleRow(() => L10n.Tr("settings.behavior.bar_animations"), look.Animates, look.SetAnimates, "behavior.animations", () => L10n.Tr("settings.behavior.bar_animations.detail"))),
@@ -234,6 +237,7 @@ internal sealed class BehaviorSection : Section
                 Toggle("settings.behavior.fade_drawings", () => !s.KeepAnnotations, v => s.KeepAnnotations = !v, "behavior.fade")),
             l.Card(() => L10n.Tr("settings.obs.header"), () => L10n.Tr("settings.obs.footer"), Obs(l)));
     }
+    private bool IsAvatar => Settings.Interface == InterfaceMode.Avatar;
     private FrameworkElement Sphere(Live l)
     {
         var s = Settings;
@@ -241,7 +245,7 @@ internal sealed class BehaviorSection : Section
         return Ui.Stack(
             l.Row(() => L10n.Tr("settings.sphere.side"), l.Segmented([220, 300, 420], Size, () => s.SphereSide, v => s.SphereSide = v, "sphere.side")),
             l.Row(() => L10n.Tr("settings.sphere.opacity"), l.Segmented([0.4, 0.7, 1.0], o => o.ToString("P0", L10n.Culture), () => s.SphereOpacity, v => s.SphereOpacity = v, "sphere.opacity")),
-            l.ToggleRow(() => L10n.Tr("settings.sphere.stays"), () => s.SphereStays, v => s.SphereStays = v, "sphere.stays", () => L10n.Tr("settings.sphere.stays.detail")),
+            l.ToggleRow(() => L10n.Tr("settings.sphere.stays"), () => IsAvatar ? s.AvatarStays : s.SphereStays, v => { if (IsAvatar) s.AvatarStays = v; else s.SphereStays = v; }, "sphere.stays", () => L10n.Tr("settings.sphere.stays.detail")),
             l.Row(() => L10n.Tr("settings.sphere.away"), l.Field(() => s.SphereAwayFrom, v => s.SphereAwayFrom = v, "sphere.away", () => L10n.Tr("settings.sphere.away.hint"), width: 250), () => L10n.Tr("settings.sphere.away.detail")),
             l.Row(() => L10n.Tr("settings.sphere.place"), l.Button(() => L10n.Tr("settings.sphere.place.reset"), () => { (s.SphereX, s.SphereY, s.SphereScreen) = (null, null, ""); Refresh(); },
                 enabled: () => s.SphereX is not null || s.SphereScreen.Length > 0, id: "sphere.place")));

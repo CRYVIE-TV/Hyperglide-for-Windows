@@ -962,6 +962,7 @@
  "app.hint.claude_signed_out": "Claude Code nie jest zalogowany. Uruchom raz claude w Terminalu i zaloguj się tam.",
  "app.hint.local_unreachable": "{0} jest nieosiągalny: {1}",
  "app.shortcut.register_failed": "Nie udało się zarejestrować skrótu {0}.",
+  "app.sphere.bar_instead": "Kula Jarvisa nie działa. Zanim wróci, zastępuje ją pasek.",
   "app.sphere.asking": "Czekam na Twoją decyzję",
   "app.sphere.phone": "Rozmawiam przez telefon",
   "app.sphere.failed": "Nie udało się",

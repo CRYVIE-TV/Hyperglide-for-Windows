@@ -23,6 +23,8 @@ internal sealed class BarWindow : Window, IBarWindow
     private int generation;
     private PointD dragStart;
     private RectD dragFrame;
+    private RectD? dragSphere;
+    private SphereDock? dock;
 
     public BarWindow(CommandPanel panel)
     {
@@ -142,7 +144,7 @@ internal sealed class BarWindow : Window, IBarWindow
         generation++;
         if (!wasOnScreen)
         {
-            monitor = Native.MonitorAt(Native.Cursor);
+            monitor = Native.MonitorAt(panel.Sphere?.Center ?? Native.Cursor);
             Limits();
             view.Refresh(false);
             BeginAnimation(OpacityProperty, null);
@@ -218,23 +220,34 @@ internal sealed class BarWindow : Window, IBarWindow
 
     private void Limits()
     {
-        m.MaxWidth = Math.Max(BarSurfaces.RestingWidth, monitor.Work.Width / monitor.Scale - 2 * BarAnchors.SideInset);
-        m.MaxCardHeight = BarView.MaxCardHeight(monitor.Work.Height / monitor.Scale);
+        double s = monitor.Scale, height = BarView.MaxCardHeight(monitor.Work.Height / s);
+        dock = panel.Sphere is { } sphere ? SphereDock.Next(sphere, monitor.Work, s) : null;
+        m.Dock = dock?.Side;
+        m.MaxWidth = Math.Max(BarSurfaces.RestingWidth, dock is { } d ? Math.Floor(d.MaxWidth / s) : monitor.Work.Width / s - 2 * BarAnchors.SideInset);
+        m.MaxCardHeight = dock is { } b ? Math.Min(height, Math.Floor(b.MaxHeight / s)) : height;
     }
+
+    private RectD Anchored(SizeD size) => dock?.Frame(size) ?? m.DisplayAnchor.Frame(size, monitor.Work, monitor.Scale);
 
     /// <summary>The window for a card of this size: the shadow's margin lies outside the anchored frame. It is always as
     /// wide as the widest card, because a window that changes width also moves, and its old picture jumps sideways for a
-    /// frame. Clicks fall through the empty sides.</summary>
+    /// frame. Clicks fall through the empty sides. For the same reason one that grows upward always has its full height.</summary>
     private RectD FrameFor(Size card)
     {
         double s = monitor.Scale, margin = BarView.Shadow * s, width = Math.Max(card.Width, Math.Min(BarSurfaces.ExpandedWidth, m.MaxWidth));
-        return m.DisplayAnchor.Frame(new(Math.Ceiling(width * s), Math.Ceiling(card.Height * s)), monitor.Work, s).Inset(-margin, -margin);
+        double height = dock?.Side.Up == true ? Math.Max(card.Height, m.MaxCardHeight) : card.Height;
+        return Anchored(new(Math.Ceiling(width * s), Math.Ceiling(height * s))).Inset(-margin, -margin);
     }
     /// <summary>Where the card is inside a window with this frame.</summary>
     private RectD CardIn(RectD window)
     {
         double s = monitor.Scale, margin = BarView.Shadow * s, width = view.ContentSize.Width * s;
         var inner = window.Inset(margin, margin);
+        if (m.Dock is { } side)
+        {
+            double height = Math.Min(inner.Height, view.ContentSize.Height * s);
+            return new(side.Left ? inner.MaxX - width : inner.X, side.Up ? inner.MaxY - height : inner.Y, width, height);
+        }
         double x = m.DisplayAnchor switch { BarAnchor.Leading => inner.X, BarAnchor.Trailing => inner.MaxX - width, _ => inner.MidX - width / 2 };
         return new(x, inner.Y, width, inner.Height);
     }
@@ -249,7 +262,7 @@ internal sealed class BarWindow : Window, IBarWindow
         var (immediate, later) = BarLayout.Plan(now, target.Size);
         double s = monitor.Scale, margin = 2 * BarView.Shadow * s;
         if (Look.ReduceMotion) { Native.Place(handle, target); return; }
-        Native.Place(handle, m.DisplayAnchor.Frame(new(immediate.Width - margin, immediate.Height - margin), monitor.Work, s).Inset(-margin / 2, -margin / 2));
+        Native.Place(handle, Anchored(new(immediate.Width - margin, immediate.Height - margin)).Inset(-margin / 2, -margin / 2));
         shrink.Stop();
         if (later) shrink.Start();
     }
@@ -257,6 +270,10 @@ internal sealed class BarWindow : Window, IBarWindow
     public void Reposition()
     {
         if (!IsShown || dragging) return;
+        if (panel.Sphere is { } sphere) monitor = Native.MonitorAt(sphere.Center);
+        var before = (m.Dock, m.MaxWidth, m.MaxCardHeight);
+        Limits();
+        if (m.Dock is not null && before == (m.Dock, m.MaxWidth, m.MaxCardHeight)) { Native.Place(handle, TargetFrame()); return; } // It follows him.
         view.Refresh(false);
         Native.Place(handle, TargetFrame());
     }
@@ -265,7 +282,7 @@ internal sealed class BarWindow : Window, IBarWindow
     {
         if (closed || dragging) return;
         // A monitor that is gone resolves to the nearest one left.
-        monitor = Native.MonitorAt(Frame.Center);
+        monitor = Native.MonitorAt(panel.Sphere?.Center ?? Frame.Center);
         Limits();
         Reposition();
     }
@@ -278,6 +295,7 @@ internal sealed class BarWindow : Window, IBarWindow
         pressed = view.Card.CaptureMouse();
         dragStart = Native.Cursor;
         dragFrame = Native.WindowRect(handle);
+        dragSphere = panel.Sphere;
         e.Handled = true;
     }
 
@@ -288,6 +306,7 @@ internal sealed class BarWindow : Window, IBarWindow
         if (!dragging && at.DistanceTo(dragStart) <= 3 * monitor.Scale) return;
         dragging = true;
         Native.MoveTo(handle, dragFrame.X + at.X - dragStart.X, dragFrame.Y + at.Y - dragStart.Y);
+        if (dragSphere is { } s) panel.OnSphereDragged?.Invoke(new(s.MidX + at.X - dragStart.X, s.MidY + at.Y - dragStart.Y), false);
     }
 
     private void Release(object? sender, MouseButtonEventArgs e)
@@ -303,6 +322,13 @@ internal sealed class BarWindow : Window, IBarWindow
     private void EndDrag()
     {
         dragging = false;
+        if (dragSphere is { } s)
+        {
+            var at = Native.Cursor;
+            panel.OnSphereDragged?.Invoke(new(s.MidX + at.X - dragStart.X, s.MidY + at.Y - dragStart.Y), true);
+            Reposition();
+            return;
+        }
         var from = Native.WindowRect(handle);
         var card = CardIn(from);
         monitor = Native.MonitorAt(card.Center);

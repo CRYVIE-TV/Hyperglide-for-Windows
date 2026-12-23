@@ -142,6 +142,26 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
     public bool IsCheckingModel => Model.CheckingModelId is not null || catalog.CheckingModelId is not null;
 
     public IPanelDelegate? Delegate { get; set; }
+
+    /// <summary>The square the sphere is drawn in, while the panel belongs beside it; null: the bar along the top. In pixels. Only the place
+    /// and the look change: what is shown, typed and asked stays.</summary>
+    public RectD? Sphere { get; private set; }
+    public void DockTo(RectD? sphere)
+    {
+        if (Sphere == sphere) return;
+        Sphere = sphere;
+        Window.Reposition();
+    }
+    /// <summary>The panel was dragged beside the sphere: where his middle belongs, and whether it was let go.</summary>
+    public Action<PointD, bool>? OnSphereDragged { get; set; }
+
+    /// <summary>Something the user should know now, also when nothing shows. Never over a question, a task or words being heard.</summary>
+    public void ShowNotice(string text)
+    {
+        if (HasPendingConfirmation || Model.IsListening || Model.SettlingTranscript is not null || Model.ClipStatus is not null) return;
+        if (Model.Phase.IsBusy) AgentActivity(text); else ShowResult(text, BarOutcome.Local, true);
+    }
+
     public bool IsVisible => Window.IsShown;
     public bool IsFocused => Window.HasKeyboard;
 

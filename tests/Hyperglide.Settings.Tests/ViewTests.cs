@@ -156,6 +156,33 @@ public partial class ViewTests
         }
         v.Detach();
     });
+    [Fact] public void TheInterfaceIsChosen() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services);
+        v.Select(SettingsSection.Behavior);
+        await Ui.Settle(); Lay(v);
+        Assert.Equal(InterfaceMode.Bar, b.Settings.Interface); // As before, until the user picks the other.
+        Assert.Contains(L10n.Tr("settings.behavior.bar_position"), Texts(v));
+        Find<RadioButton>(v, "interface.mode.Avatar")!.IsChecked = true;
+        await Ui.Settle(); Lay(v);
+        Assert.Equal(InterfaceMode.Avatar, b.Settings.Interface);
+        Assert.Contains(L10n.Tr("settings.sphere.side"), Texts(v));
+        Assert.Null(Find<System.Windows.Controls.Primitives.ToggleButton>(v, "sphere.on"));
+        Assert.DoesNotContain(L10n.Tr("settings.behavior.bar_position"), Texts(v));
+        await Turn(v, "sphere.stays");
+        Assert.False(b.Settings.AvatarStays); // On at first; the other mode keeps its own.
+        Assert.False(b.Settings.SphereStays);
+        foreach (var language in new[] { InterfaceLanguage.Polish, InterfaceLanguage.English })
+        {
+            L10n.SetSelection(language);
+            await Ui.Settle(); Lay(v, 640);
+            CheckShown(v, 640, $"interface {language}");
+        }
+        Find<RadioButton>(v, "interface.mode.Bar")!.IsChecked = true;
+        await Ui.Settle(); Lay(v);
+        Assert.Equal((InterfaceMode.Bar, false), (b.Settings.Interface, b.Settings.ShowSphere));
+        v.Detach();
+    });
     [Fact] public void ATestCallIsMadeAndItsOutcomeShown() => Ui.Run(async b =>
     {
         var v = new SettingsView(b.Services);

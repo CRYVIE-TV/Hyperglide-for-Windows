@@ -267,12 +267,17 @@ internal sealed class BarView : Grid
         bool pill = m.Surface == BarSurface.Listening && m.IsPushToTalkSession;
         double radius = pill && m.VoiceReply is null ? 27 : m.Surface == BarSurface.Resting ? RestingHeight / 2 : hybrid ? 24 : 22, width = m.Width;
         card.Background = Look.Card(hybrid);
-        card.BorderBrush = Look.Hairline(0.13);
+        // Beside the sphere it is lit by him.
+        card.BorderBrush = m.Dock is null ? Look.Hairline(0.13) : Look.Tint(Look.Accent, 0.55);
+        var glow = m.Dock is null ? (Color: Colors.Black, Depth: 5.0, Opacity: 0.5) : (Brand.Accent, 0, 0.42);
+        if (shadow.Effect is DropShadowEffect e && (e.Color, e.ShadowDepth) != (glow.Color, glow.Depth)) (e.Color, e.ShadowDepth, e.Opacity) = glow;
+        bool up = m.Dock?.Up == true;
+        card.VerticalAlignment = shadow.VerticalAlignment = up ? VerticalAlignment.Bottom : VerticalAlignment.Top;
         card.BorderThickness = new(1);
         card.CornerRadius = shadow.CornerRadius = new(radius);
-        var align = m.DisplayAnchor switch { BarAnchor.Leading => HorizontalAlignment.Left, BarAnchor.Trailing => HorizontalAlignment.Right, _ => HorizontalAlignment.Center };
+        var align = m.Dock is { } dock ? dock.Left ? HorizontalAlignment.Right : HorizontalAlignment.Left : m.DisplayAnchor switch { BarAnchor.Leading => HorizontalAlignment.Left, BarAnchor.Trailing => HorizontalAlignment.Right, _ => HorizontalAlignment.Center };
         card.HorizontalAlignment = shadow.HorizontalAlignment = align;
-        card.RenderTransformOrigin = shadow.RenderTransformOrigin = new(align switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 }, 0);
+        card.RenderTransformOrigin = shadow.RenderTransformOrigin = new(align switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 }, up ? 1 : 0);
         shadow.Visibility = Look.HighContrast ? Visibility.Collapsed : Visibility.Visible;
         stack.Width = width - 2;
         stack.Margin = default;
