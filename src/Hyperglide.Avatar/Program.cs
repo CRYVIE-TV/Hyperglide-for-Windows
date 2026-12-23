@@ -59,22 +59,23 @@ internal static partial class Program
 /// <summary>Sphere, window and messages together.</summary>
 internal sealed class Sphere : IDisposable
 {
-    public const int DefaultSide = 300;
-    private const double Margin = 12, CtrlEvery = 0.08, ScreensEvery = 2, DodgeSeconds = 6;
+    private const double CtrlEvery = 0.08, ClickEvery = 0.03, ScreensEvery = 2, DodgeSeconds = 6, HandsOff = 2;
     private readonly Overlay overlay;
     private readonly Caption caption;
     private readonly Orb orb = new();
     private readonly Action<AvatarMessage> tell;
     private AvatarMessage look = new() { Kind = "look" };
-    private Overlay.Screen? screen;
-    private double nextFrame, nextCtrl, nextScreens, dodgeUntil;
+    private SpherePlace.Screen? screen;
+    private double nextFrame, nextCtrl, nextScreens, dodgeUntil, handsOffUntil;
+    private bool busy;
     private int sound = -1;
 
     public Sphere(Renderer renderer, Action<AvatarMessage> tell)
     {
         (this.tell, caption) = (tell, renderer.Caption);
-        overlay = new(renderer) { OnMoved = Moved };
+        overlay = new(renderer) { OnMoved = Moved, OnDragged = TellWhere, OnClicked = () => Tell(new() { Kind = "clicked" }) };
         Place();
+        overlay.Draw(orb.Step(Program.Now, overlay.Size.Width, overlay.Size.Height)); // Unseen: graphics that can't do it fail before he is said to be ready.
     }
     public void Tell(AvatarMessage m) => tell(m);
     public void Dispose() => overlay.Dispose();
@@ -85,11 +86,12 @@ internal sealed class Sphere : IDisposable
         switch (m.Kind)
         {
             case "look":
+                if ((look.X, look.Y, look.Screen) != (m.X, m.Y, m.Screen)) dodgeUntil = 0; // Put somewhere.
                 look = m;
                 (orb.Visible, orb.Stays, orb.Calm, orb.Opacity) = (m.Visible ?? true, m.Stays ?? false, m.Calm ?? false, (float)Math.Clamp(m.Opacity ?? 1, 0.2, 1));
                 Place();
                 break;
-            case "mood": orb.SetMood(m.Mood ?? AvatarMood.Waiting, now); caption.Text = m.Caption; break;
+            case "mood": orb.SetMood(m.Mood ?? AvatarMood.Waiting, now); caption.Text = m.Caption; busy = m.Busy ?? false; break;
             case "sound" when m.Shape is { } shape && shape.Length % SoundShape.Values == 0: sound = m.Sound ?? 0; orb.Say(new(shape), now + 0.06); break;
             case "clock" when m.Sound == sound && m.At is { } at: orb.Heard(at, now); break;
             case "hush": sound = -1; orb.Hush(); break;
@@ -101,6 +103,8 @@ internal sealed class Sphere : IDisposable
     /// <summary>Something is clicked there: he looks at it, and when he stands in the way he goes to the other side for a moment.</summary>
     private void Point(int x, int y, double now)
     {
+        handsOffUntil = now + HandsOff;
+        overlay.WatchPointer(false, false); // The click is meant for what is under him.
         if (screen is not { } s) return;
         var (left, top) = Corner(false);
         var (width, height) = overlay.Size;
@@ -113,38 +117,33 @@ internal sealed class Sphere : IDisposable
 
     private void Place()
     {
-        var all = Overlay.Screens();
-        screen = all.FirstOrDefault(s => s.Name == look.Screen) ?? all.FirstOrDefault(s => s.IsMain) ?? all.FirstOrDefault();
+        screen = SpherePlace.Find(SpherePlace.Screens(), look.Screen);
         if (screen is null) return;
-        int side = (int)Math.Round(Math.Clamp(look.Side ?? DefaultSide, 120, 900) * screen.Scale);
-        side = placed = Math.Min(side, Math.Min(screen.Bottom - screen.Top, screen.Right - screen.Left));
+        int side = placed = SpherePlace.Side(screen, look.Side);
         var (x, y) = Corner(Program.Now < dodgeUntil);
         overlay.Place(x, y, side, side);
+        TellWhere();
     }
     private int placed;
 
     /// <summary>The upper left corner of the window; aside: mirrored to the other half of the screen.</summary>
-    private (int X, int Y) Corner(bool aside) => Corner(screen!, placed, look.X, look.Y, aside);
-    internal static (int X, int Y) Corner(Overlay.Screen s, int side, double? x, double? y, bool aside)
+    private (int X, int Y) Corner(bool aside) => SpherePlace.Corner(screen!, placed, look.X, look.Y, aside);
+
+    /// <summary>For the panel beside him.</summary>
+    private void TellWhere()
     {
-        double margin = Margin * s.Scale;
-        double middleX = x is { } px ? s.Left + px * (s.Right - s.Left) : s.Right - margin - side / 2.0;
-        double middleY = y is { } py ? s.Top + py * (s.Bottom - s.Top) : s.Bottom - margin - side / 2.0;
-        if (aside)
-        {
-            double mirrored = s.Left + s.Right - middleX;
-            // In the middle of the screen the other half is the same place.
-            middleX = Math.Abs(mirrored - middleX) > side ? mirrored : s.Left + margin + side / 2.0;
-        }
-        return ((int)Math.Round(Math.Clamp(middleX - side / 2.0, s.Left, Math.Max(s.Left, s.Right - side))), (int)Math.Round(Math.Clamp(middleY - side / 2.0, s.Top, Math.Max(s.Top, s.Bottom - side))));
+        var at = overlay.Frame;
+        if (at == told) return;
+        told = at;
+        Tell(new() { Kind = "at", X = at.X, Y = at.Y, Side = (int)at.Width });
     }
+    private RectD told;
 
     private void Moved(int x, int y)
     {
         dodgeUntil = 0;
-        var s = Overlay.Screens().FirstOrDefault(s => x >= s.Left && x < s.Right && y >= s.Top && y < s.Bottom) ?? screen;
-        if (s is null) return;
-        look = look with { Screen = s.Name, X = Math.Round((double)(x - s.Left) / (s.Right - s.Left), 4), Y = Math.Round((double)(y - s.Top) / (s.Bottom - s.Top), 4) };
+        if (SpherePlace.Share(SpherePlace.Screens(), x, y) is not { } at) return;
+        look = look with { Screen = at.Screen, X = at.X, Y = at.Y };
         Place();
         Tell(new() { Kind = "moved", Screen = look.Screen, X = look.X, Y = look.Y });
     }
@@ -155,7 +154,13 @@ internal sealed class Sphere : IDisposable
         double now = Program.Now;
         int rate = orb.FramesPerSecond(now);
         if (rate == 0) { overlay.Show(false); nextFrame = 0; return -1; }
-        if (now >= nextCtrl) { overlay.WatchCtrl(orb.Mood is not (AvatarMood.Working or AvatarMood.Thinking)); nextCtrl = now + CtrlEvery; }
+        if (now >= nextCtrl)
+        {
+            bool click = look.Click ?? false;
+            // Also when he speaks or listens meanwhile, what is clicked may be clicked for the user.
+            overlay.WatchPointer(!busy && now >= handsOffUntil && orb.Mood is not (AvatarMood.Working or AvatarMood.Thinking), click);
+            nextCtrl = now + (click ? ClickEvery : CtrlEvery);
+        }
         if (now >= nextScreens) { if (dodgeUntil != 0 && now >= dodgeUntil) dodgeUntil = 0; Place(); nextScreens = now + ScreensEvery; } // The taskbar or the screens may have changed.
         if (now >= nextFrame)
         {

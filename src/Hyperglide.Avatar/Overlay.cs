@@ -5,7 +5,8 @@ using Vortice.DXGI;
 namespace Hyperglide.Avatar;
 
 /// <summary>His window: only its own light, over everything, without a place in the taskbar. Clicks go through it, it never takes the
-/// keyboard, and pictures of the screen leave it out. With Ctrl held it can be dragged.</summary>
+/// keyboard, and pictures of the screen leave it out. With Ctrl held it can be dragged; where he has a panel beside him, his middle takes
+/// clicks and can be dragged without it.</summary>
 internal sealed unsafe partial class Overlay : IDisposable
 {
     private const uint Popup = 0x80000000;
@@ -21,10 +22,14 @@ internal sealed unsafe partial class Overlay : IDisposable
     private readonly nint window;
     private int width = 8, height = 8;
     private (int X, int Y)? grabbed;
-    private bool shown;
+    private Point pressedAt;
+    private bool shown, isDragged, withCtrl;
 
     /// <summary>He was put somewhere else: the middle of the window on the screen.</summary>
     public Action<int, int>? OnMoved { get; set; }
+    /// <summary>While he is being dragged.</summary>
+    public Action? OnDragged { get; set; }
+    public Action? OnClicked { get; set; }
     public Action? OnClosed { get; set; }
     public nint Handle => window;
 
@@ -96,15 +101,19 @@ internal sealed unsafe partial class Overlay : IDisposable
 
     /// <summary>With Ctrl held and the pointer over him he can be taken hold of.</summary>
     /// <param name="mayGrab">Not while something is being clicked for the user: Ctrl may be part of it.</param>
-    public void WatchCtrl(bool mayGrab)
+    /// <param name="takesClicks">His middle can be clicked and dragged without Ctrl.</param>
+    public void WatchPointer(bool mayGrab, bool takesClicks)
     {
         if (!shown || grabbed is not null) return;
         GetCursorPos(out var at);
         GetWindowRect(window, out var r);
-        bool free = mayGrab && GetAsyncKeyState(0x11) < 0 && at.X >= r.Left && at.X < r.Right && at.Y >= r.Top && at.Y < r.Bottom;
+        bool inside = at.X >= r.Left && at.X < r.Right && at.Y >= r.Top && at.Y < r.Bottom;
+        bool free = mayGrab && inside && (GetAsyncKeyState(0x11) < 0 || takesClicks && InMiddle(at.X - (r.Left + r.Right) / 2.0, at.Y - (r.Top + r.Bottom) / 2.0, width));
         int style = GetWindowLongW(window, -20), next = free ? style & ~Transparent : style | Transparent;
         if (next != style) SetWindowLongW(window, -20, next);
     }
+
+    internal static bool InMiddle(double x, double y, int side) => x * x + y * y <= Math.Pow(SpherePlace.Clickable * side, 2);
 
     private nint? Handles(uint message, nint w, nint l)
     {
@@ -114,14 +123,23 @@ internal sealed unsafe partial class Overlay : IDisposable
             case 0x201: // Pressed.
                 GetCursorPos(out var at);
                 GetWindowRect(window, out var r);
-                grabbed = (at.X - r.Left, at.Y - r.Top);
+                (grabbed, pressedAt, isDragged, withCtrl) = ((at.X - r.Left, at.Y - r.Top), at, false, GetAsyncKeyState(0x11) < 0);
                 SetCapture(window);
                 return 0;
             case 0x200 when grabbed is { } g: // Moved.
                 GetCursorPos(out var to);
+                if (!isDragged && Math.Abs(to.X - pressedAt.X) + Math.Abs(to.Y - pressedAt.Y) < 6) return 0;
+                isDragged = true;
                 SetWindowPos(window, 0, to.X - g.X, to.Y - g.Y, 0, 0, 0x10 | 0x1 | 0x4 | 0x200);
+                OnDragged?.Invoke();
                 return 0;
-            case 0x202 or 0x215 when grabbed is not null: Release(); return 0; // Let go, or taken away.
+            case 0x202 or 0x215 when grabbed is not null: // Let go, or taken away.
+                bool clicked = message == 0x202 && !isDragged && !withCtrl;
+                Release();
+                if (!clicked) return 0;
+                AllowSetForegroundWindow(uint.MaxValue); // The click came here, but the keyboard is for Hyperglide's panel.
+                OnClicked?.Invoke();
+                return 0;
             case 0x10: OnClosed?.Invoke(); return 0;
         }
         return null;
@@ -130,9 +148,13 @@ internal sealed unsafe partial class Overlay : IDisposable
     {
         grabbed = null;
         ReleaseCapture();
-        GetWindowRect(window, out var r);
-        OnMoved?.Invoke((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
+        if (!isDragged) return;
+        isDragged = false;
+        var r = Frame;
+        OnMoved?.Invoke((int)r.MidX, (int)r.MidY);
     }
+    /// <summary>Where the window is now.</summary>
+    public RectD Frame { get { GetWindowRect(window, out var r); return new(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top); } }
 
     public void Dispose()
     {
@@ -153,32 +175,11 @@ internal sealed unsafe partial class Overlay : IDisposable
         return true;
     }
 
-    internal sealed record Screen(string Name, int Left, int Top, int Right, int Bottom, double Scale, bool IsMain);
-    /// <summary>The free area of each screen, without the taskbar.</summary>
-    public static IReadOnlyList<Screen> Screens()
-    {
-        var all = new List<Screen>();
-        MonitorProcedure add = (monitor, _, _, _) =>
-        {
-            var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
-            if (GetMonitorInfoW(monitor, &info) == 0) return 1;
-            uint dpi = 96;
-            _ = GetDpiForMonitor(monitor, 0, out dpi, out _);
-            all.Add(new(new string(info.Name), info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom, dpi / 96.0, (info.Flags & 1) != 0));
-            return 1;
-        };
-        EnumDisplayMonitors(0, 0, Marshal.GetFunctionPointerForDelegate(add), 0);
-        GC.KeepAlive(add);
-        return all;
-    }
-
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate nint WindowProcedure(nint window, uint message, nint w, nint l);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate int MonitorProcedure(nint monitor, nint dc, nint rect, nint data);
     [StructLayout(LayoutKind.Sequential)] private struct WindowClass { public int Size, Style; public nint Procedure; public int ClassExtra, WindowExtra; public nint Instance, Icon, Cursor, Background; public char* Menu, Name; public nint SmallIcon; }
     [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct Message { public nint Window; public uint Id; public nint W, L; public uint Time; public Point At; public uint Private; }
-    [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; public fixed char Name[32]; }
     [LibraryImport("kernel32")] private static partial nint GetModuleHandleW(nint name);
     [LibraryImport("user32")] private static partial ushort RegisterClassExW(WindowClass* c);
     [LibraryImport("user32", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)] private static partial nint CreateWindowExW(int ex, string name, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint data);
@@ -196,10 +197,8 @@ internal sealed unsafe partial class Overlay : IDisposable
     [LibraryImport("user32")] private static partial short GetAsyncKeyState(int key);
     [LibraryImport("user32")] private static partial nint SetCapture(nint h);
     [LibraryImport("user32")] private static partial int ReleaseCapture();
+    [LibraryImport("user32")] private static partial int AllowSetForegroundWindow(uint process);
     [LibraryImport("user32")] private static partial uint MsgWaitForMultipleObjectsEx(uint count, nint handles, uint milliseconds, uint wake, uint flags);
     [LibraryImport("user32")] private static partial int PeekMessageW(out Message m, nint h, uint min, uint max, uint remove);
     [LibraryImport("user32")] private static partial nint DispatchMessageW(in Message m);
-    [LibraryImport("user32")] private static partial int EnumDisplayMonitors(nint dc, nint clip, nint each, nint data);
-    [LibraryImport("user32")] private static partial int GetMonitorInfoW(nint monitor, MonitorInfo* info);
-    [LibraryImport("shcore")] private static partial int GetDpiForMonitor(nint monitor, int kind, out uint x, out uint y);
 }

@@ -5,25 +5,31 @@ namespace Hyperglide.Avatar;
 
 /// <summary>The program that draws the sphere, seen from Hyperglide: started while it is wanted, started again when it fails, given up when
 /// it keeps failing. Nothing here waits for it, so a sphere that hangs or crashes is never noticed anywhere else. Any thread.</summary>
-public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<TimeSpan>? pauses = null) : IDisposable
+public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<TimeSpan>? pauses = null, TimeSpan? readyWithin = null) : IDisposable
 {
     /// <summary>Before each new start after a failure. After the last one it is left alone until it is switched on again.</summary>
     private readonly IReadOnlyList<TimeSpan> pauses = pauses ?? [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1)];
     /// <summary>After this long the failures before don't count any more.</summary>
     private static readonly TimeSpan Steady = TimeSpan.FromMinutes(5), TimeToEnd = TimeSpan.FromSeconds(2);
+    /// <summary>One that says nothing by then hangs. Long, for right after signing in to Windows everything is slow.</summary>
+    private readonly TimeSpan readyWithin = readyWithin ?? TimeSpan.FromSeconds(20);
     private const int MostWaiting = 200;
     private readonly Lock gate = new();
     private Run? run;
     private Timer? again;
     private int failures;
-    private bool wanted, disposed, givenUp;
+    private bool wanted, disposed, givenUp, failing;
     private AvatarMessage? look, mood;
 
-    private sealed record Run(Process Process, Channel<string> Lines, long Began);
+    private sealed record Run(Process Process, Channel<string> Lines, long Began) { public bool IsReady; }
 
     /// <summary>What he tells: that he is there, or was put somewhere else. Any thread.</summary>
     public event Action<AvatarMessage>? Received;
     public event Action<string>? Failed;
+    /// <summary>He can't be shown: he ended, hangs or won't start, and hasn't come back yet. Something else must stand in for him.</summary>
+    public bool IsFailing { get { lock (gate) return failing; } }
+    /// <summary>IsFailing changed. Any thread.</summary>
+    public event Action? FailingChanged;
     public bool IsRunning { get { lock (gate) return run is not null; } }
     public int? ProcessId { get { lock (gate) return run?.Process.Id; } }
 
@@ -34,7 +40,21 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
     });
 
     /// <summary>The user switched him on: failures before don't count.</summary>
-    public void TryAnew() { lock (gate) (failures, givenUp) = (0, false); }
+    public void TryAnew()
+    {
+        lock (gate)
+        {
+            (failures, givenUp) = (0, false);
+            SetFailing(false);
+        }
+    }
+    /// <summary>Under the lock; told outside it.</summary>
+    private void SetFailing(bool on)
+    {
+        if (failing == on) return;
+        failing = on;
+        _ = Task.Run(() => FailingChanged?.Invoke());
+    }
 
     /// <summary>Also said when a game begins or ends, so one that was given up stays so.</summary>
     public void Want(bool on)
@@ -76,7 +96,11 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
         process.OutputDataReceived += (_, e) =>
         {
             if (e.Data is not { } line || AvatarMessage.Parse(line) is not { } m) return;
-            lock (gate) if (run != now) return;
+            lock (gate)
+            {
+                if (run != now) return;
+                if (m.Kind == "ready") { now.IsReady = true; SetFailing(false); }
+            }
             Received?.Invoke(m);
         };
         process.ErrorDataReceived += (_, _) => { }; // Read, so that it never fills up.
@@ -86,6 +110,7 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
         if (mood is not null) lines.Writer.TryWrite(mood.ToLine());
         _ = WriteAsync(now);
         _ = WatchAsync(now);
+        _ = EndIfSilentAsync(now);
     }
 
     private static async Task WriteAsync(Run run)
@@ -100,6 +125,14 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
             }
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or ObjectDisposedException) { } // He is gone; WatchAsync sees to it.
+    }
+
+    private async Task EndIfSilentAsync(Run started)
+    {
+        await Task.Delay(readyWithin).ConfigureAwait(false);
+        lock (gate) if (run != started || started.IsReady) return;
+        try { started.Process.Kill(true); } // WatchAsync sees to the rest.
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { }
     }
 
     private async Task WatchAsync(Run ended)
@@ -123,6 +156,7 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
     private void Over(Run? ended, string why)
     {
         if (!wanted || disposed) return;
+        SetFailing(true);
         if (ended is not null && Environment.TickCount64 - ended.Began > Steady.TotalMilliseconds) failures = 0;
         if (failures >= pauses.Count) { givenUp = true; return; }
         again?.Dispose();

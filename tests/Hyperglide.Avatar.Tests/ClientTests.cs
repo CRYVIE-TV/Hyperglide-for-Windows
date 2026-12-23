@@ -65,9 +65,12 @@ public class SphereProcessTests
         Assert.False(sphere.IsRunning);
         sphere.Want(true);
         await Until(() => ready == 1);
+        Assert.False(sphere.IsFailing);
         int first = sphere.ProcessId!.Value;
         using (var p = Process.GetProcessById(first)) p.Kill(); // As a crash would.
+        await Until(() => sphere.IsFailing); // Until he is back something else stands in for him.
         await Until(() => ready == 2);
+        Assert.False(sphere.IsFailing);
         int second = sphere.ProcessId!.Value;
         Assert.NotEqual(first, second);
         Assert.Equal(1, failed);
@@ -92,12 +95,42 @@ public class SphereProcessTests
         Assert.Equal(3, starts);
         sphere.Want(false);
         sphere.Want(true); // After a game he stays given up.
+        Assert.True(sphere.IsFailing);
         await Task.Delay(300);
         Assert.Equal(3, starts);
         sphere.Want(false);
         sphere.TryAnew(); // Switched on by the user he is tried anew.
         sphere.Want(true);
         await Until(() => starts > 3);
+    }
+
+    [Fact]
+    public async Task One_that_hangs_is_ended_and_counts_as_failed()
+    {
+        int changes = 0;
+        using var sphere = new SphereProcess(() => new("ping", "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true },
+            [], TimeSpan.FromMilliseconds(300));
+        sphere.FailingChanged += () => Interlocked.Increment(ref changes);
+        sphere.Want(true);
+        await Until(() => sphere.ProcessId is not null);
+        int pid = sphere.ProcessId!.Value;
+        Assert.False(sphere.IsFailing); // Still starting.
+        await Until(() => sphere.IsFailing && changes == 1);
+        await Until(() => !Lives(pid), 5);
+        sphere.TryAnew();
+        Assert.False(sphere.IsFailing);
+    }
+
+    [Fact]
+    public async Task He_tells_where_he_is()
+    {
+        var at = new System.Collections.Concurrent.ConcurrentQueue<AvatarMessage>();
+        using var sphere = new SphereProcess(Real);
+        sphere.Received += m => { if (m.Kind == "at") at.Enqueue(m); };
+        sphere.Send(new() { Kind = "look", Visible = false, Side = 200, X = 0.5, Y = 0.5 });
+        sphere.Want(true);
+        var wanted = SpherePlace.Now(200, 0.5, 0.5, null)!.Value;
+        await Until(() => at.LastOrDefault() is { } m && new RectD(m.X!.Value, m.Y!.Value, m.Side!.Value, m.Side.Value) == wanted);
     }
 
     [Fact]

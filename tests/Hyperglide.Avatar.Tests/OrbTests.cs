@@ -131,28 +131,44 @@ public class OrbTests
 
 public class PlaceTests
 {
-    private static readonly Overlay.Screen Main = new("A", 0, 0, 2560, 1392, 1, true), Left = new("B", -1920, 0, 0, 1040, 1, false);
+    private static readonly SpherePlace.Screen Main = new("A", 0, 0, 2560, 1392, 1, true), Left = new("B", -1920, 0, 0, 1040, 1, false);
 
     [Fact]
     public void Lower_right_corner_unless_told_otherwise()
     {
-        Assert.Equal((2560 - 300 - 12, 1392 - 300 - 12), Sphere.Corner(Main, 300, null, null, false));
-        Assert.Equal((-1920 + 960 - 150, 520 - 150), Sphere.Corner(Left, 300, 0.5, 0.5, false));
+        Assert.Equal((2560 - 300 - 12, 1392 - 300 - 12), SpherePlace.Corner(Main, 300, null, null, false));
+        Assert.Equal((-1920 + 960 - 150, 520 - 150), SpherePlace.Corner(Left, 300, 0.5, 0.5, false));
     }
 
     [Fact]
     public void Never_outside_the_screen()
     {
-        Assert.Equal((0, 0), Sphere.Corner(Main, 300, -3, 0, false));
-        Assert.Equal((2560 - 300, 1392 - 300), Sphere.Corner(Main, 300, 1, 9, false));
-        Assert.Equal((0, 0), Sphere.Corner(Main, 3000, 0.5, 0.5, false));
+        Assert.Equal((0, 0), SpherePlace.Corner(Main, 300, -3, 0, false));
+        Assert.Equal((2560 - 300, 1392 - 300), SpherePlace.Corner(Main, 300, 1, 9, false));
+        Assert.Equal((0, 0), SpherePlace.Corner(Main, 3000, 0.5, 0.5, false));
+    }
+
+    [Fact]
+    public void A_point_belongs_to_the_screen_under_it_or_the_nearest()
+    {
+        Assert.Equal(("B", 0.5, 0.5), SpherePlace.Share([Main, Left], -960, 520));
+        Assert.Equal(("A", 0.5, 1.0), SpherePlace.Share([Main, Left], 1280, 1500)); // Over the taskbar.
+        Assert.Null(SpherePlace.Share([], 1, 1));
+        Assert.Equal("A", SpherePlace.Find([Left, Main], "gone")!.Name);
+    }
+
+    [Fact]
+    public void Only_his_middle_takes_a_click()
+    {
+        Assert.True(Overlay.InMiddle(60, -60, 300));
+        Assert.False(Overlay.InMiddle(100, 100, 300)); // Glow only.
     }
 
     [Theory]
     [InlineData(null)] [InlineData(0.5)] [InlineData(0.05)]
     public void Aside_he_is_out_of_the_way(double? x)
     {
-        int here = Sphere.Corner(Main, 300, x, null, false).X, there = Sphere.Corner(Main, 300, x, null, true).X;
+        int here = SpherePlace.Corner(Main, 300, x, null, false).X, there = SpherePlace.Corner(Main, 300, x, null, true).X;
         Assert.True(Math.Abs(here - there) >= 300);
     }
 }

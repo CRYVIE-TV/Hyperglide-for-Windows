@@ -10,7 +10,8 @@ public enum AvatarMood { Waiting, Listening, Thinking, Working, Speaking, Asking
 public sealed record AvatarMessage
 {
     /// <summary>"look": how and where it is shown. "mood". "sound": how the next sound swells. "clock": how far that sound is.
-    /// "hush": the sound was cut off. "point": where something is clicked. Back: "ready", "moved".</summary>
+    /// "hush": the sound was cut off. "point": where something is clicked. Back: "ready"; "at": the square he is drawn in,
+    /// in pixels; "moved": where he was put; "clicked".</summary>
     public required string Kind { get; init; }
     public AvatarMood? Mood { get; init; }
     /// <summary>A few fixed words under the sphere, so that a state never shows by colour alone.</summary>
@@ -18,6 +19,10 @@ public sealed record AvatarMessage
     public bool? Visible { get; init; }
     /// <summary>Also there while nothing happens.</summary>
     public bool? Stays { get; init; }
+    /// <summary>His middle takes clicks: a panel belongs to him.</summary>
+    public bool? Click { get; init; }
+    /// <summary>With a mood: something is being done on the screen for the user, whatever the mood shows.</summary>
+    public bool? Busy { get; init; }
     public bool? Calm { get; init; }
     public double? Opacity { get; init; }
     /// <summary>Width and height in units of 1/96 inch.</summary>
