@@ -23,6 +23,7 @@ To nieoficjalny port (C#, WPF) programu [Hyperglide](https://github.com/Szewowsk
 - **Mówi jak Jarvis.** Włączysz to w Ustawienia › Głos: odpowiedzi, pytania i błędy czyta po angielsku spokojny brytyjski kamerdyner. Mówić do niego możesz po polsku. Głos jest syntetyczny, powstaje na Twoim komputerze i nie jest kopią głosu aktora z filmu.
 - **Pamięta, jeśli chcesz.** Włącz pamięć rozmów w Ustawienia › Zachowanie: po ponownym uruchomieniu wie, o czym ostatnio rozmawialiście. Zapis jest zaszyfrowany, zostaje na Twoim komputerze i nie zawiera treści ekranu.
 - **Działa bez rąk, jeśli chcesz.** Powiedz „Jarvis, otwórz Notatnik”, a na pytania odpowiadaj głosem: „tak” albo „nie”. Potem po prostu rozmawiaj dalej, bez wołania, aż do minuty ciszy albo słów „to wszystko”. Gdy wejdziesz mu w słowo, zamilknie i posłucha, a praca pobiegnie dalej. Wszystko to jest wyłączone, dopóki nie włączysz tego w Ustawienia › Głos. Przy włączonym „Jarvis” mikrofon działa cały czas; dźwięk jest rozpoznawany na Twoim komputerze, nie jest zapisywany ani wysyłany.
+- **Może mieszkać na pulpicie.** Włącz kulę w Ustawienia › Zachowanie: pierścienie światła rozsuwają się, gdy Jarvis słucha, wirują, gdy pracuje, i pulsują z jego głosem. Kliknięcia przez nią przechodzą, nagrania jej nie zawierają, a przy grach i filmach na pełnym ekranie znika.
 - **Znajdzie Cię, gdy Cię nie ma.** Rozmawiasz z Jarvisem z telefonu przez prywatną stronę (Tailscale, nigdy publicznie w internecie), a ryzykowne kroki zatwierdzasz tam przyciskiem. Gdy zadanie się nie uda, coś czeka na decyzję, dysk jest prawie pełny albo karta graficzna się przegrzewa, dzwoni na telefon przez darmowe konto Linphone; drobniejsze sprawy przychodzą jako powiadomienie. Obowiązują godziny ciszy i limity. Powiedz „zadzwoń, gdy skończysz”, a zadzwoni i tak. Wszystko jest wyłączone, dopóki nie skonfigurujesz tego w Ustawienia › Telefon.
 - **Rozmawia przez telefon.** Gdy Jarvis dzwoni przez Linphone, możesz mówić do niego i słyszeć odpowiedzi w tym samym połączeniu. Ryzykowny krok zatwierdza tylko kod rozmowy wpisany na klawiaturze telefonu, nigdy samo „tak”; zdania o hasłach i kodach są pomijane. Wyłączone, dopóki nie włączysz tego w Ustawienia › Telefon.
 - **Nie staje na limicie.** Gdy skończy się limit Claude, zadanie może dokończyć inne skonfigurowane AI (np. Codex): dostaje listę wykonanych kroków, nie powtarza ich i o zgodę pyta od nowa. Po odnowieniu limitu Hyperglide wraca do Claude. Wyłączone, dopóki nie włączysz tego w Ustawienia › AI.
@@ -53,7 +54,7 @@ cd hyperglide-For-Windows
 pwsh packaging/build.ps1
 ```
 
-1. Uruchom pobrany `Hyperglide-0.14.0-setup.exe` (własna kompilacja jest w `artifacts\release`). Instaluje się tylko dla Ciebie, bez uprawnień administratora. Plik nie jest podpisany cyfrowo, więc SmartScreen może ostrzec.
+1. Uruchom pobrany `Hyperglide-<wersja>-setup.exe` (własna kompilacja jest w `artifacts\release`). Instaluje się tylko dla Ciebie, bez uprawnień administratora. Plik nie jest podpisany cyfrowo, więc SmartScreen może ostrzec.
 2. W kreatorze wybierz AI. Claude Code i Codex używają kont, na których są już zalogowane w terminalu.
 3. Jeśli chcesz mówić, pobierz model mowy (Parakeet, ok. 670 MB).
 

@@ -27,6 +27,7 @@ This is an unofficial Windows port, in C# and WPF, of [Hyperglide](https://githu
 - **Talks like Jarvis.** Turn it on in Settings › Voice: replies, questions and errors are read aloud by a calm British butler, in English. The voice is synthetic, made on your PC, and isn't a copy of the film actor's.
 - **Remembers, if you like.** Turn on conversation memory in Settings › Behavior: after a restart it knows what you last talked about. Encrypted, on your PC, never the screen’s contents.
 - **Hands-free, if you like.** Say “Jarvis, open Notepad”, and answer its questions with a spoken “yes” or “no”. After that, just keep talking: no name needed until a minute of silence or “that’s all”. Talk over Jarvis and he stops to listen while his work goes on. All of this is off until you turn them on in Settings › Voice. While “Jarvis” is on, the microphone stays open; the sound is recognized on your PC and never saved or sent.
+- **Lives on your desktop, if you like.** Turn on the sphere in Settings › Behavior: rings of light that open when Jarvis listens, spin while he works and pulse with his voice. Clicks go through it, recordings leave it out, and it leaves for full-screen games and films.
 - **Reaches you when you are away.** Talk to Jarvis from your phone over a private page (Tailscale, never on the public internet) and approve risky steps with a button there. When a task fails, a decision is waiting, a disk is nearly full or the graphics card overheats, he rings your phone through a free Linphone account; smaller things come as a notification. Quiet hours and limits apply. Say “call me when you’re done” to be called anyway. All of it is off until you set it up in Settings › Phone.
 - **Talks on the phone.** When Jarvis calls you over Linphone, you can speak to him in that call and hear his answers. A risky step is approved only by a call code on the phone’s keypad, never by a spoken yes; sentences about passwords and codes are left out. Off until you turn it on in Settings › Phone.
 - **Doesn’t stop at a limit.** When Claude’s plan is used up, another AI you have set up (Codex, for example) can finish the task: it gets the list of steps already done, doesn’t repeat them and asks for approval anew. Once the plan is renewed, Hyperglide goes back to Claude. Off until you turn it on in Settings › AI.
@@ -58,7 +59,7 @@ cd hyperglide-For-Windows
 pwsh packaging/build.ps1
 ```
 
-1. Run the downloaded `Hyperglide-0.14.0-setup.exe` (your own build is in `artifacts\release`). It installs for you only, without administrator rights. The file isn't signed, so SmartScreen may warn you.
+1. Run the downloaded `Hyperglide-<version>-setup.exe` (your own build is in `artifacts\release`). It installs for you only, without administrator rights. The file isn't signed, so SmartScreen may warn you.
 2. Choose your AI in the setup window. Claude Code and Codex use the account you are signed in to in the terminal.
 3. Download a speech model if you want to talk (Parakeet, about 670 MB).
 

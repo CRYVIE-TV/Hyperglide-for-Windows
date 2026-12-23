@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0
+
+- Jarvis on the desktop: a sphere of light that listens, works, asks and pulses with his voice. Off until you turn it on in Settings › Behavior. It lets clicks through, stays out of recordings and leaves for games and films in full screen.
+- Fixed Settings › Voice crashing after an update of Windows Terminal took a font away.
+- Picking another microphone in Windows or SteelSeries Sonar is now pointed out when Hyperglide is set to a certain one, with a button to follow Windows. Switching or losing a microphone no longer ends what you were saying.
+- Echo suppression also hears Sonar's separate outputs.
+- A window that keeps failing is closed instead of filling the log.
+
 ## 0.14.0 - 2026-12-23
 
 First public release with a ready-made installer.
