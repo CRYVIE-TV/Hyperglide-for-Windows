@@ -14,7 +14,7 @@ internal static partial class SpokenText
     {
         List<string> pieces = [];
         var piece = "";
-        text = Degrees().Replace(text, language.StartsWith("pl") ? " stopni" : " degrees");
+        text = Degrees().Replace(text, m => (language.StartsWith("pl") ? " stopni" : " degrees") + (m.Groups[1].Success ? " " : ""));
         foreach (var raw in Clean(text).Split('\n'))
         {
             var line = raw.Trim();
@@ -58,6 +58,7 @@ internal static partial class SpokenText
     [GeneratedRegex(@"(?<=[.!?…][""”»)]?)\s+(?=[\p{Lu}\d„“""«(])")] private static partial Regex SentenceEnd();
     [GeneratedRegex(@"\[([^\]]+)\]\([^)]+\)")] private static partial Regex Link();
     [GeneratedRegex(@"https?://(?:www\.)?([^\s/?#]+)[^\s,;)]*")] private static partial Regex Address();
-    [GeneratedRegex(@"\s?°\s?C?\b")] private static partial Regex Degrees();
+    /// <summary>The group tells that a letter follows ("20°F").</summary>
+    [GeneratedRegex(@"\s?°(?:\s?C\b)?((?=\p{L}))?")] private static partial Regex Degrees();
     [GeneratedRegex(@"[^\S\n]+")] private static partial Regex Spaces();
 }

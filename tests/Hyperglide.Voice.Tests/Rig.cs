@@ -109,6 +109,7 @@ internal sealed class Rig : IDisposable
     public readonly AppSettings Settings = new(null) { VoiceLocale = "pl-PL", VoiceAccuracy = VoiceAccuracy.ParakeetV3 };
     public readonly VoiceModelStore Store;
     public readonly SpeechListener Speech;
+    public readonly SpeechEnvironment Environment;
     public readonly PerfTrace Perf;
     public readonly FakeQueue Queue = new();
     public readonly List<(string Text, double At)> Sent = [];
@@ -157,7 +158,7 @@ internal sealed class Rig : IDisposable
             Loader = (_, _) => loads ? Task.FromResult<IVoiceEngine>(new FakeEngine(Decode)) : never.Task,
         });
         Perf = new(PerfFile, isEnabled: () => true, now: () => (long)(Clock.Now * 1e9));
-        Speech = new(Settings, Store, new SpeechEnvironment
+        Environment = new SpeechEnvironment
         {
             OpenMicrophone = (_, sink, wanted) =>
             {
@@ -169,7 +170,8 @@ internal sealed class Rig : IDisposable
             },
             MicrophoneAllowed = () => MicrophoneAllowed, MicrophoneQueue = Queue, Now = () => Clock.Now, Sleep = Clock.Sleep, Perf = Perf,
             MakeLiveWords = realLive ? null : (_, _) => live = new() { Now = () => Clock.Now },
-        }, speaker, away);
+        };
+        Speech = new(Settings, Store, Environment, speaker, away);
         Speech.OnUtterance = t =>
         {
             Sent.Add((t, Clock.Now));
@@ -200,6 +202,10 @@ internal sealed class Rig : IDisposable
         if (load) await Load();
         await Speech.StartAsync(mode);
         Assert.True(Speech.IsListening);
+        await Room();
+    }
+    public async Task Room()
+    {
         audioTime = Clock.Now;
         await Listen(0.3); // The room, before anyone speaks.
     }

@@ -40,6 +40,7 @@ internal sealed partial class Hyperglide
     private void ClipPressed()
     {
         if (models.CheckingModelId is not null) { panel.Show(); return; } // The bar shows the check and how to cancel it.
+        wake.CancelCommand();
         pressingClip = true;
         try { clips.Begin(); } finally { pressingClip = false; }
     }

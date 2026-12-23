@@ -32,6 +32,34 @@ public class ConfirmationTests : PanelTest
     }
 
     [Fact]
+    public async Task ASpokenAnswerCountsOnlyForTheCardOnShow()
+    {
+        Panel.AnswerByVoice(true); // Nothing is asked.
+        var (_, answer) = Ask("Send it?");
+        Panel.SetHearsAnswer(true);
+        Assert.True(Model.ConfirmationHearsAnswer);
+        Panel.AnswerByVoice(true); // Said before the card came.
+        Assert.False(answer.IsCompleted);
+        Clock.Now += 1;
+        Panel.AnswerByVoice(true, 1.5);
+        Assert.False(answer.IsCompleted);
+        Panel.AnswerByVoice(true);
+        Assert.True(await answer);
+        Assert.False(Model.ConfirmationHearsAnswer);
+
+        var (_, second) = Ask("Delete it?");
+        Panel.AnswerByVoice(false);
+        Assert.False(await second);
+
+        var (_, late) = Ask("Pay?");
+        Clock.Now += CommandPanel.ConfirmTimeout + 1;
+        Panel.AnswerByVoice(true);
+        Assert.False(await late);
+        Panel.SetHearsAnswer(true);
+        Assert.False(Model.ConfirmationHearsAnswer);
+    }
+
+    [Fact]
     public async Task StraySyntheticAndEarlyInputNeverApproves()
     {
         Panel.FocusInput();

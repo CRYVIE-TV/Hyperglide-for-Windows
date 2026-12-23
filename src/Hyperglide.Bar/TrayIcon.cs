@@ -28,6 +28,7 @@ internal static class TrayMenu
             new(L10n.Tr("menu.notes"), a.ShowShelf),
             new(L10n.Tr("menu.stop_task"), a.Stop, busy || a.CanStop()),
             new(L10n.Tr("menu.new_thread"), a.NewConversation, !busy),
+            new(L10n.Tr("menu.wake_word"), () => settings.WakeWord = !settings.WakeWord, Checked: settings.WakeWord),
             TrayItem.Separator,
         };
         int group = items.Count;

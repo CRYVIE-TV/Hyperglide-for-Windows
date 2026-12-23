@@ -13,7 +13,7 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
     private readonly SemaphoreSlim gate = new(1, 1);
     private (OfflineTts Tts, EnglishPhonemes Phonemes)? engine;
     private CancellationTokenSource? download;
-    private volatile bool disposed;
+    private volatile bool disposed, deleting;
 
     public event Action? Changed;
     public VoiceModelState State { get; private set; }
@@ -29,9 +29,12 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
 
     private void SettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(AppSettings.JarvisMode)) return;
-        if (settings.JarvisMode) Prepare(); else _ = UnloadAsync();
+        if (e.PropertyName is not (nameof(AppSettings.JarvisMode) or nameof(AppSettings.SpeakReplies))) return;
+        if (IsWanted) Prepare(); else _ = UnloadAsync();
     }
+
+    /// <summary>He speaks only while replies are read aloud; otherwise the model would fill the memory unheard.</summary>
+    private bool IsWanted => settings.JarvisMode && settings.SpeakReplies;
 
     private VoiceModelState OnDisk() => new(installer.IsInstalled(VoiceModelSpec.Kokoro) ? VoiceModelPhase.Ready : VoiceModelPhase.NotInstalled);
     private void Set(VoiceModelState state)
@@ -68,11 +71,14 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
         download = null;
         if (disposed) return;
         Set(end);
-        if (settings.JarvisMode) Prepare();
+        Prepare();
     }
 
     /// <summary>Whether he can read the text. English is taken for granted, for he is told to speak it: a few Polish names change nothing.</summary>
     public static bool CanRead(string text) => ReplyLanguage.PolishLead(text) <= 2;
+    /// <summary>The same for the app's own messages, which come in the language of the interface: a short Polish one shows no sign of
+    /// being Polish, so it has to look English.</summary>
+    public static bool CanReadMessage(string text) => ReplyLanguage.PolishLead(text) < (L10n.Culture.TwoLetterISOLanguageName == "en" ? 1 : 0);
 
     /// <summary>What was downloaded so far is kept, and the next download goes on from there.</summary>
     public void CancelDownload() => download?.Cancel();
@@ -83,13 +89,16 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
     }
     internal async Task DeleteAsync()
     {
+        if (deleting) return;
+        deleting = true; // Nothing may load the voice again meanwhile.
         await UnloadAsync(); // A file in use can't be deleted.
         try { await Task.Run(() => installer.Delete(VoiceModelSpec.Kokoro)); Set(OnDisk()); }
         catch (VoiceModelException e) { Set(new(VoiceModelPhase.Failed, 0, e.Message)); }
+        finally { deleting = false; }
     }
 
     /// <summary>Loads an installed voice in the background and says a word unheard, so the first reply doesn't wait.</summary>
-    public void Prepare() { if (State.Phase == VoiceModelPhase.Ready) _ = SynthesizeAsync("Very good, sir.", "en"); }
+    public void Prepare() { if (IsWanted && State.Phase == VoiceModelPhase.Ready) _ = SynthesizeAsync("Very good, sir.", "en"); }
 
     /// <summary>A WAV, or null when the voice isn't installed, the text isn't English or something fails: another voice reads then. Any thread.</summary>
     public async Task<byte[]?> SynthesizeAsync(string text, string language)
@@ -98,7 +107,7 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (disposed) return null;
+            if (disposed || deleting) return null;
             return await Task.Run(() =>
             {
                 var (tts, phonemes) = engine ??= Load(installer.FolderOf(VoiceModelSpec.Kokoro));
@@ -123,7 +132,7 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
         config.Model.Kokoro.Voices = At("voices.bin");
         config.Model.Kokoro.Tokens = At("tokens.txt");
         config.Model.Kokoro.Lexicon = At("lexicon-gb-en.txt");
-        config.Model.Provider = "cpu";
+        config.Model.Provider = VoiceEngines.Cpu(folder);
         config.Model.NumThreads = VoiceEngines.Threads;
         return (new(config), new(Path.Combine(folder, "lexicon-gb-en.txt")));
     }

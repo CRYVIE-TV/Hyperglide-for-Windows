@@ -15,7 +15,7 @@ internal sealed partial class Hyperglide
     /// <summary>The hold brought the bar up, so an empty one hides it again.</summary>
     private bool pttOpenedPanel, hideIfEmpty;
 
-    private bool IsVoiceActive => speech.IsListening || manualVoiceStarting || ptt.IsListeningOrStarting;
+    private bool IsVoiceActive => speech.IsListening || manualVoiceStarting || ptt.IsListeningOrStarting || wake.IsTakingCommand;
     private bool MayHideBar => !agent.Phase.IsBusy && !panel.IsFocused && !panel.HasPendingConfirmation;
 
     private void WireVoice()
@@ -26,6 +26,12 @@ internal sealed partial class Hyperglide
         speech.OnUtterance = text =>
         {
             if (string.IsNullOrWhiteSpace(text)) return;
+            if (settings.ConfirmByVoice && panel.HasPendingConfirmation && SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl") is { } answer)
+            {
+                panel.SetLiveTranscript(null);
+                Answered(answer, 1.5);
+                return;
+            }
             hideIfEmpty = false;
             panel.SetLiveTranscript(null);
             Submit(text, InputSource.Voice, speech.DeliveredTarget as CommandTargetReading);
@@ -59,6 +65,7 @@ internal sealed partial class Hyperglide
 
     private void ToggleVoice()
     {
+        if (wake.IsTakingCommand) { wake.CancelCommand(); return; }
         if (clips.IsRecording) { CancelClip(); return; } // The bar shows the clip as listening.
         if (ptt.IsSessionActive) { Handle(ptt.ManualVoiceStoppedOrCommitted()); return; }
         if (manualVoiceStarting) { CancelVoice(); return; }
@@ -125,6 +132,7 @@ internal sealed partial class Hyperglide
     {
         if (clips.Status != AstraClipStatus.Idle) { CancelClip(); return; }
         if (ptt.IsSessionActive) { Handle(ptt.Cancel()); return; }
+        wake.CancelCommand();
         if (!manualVoiceStarting && !speech.IsListening) return;
         PerfTrace.Shared.DiscardCapture();
         voiceGate.Claim();
@@ -245,6 +253,7 @@ internal sealed partial class Hyperglide
             speech.Stop();
             return;
         }
+        wake.CancelCommand();
         var token = voiceGate.Claim(); // A hold goes before a conversation.
         manualVoiceStarting = false;
         if (speech.IsListening) speech.Stop();

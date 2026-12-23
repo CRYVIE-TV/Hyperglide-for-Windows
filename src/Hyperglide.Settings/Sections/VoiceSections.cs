@@ -35,6 +35,7 @@ internal sealed class VoiceSection : Section
                 l.ToggleRow(() => L10n.Tr("settings.voice.push_to_talk"), () => s.PushToTalk, v => s.PushToTalk = v, "voice.ptt", () => L10n.Tr("settings.voice.modes_footer")),
                 l.ToggleRow(() => L10n.Tr("settings.voice.speak_replies"), () => s.SpeakReplies, v => s.SpeakReplies = v, "voice.speak")),
             Services.Jarvis is { } jarvis ? JarvisCard(l, jarvis) : new StackPanel(),
+            HandsFreeCard(l),
             l.Card(() => L10n.Tr("settings.voice.end_header"), () => VoiceCopy.CommitDescription(s.VoiceCommitMode, s.VoiceCommitPause),
                 l.Row(() => L10n.Tr("settings.voice.commit_mode"), l.Segmented([VoiceCommitMode.Auto, VoiceCommitMode.Fixed], m => L10n.Tr(m == VoiceCommitMode.Auto ? "settings.voice.commit_mode.auto" : "settings.voice.commit_mode.fixed"), () => s.VoiceCommitMode, v => s.VoiceCommitMode = v, "voice.commit")),
                 l.Row(() => L10n.Tr(s.VoiceCommitMode == VoiceCommitMode.Auto ? "settings.voice.pause_limit_auto" : "settings.voice.pause_fixed"), Pause(l))),
@@ -90,6 +91,18 @@ internal sealed class VoiceSection : Section
                 detail.Margin = new(0); detail.VerticalAlignment = VerticalAlignment.Center;
                 return i.Row(() => L10n.Tr("settings.jarvis.voice"), action is null ? detail : Ui.Line(12, detail, action));
             }));
+    }
+
+    private FrameworkElement HandsFreeCard(Live l)
+    {
+        var s = Settings;
+        bool NeedsModel() => (s.WakeWord || s.ConfirmByVoice) && Services.VoiceModels.State(s.VoiceAccuracy).Phase is not (VoiceModelPhase.Ready or VoiceModelPhase.Preparing);
+        return l.Card(() => L10n.Tr("settings.wake.header"), () => L10n.Tr("settings.wake.footer"),
+            l.ToggleRow(() => L10n.Tr("settings.wake.toggle"), () => s.WakeWord, v => s.WakeWord = v, "voice.wake", () => L10n.Tr("settings.wake.detail")),
+            l.Slot(() => s.WakeWord, i => !s.WakeWord ? null : i.Row(() => L10n.Tr("settings.wake.sensitivity"),
+                i.Segmented([WakeSensitivity.Low, WakeSensitivity.Normal, WakeSensitivity.High], v => L10n.Tr("settings.wake.sensitivity." + v.ToString().ToLowerInvariant()), () => s.WakeSensitivity, v => s.WakeSensitivity = v, "voice.wake.sensitivity"))),
+            l.ToggleRow(() => L10n.Tr("settings.wake.confirm"), () => s.ConfirmByVoice, v => s.ConfirmByVoice = v, "voice.wake.confirm", () => L10n.Tr("settings.wake.confirm_detail")),
+            l.Slot(() => NeedsModel(), i => NeedsModel() ? i.Message(() => L10n.Tr("settings.wake.needs_model"), () => Tone.Danger, false) : null));
     }
 
     private FrameworkElement Pause(Live l)

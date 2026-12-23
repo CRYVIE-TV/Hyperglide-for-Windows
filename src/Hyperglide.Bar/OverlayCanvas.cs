@@ -12,7 +12,9 @@ namespace Hyperglide.Bar;
 internal sealed class OverlayCanvas : IOverlayCanvas
 {
     private readonly NativeWindow listener;
-    private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(150) }, breath = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(150) }, breath = new() { Interval = Fading };
+    /// <summary>The glow stays for a whole task, and its slow breath looks the same at a third of the rate.</summary>
+    private static readonly TimeSpan Fading = TimeSpan.FromMilliseconds(16), Breathing = TimeSpan.FromMilliseconds(50);
     private List<MonitorArea> screens = Native.Monitors();
     private readonly List<DrawingWindow> windows = [];
     private readonly List<(Sprite Sprite, PointD At, double Scale, double Began)> ripples = [];
@@ -192,6 +194,7 @@ internal sealed class OverlayCanvas : IOverlayCanvas
                 }
         if (on) { glowBegan = Look.Now; foreach (var g in glow) g.Show(); }
         if (!animated || Look.ReduceMotion) glowLevel = on ? 1 : 0;
+        breath.Interval = Fading;
         breath.Start();
         PaintGlow();
     }
@@ -204,6 +207,7 @@ internal sealed class OverlayCanvas : IOverlayCanvas
         glowLevel = Math.Clamp(glowLevel + (glowOn ? step : -step), 0, 1);
         double wave = Look.ReduceMotion ? 1 : 1 - 0.55 * (1 - Math.Cos((now - glowBegan) / 1.8 * Math.PI)) / 2;
         foreach (var g in glow) g.SetOpacity(glowLevel * wave);
+        if (glowOn && glowLevel >= 1 && breath.Interval != Breathing) breath.Interval = Breathing;
         if (glowLevel > 0 && !(Look.ReduceMotion && glowLevel >= 1)) return;
         breath.Stop();
         if (glowLevel <= 0) { foreach (var g in glow) g.Dispose(); glow.Clear(); }

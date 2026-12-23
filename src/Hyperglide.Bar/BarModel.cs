@@ -63,7 +63,7 @@ public sealed partial class BarModel
     private (BarMessage Message, bool Join)? preview;
     private string input = "", modelId = "", effort = "", hotKeyName = "";
     private AgentPhase phase = AgentPhase.Idle;
-    private bool isListening, isPushToTalkSession, confirmationRefused, confirmationPrivate, panelIsKey, isHovered, taskDragged,
+    private bool isListening, isPushToTalkSession, confirmationRefused, confirmationPrivate, confirmationHears, panelIsKey, isHovered, taskDragged,
         escapeArmed, errorDismissed, pushToTalk = true, hybridBar, historyExpanded, newThreadNotice, isOnScreen, showsEffortDial;
     private string? liveTranscript, activity, confirmation, setupHint, setupHintActionTitle, checkingModelId, settlingTranscript;
     private Guid? confirmationId;
@@ -91,6 +91,8 @@ public sealed partial class BarModel
     public Guid? ConfirmationId { get => confirmationId; set => Set(ref confirmationId, value); }
     /// <summary>The last approval wasn't conscious input: the card stays and says so.</summary>
     public bool ConfirmationAttemptRefused { get => confirmationRefused; set => Set(ref confirmationRefused, value); }
+    /// <summary>The microphone is open for a spoken yes or no.</summary>
+    public bool ConfirmationHearsAnswer { get => confirmationHears; set => Set(ref confirmationHears, value); }
     public bool ConfirmationPrivateInCapture { get => confirmationPrivate; set => Set(ref confirmationPrivate, value); }
     public bool PanelIsKey { get => panelIsKey; set => Set(ref panelIsKey, value); }
     public TurnMetrics? Metrics { get => metrics; set => Set(ref metrics, value); }

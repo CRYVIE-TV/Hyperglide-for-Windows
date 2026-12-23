@@ -392,6 +392,9 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         : IsHearingSpeech;
     /// <summary>The user is talking, or was a moment ago.</summary>
     public bool IsHearingSpeech => sink?.HeardVoiceWithin(VoiceHoldWindow) ?? false;
+    /// <summary>The user is in the middle of an utterance, a pause for thought included: a reply read now would cut it in two.</summary>
+    public bool IsMidUtterance => IsListening && (IsHearingSpeech || uncommitted.Length > 0 || IsWaitingForModel
+        || sink is { Activity: var a } && a.VoicedSeconds - voicedBefore >= UtteranceEnd.ShortestSpeech.TotalSeconds && a.Silence < MaxCommitHold);
     private bool EndsOnQuiet => mode == SpeechListeningMode.Continuous && settings.VoiceCommitMode == VoiceCommitMode.Auto && store.IsLoaded(settings.VoiceAccuracy);
 
     private void StartNextUtterance(double voiced)

@@ -20,6 +20,16 @@ public static class VoiceEngines
 
     /// <summary>Physical-core-sized: hyper-threads and efficiency cores slow int8 inference down.</summary>
     internal static int Threads => Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+
+    /// <summary>The CPU, without the runtime's habit of keeping every thread spinning for most of a second after each run: that cost
+    /// 5 s of processor time for 50 ms of work. sherpa-onnx takes the options only from a file, and ends the process if it is missing.</summary>
+    internal static string Cpu(string folder)
+    {
+        const string name = "runtime.cfg";
+        try { File.WriteAllText(Path.Combine(folder, name), "SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\n"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "cpu"; }
+        return "cpu:" + ParakeetEngine.Ansi(folder, name);
+    }
 }
 
 /// <summary>Parakeet through sherpa-onnx, on the CPU. It finds the language itself.</summary>
@@ -39,7 +49,7 @@ internal sealed class ParakeetEngine : IVoiceEngine
         config.ModelConfig.Transducer.Joiner = Ansi(folder, "joiner.int8.onnx");
         config.ModelConfig.Tokens = Ansi(folder, "tokens.txt");
         config.ModelConfig.ModelType = "nemo_transducer";
-        config.ModelConfig.Provider = "cpu";
+        config.ModelConfig.Provider = VoiceEngines.Cpu(folder);
         config.ModelConfig.NumThreads = VoiceEngines.Threads;
         recognizer = new(config);
         using var probe = recognizer.CreateStream();

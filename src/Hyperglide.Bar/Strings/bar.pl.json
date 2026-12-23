@@ -25,5 +25,7 @@
   "bar.a11y.reply": "Odpowiedź",
   "menu.conversation.start": "Rozpocznij rozmowę",
   "menu.conversation.stop": "Zakończ rozmowę",
-  "local_cmd.msg.busy_new_conversation": "Agent teraz pracuje — zatrzymaj zadanie (Esc Esc), zanim zaczniesz nowy wątek."
+  "local_cmd.msg.busy_new_conversation": "Agent teraz pracuje — zatrzymaj zadanie (Esc Esc), zanim zaczniesz nowy wątek.",
+  "bar.confirm.hears": "Słucham: powiedz „tak” albo „nie”.",
+  "menu.wake_word": "Reaguj na słowo „Jarvis”"
 }

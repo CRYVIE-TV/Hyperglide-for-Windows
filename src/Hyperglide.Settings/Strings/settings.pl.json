@@ -209,5 +209,16 @@
   "settings.jarvis.download": "Pobierz",
   "settings.jarvis.not_downloaded": "Do pobrania · {0}",
   "settings.jarvis.delete": "Zwolni to {0}. Odpowiedzi będzie czytał głos systemu Windows.",
-  "settings.jarvis.footer": "Głos powstaje na tym komputerze, więc nic nie jest wysyłane, żeby go odtworzyć. Jarvis mówi po angielsku, ale rozumie też polski. To syntetyczny głos w stylu Jarvisa, nie głos aktora z filmu. Dwa razy Esc przerywa mówienie."
+  "settings.jarvis.footer": "Głos powstaje na tym komputerze, więc nic nie jest wysyłane, żeby go odtworzyć. Jarvis mówi po angielsku, ale rozumie też polski. To syntetyczny głos w stylu Jarvisa, nie głos aktora z filmu. Dwa razy Esc przerywa mówienie.",
+  "settings.wake.header": "Bez rąk",
+  "settings.wake.toggle": "Reaguj na słowo „Jarvis”",
+  "settings.wake.detail": "Powiedz „Jarvis, otwórz Notatnik” albo samo „Jarvis” i zaczekaj na odpowiedź.",
+  "settings.wake.sensitivity": "Czułość",
+  "settings.wake.sensitivity.low": "Niska",
+  "settings.wake.sensitivity.normal": "Zwykła",
+  "settings.wake.sensitivity.high": "Wysoka",
+  "settings.wake.confirm": "Potwierdzaj głosem",
+  "settings.wake.confirm_detail": "Gdy trzeba zatwierdzić krok, mikrofon włącza się na chwilę i wystarczy powiedzieć „tak” albo „nie”.",
+  "settings.wake.needs_model": "Najpierw pobierz model mowy w zakładce Transkrypcja.",
+  "settings.wake.footer": "Przy włączonym słowie „Jarvis” mikrofon działa cały czas i Windows pokazuje jego ikonę. Dźwięk zostaje na chwilę w pamięci tego komputera; nie jest zapisywany ani wysyłany. Nasłuch wyłącza się, gdy komputer jest zablokowany, śpi albo ma wygaszony ekran. Potwierdzić głosem może każdy, kogo słyszy mikrofon."
 }

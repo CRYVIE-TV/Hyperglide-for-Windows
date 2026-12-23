@@ -21,6 +21,7 @@ To nieoficjalny port (C#, WPF) programu [Hyperglide](https://github.com/Szewowsk
 - **Pokazuje, jak coś zrobić.** Zakreśla przyciski i numeruje kroki na ekranie.
 - **Rozpoznaje mowę lokalnie.** Parakeet lub Whisper działa na Twoim komputerze, więc głos go nie opuszcza.
 - **Mówi jak Jarvis.** Włączysz to w Ustawienia › Głos: odpowiedzi, pytania i błędy czyta po angielsku spokojny brytyjski kamerdyner. Mówić do niego możesz po polsku. Głos jest syntetyczny, powstaje na Twoim komputerze i nie jest kopią głosu aktora z filmu.
+- **Działa bez rąk, jeśli chcesz.** Powiedz „Jarvis, otwórz Notatnik”, a na pytania odpowiadaj głosem: „tak” albo „nie”. Jedno i drugie jest wyłączone, dopóki nie włączysz tego w Ustawienia › Głos. Przy włączonym „Jarvis” mikrofon działa cały czas; dźwięk jest rozpoznawany na Twoim komputerze, nie jest zapisywany ani wysyłany.
 - **Korzysta z AI, które już masz.** Claude Code lub Codex z Twoim logowaniem, OpenCode, Ollama, LM Studio albo własny klucz API.
 - **Najpierw pyta.** Wysyłka, publikacja, płatność i usuwanie wymagają Twojej zgody. Haseł nie wpisuje.
 - **Ma Półkę.** Zapisujesz głosem zrzuty, zaznaczenia i notatki, a potem je wklejasz.
@@ -45,7 +46,7 @@ cd hyperglide-For-Windows
 pwsh packaging/build.ps1
 ```
 
-1. Uruchom `artifacts\release\Hyperglide-0.7.1-setup.exe`. Instaluje się tylko dla Ciebie, bez uprawnień administratora. Plik nie jest podpisany cyfrowo, więc SmartScreen może ostrzec.
+1. Uruchom `artifacts\release\Hyperglide-0.8.1-setup.exe`. Instaluje się tylko dla Ciebie, bez uprawnień administratora. Plik nie jest podpisany cyfrowo, więc SmartScreen może ostrzec.
 2. W kreatorze wybierz AI. Claude Code i Codex używają kont, na których są już zalogowane w terminalu.
 3. Jeśli chcesz mówić, pobierz model mowy (Parakeet, ok. 670 MB).
 

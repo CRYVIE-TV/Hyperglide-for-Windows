@@ -45,6 +45,7 @@ internal sealed partial class EnglishPhonemes
     {
         var said = new StringBuilder();
         var tokens = Token().Matches(EnglishNumbers.Spell(text)).Select(m => m.Value).ToList();
+        var sounds = tokens.ConvertAll(t => char.IsLetter(t[0]) ? Word(t) : "");
         for (int i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
@@ -54,8 +55,8 @@ internal sealed partial class EnglishPhonemes
                 said.Append(token[0]).Append(' ');
                 continue;
             }
-            var word = Word(token);
-            var next = i + 1 < tokens.Count && char.IsLetter(tokens[i + 1][0]) ? Word(tokens[i + 1]).TrimStart('ˈ', 'ˌ') : "";
+            var word = sounds[i];
+            var next = i + 1 < tokens.Count ? sounds[i + 1].TrimStart('ˈ', 'ˌ') : "";
             bool vowel = next.Length > 0 && Vowels.Contains(next[0]);
             if (vowel && token.Equals("the", StringComparison.OrdinalIgnoreCase)) word = "ði";
             if (token.Equals("to", StringComparison.OrdinalIgnoreCase)) word = vowel ? "tʊ" : next.Length == 0 ? "tuː" : "tə";

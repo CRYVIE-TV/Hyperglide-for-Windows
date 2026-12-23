@@ -43,6 +43,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     private readonly JarvisVoice jarvis;
     private readonly ReplySpeaker speaker;
     private readonly SpeechListener speech;
+    private readonly WakeListener wake;
     private readonly MicrophoneCheck microphone;
     private readonly VoiceCues cues = new();
     private readonly AstraClips clips;
@@ -73,12 +74,13 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         jarvis = new JarvisVoice(settings);
         speaker = new ReplySpeaker(settings, jarvis);
         speech = new SpeechListener(settings, voiceModels, speaker, away);
+        wake = new WakeListener(settings, voiceModels, speaker, away);
         microphone = new MicrophoneCheck(settings, voiceModels, speech);
         clips = new AstraClips(settings, CodexClipAnalysis.For(settings, () => settings.ReasoningEffort(AppSettings.AstraClipModelId)), speaker, away);
         // Don't speak into the microphone, nor into the system sound of a clip or a recording. A conversation doesn't hear Jarvis, so
-        // he answers in it, only not while the user talks.
+        // he answers in it, once the user has finished.
         fanout = new AgentUIFanout(panel, speaker, () => clips.IsRecording || studio.IsActive
-            || (settings.JarvisMode && speech.IsListening && !manualVoiceStarting && !ptt.IsListeningOrStarting ? speech.IsHearingSpeech : IsVoiceActive), () => settings.JarvisMode)
+            || (settings.JarvisMode && speech.IsListening && !manualVoiceStarting && !ptt.IsListeningOrStarting ? speech.IsMidUtterance : IsVoiceActive), () => settings.JarvisMode)
         {
             OnTaskStarted = TaskStarted, OnNeedsAISetup = AISetupRequired,
             OnConnectionChanged = () => { overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
@@ -172,6 +174,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         panel.OnLostKeyboard = commands.Targets.BarLostKeyboard;
         panel.SetVoicePause(settings.VoiceCommitPause);
         WireVoice();
+        WireWake();
         WireClips();
         WireActivity();
         WireShortcuts();
@@ -183,7 +186,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         away.Away += ResetVoice;
 
         if (VoiceLanguages.For(settings) is not null) voiceModels.Prepare(); // Only a model already on the disk; never downloads.
-        if (settings.JarvisMode) jarvis.Prepare();
+        jarvis.Prepare();
         if (!settings.HasCompletedOnboarding) onboarding.Show();
         else if (!atLogin) ShowPanel();
 
@@ -209,7 +212,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         [
             cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
             clips.Dispose, speaker.Dispose, jarvis.Dispose, hotKeys.Dispose, activity.Dispose, executor.CancelAll, agent.Stop, commands.Dispose, session.Shutdown,
-            shelfClaude.Dispose, perception.Dispose, speech.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
+            shelfClaude.Dispose, perception.Dispose, speech.Dispose, wake.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
             tray.Dispose, overlay.Dispose, panel.Dispose, http.Dispose, settings.Flush,
         ];
         foreach (var step in steps)
@@ -311,7 +314,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             if (commands.IsBusy && panel.HasPendingConfirmation) { commands.Cancel(); return; }
             if (clips.Status != AstraClipStatus.Idle) { CancelClip(); return; }
             // The focused bar handles its own Escape, a question included.
-            if (ptt.IsSessionActive || !panel.IsFocused && !panel.HasPendingConfirmation && (manualVoiceStarting || speech.IsListening)) CancelVoice();
+            if (ptt.IsSessionActive || !panel.IsFocused && !panel.HasPendingConfirmation && (manualVoiceStarting || speech.IsListening || wake.IsTakingCommand)) CancelVoice();
         };
         activity.OnDoubleEscape = () => { if (agent.Phase.IsBusy || commands.IsBusy) StopTask(); else speaker.Stop(); };
         activity.Start();

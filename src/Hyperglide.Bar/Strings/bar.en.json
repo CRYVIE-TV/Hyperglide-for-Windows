@@ -25,5 +25,7 @@
   "bar.a11y.reply": "Reply",
   "menu.conversation.start": "Start Conversation",
   "menu.conversation.stop": "End Conversation",
-  "local_cmd.msg.busy_new_conversation": "Agent is busy — stop the task (Esc Esc) before starting a new thread."
+  "local_cmd.msg.busy_new_conversation": "Agent is busy — stop the task (Esc Esc) before starting a new thread.",
+  "bar.confirm.hears": "Listening: say “yes” or “no”.",
+  "menu.wake_word": "Listen for “Jarvis”"
 }

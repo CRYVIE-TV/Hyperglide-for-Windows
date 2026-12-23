@@ -209,5 +209,16 @@
   "settings.jarvis.download": "Download",
   "settings.jarvis.not_downloaded": "Available to download · {0}",
   "settings.jarvis.delete": "This frees {0}. Windows' own voice will read the replies.",
-  "settings.jarvis.footer": "The voice is made on this PC, so nothing is sent to produce it. Jarvis speaks only English, whatever language you use. It is a synthetic voice in the style of Jarvis, not the film actor's. Esc twice stops it."
+  "settings.jarvis.footer": "The voice is made on this PC, so nothing is sent to produce it. Jarvis speaks only English, whatever language you use. It is a synthetic voice in the style of Jarvis, not the film actor's. Esc twice stops it.",
+  "settings.wake.header": "Hands-free",
+  "settings.wake.toggle": "Listen for “Jarvis”",
+  "settings.wake.detail": "Say “Jarvis, open Notepad”, or just “Jarvis” and wait for the answer.",
+  "settings.wake.sensitivity": "Sensitivity",
+  "settings.wake.sensitivity.low": "Low",
+  "settings.wake.sensitivity.normal": "Normal",
+  "settings.wake.sensitivity.high": "High",
+  "settings.wake.confirm": "Confirm by voice",
+  "settings.wake.confirm_detail": "When a step needs your approval, the microphone opens for a moment and you can just say “yes” or “no”.",
+  "settings.wake.needs_model": "Download a speech model under Transcription first.",
+  "settings.wake.footer": "While “Jarvis” is on, the microphone is open all the time and Windows shows its icon. The sound stays in this PC's memory for a moment; it is neither saved nor sent. Listening pauses while the PC is locked, asleep or its display is off. Anyone the microphone hears can confirm by voice."
 }

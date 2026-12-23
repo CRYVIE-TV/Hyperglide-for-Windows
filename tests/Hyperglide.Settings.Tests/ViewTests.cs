@@ -272,6 +272,19 @@ public partial class ViewTests
         Assert.Equal(2, b.Jarvis.Tests);
         v.Detach();
     });
+    [Fact] public void HandsFreeIsSwitchedOnInVoice() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Voice);
+        Lay(v);
+        Assert.DoesNotContain(L10n.Tr("settings.wake.sensitivity"), Texts(v));
+        await Turn(v, "voice.wake");
+        await Turn(v, "voice.wake.confirm");
+        Assert.True(b.Settings.WakeWord && b.Settings.ConfirmByVoice);
+        Assert.Equal(WakeSensitivity.Normal, b.Settings.WakeSensitivity);
+        Lay(v);
+        Assert.Contains(L10n.Tr("settings.wake.sensitivity"), Texts(v));
+        v.Detach();
+    });
     [Fact] public void LicensesAreInsideTheProgram() => Ui.Run(async b =>
     {
         foreach (var (file, _) in Licenses.Documents) { Assert.False(string.IsNullOrWhiteSpace(Licenses.Read(file))); Assert.NotNull(Licenses.PathOf(file)); }

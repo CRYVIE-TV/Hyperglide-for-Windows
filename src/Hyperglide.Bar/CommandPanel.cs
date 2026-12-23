@@ -623,6 +623,17 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         else Model.ConfirmationAttemptRefused = true;
     }
 
+    /// <summary>The card says that a spoken answer is being listened for.</summary>
+    public void SetHearsAnswer(bool on) => Model.ConfirmationHearsAnswer = on && HasPendingConfirmation;
+
+    /// <summary>A clear spoken yes or no, recognized on this PC. A yes needs the card on show and still valid, like a button.</summary>
+    public void AnswerByVoice(bool approved, double minimumAge = 0)
+    {
+        if (confirming is null) return;
+        if (!approved || ConfirmationInput.IsExpired(confirmShownAt, clock.Now, ConfirmTimeout)) { ResolveConfirmation(false); return; }
+        if (IsVisible && Model.Surface == BarSurface.Confirming && clock.Now - confirmShownAt >= Math.Max(ConfirmDelay, minimumAge)) ResolveConfirmation(true);
+    }
+
     private void ResolveConfirmation(bool approved, bool restoreFocus = true)
     {
         Cancel("confirm");
@@ -630,6 +641,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         confirming = null;
         confirmToken = null;
         Model.ConfirmationId = null;
+        Model.ConfirmationHearsAnswer = false;
         Model.ConfirmationAttemptRefused = false;
         Model.Confirmation = null;
         ApplyCaptureVisibility();

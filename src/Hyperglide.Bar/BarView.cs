@@ -852,7 +852,9 @@ internal sealed class BarView : Grid
             Child = Look.Split(new Border { Child = Look.Icon("\uE7BA", 13, Look.Orange), Margin = new(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Top }, Look.Text(L10n.Tr("bar.confirm.attempt_refused"), 11.5, Look.Primary, FontWeights.Medium, wrap: true), null),
         };
         AutomationProperties.SetLiveSetting(refused, AutomationLiveSetting.Assertive);
-        var body = Look.Column(9, badges, box, scope, refused);
+        var hears = Look.Row(7, Look.Icon("\uE720", 13, Look.Accent), Look.Text(L10n.Tr("bar.confirm.hears"), 12.5, Look.Primary, FontWeights.Medium, wrap: true));
+        AutomationProperties.SetAutomationId(hears, "confirm.hears");
+        var body = Look.Column(9, badges, box, hears, scope, refused);
         body.Margin = new(TextX - 1, 0, SheetTrailing, 0);
         BarButton no = TextButton(L10n.Tr("bar.confirm.cancel"), false, () => panel.AnswerConfirmation(id, false), m.PanelIsKey ? L10n.Tr("bar.key.esc") : null, L10n.Tr("bar.confirm.cancel_hint")), yes = null!, yesKey = null!;
         yes = TextButton(L10n.Tr("bar.confirm.continue"), true, () => panel.AnswerConfirmation(id, true), null, L10n.Tr("bar.confirm.continue_hint"));
@@ -863,6 +865,7 @@ internal sealed class BarView : Grid
         Look.Name(all, L10n.Tr("bar.headline.confirm"));
         return (all, () =>
         {
+            hears.Visibility = m.ConfirmationHearsAnswer ? Visibility.Visible : Visibility.Collapsed;
             refused.Visibility = m.ConfirmationAttemptRefused ? Visibility.Visible : Visibility.Collapsed;
             bool key = m.PanelIsKey && m.Input.Length == 0;
             yes.Visibility = key ? Visibility.Collapsed : Visibility.Visible;

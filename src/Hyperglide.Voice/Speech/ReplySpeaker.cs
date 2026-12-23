@@ -15,7 +15,7 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     private readonly Func<double> now;
     private readonly Lock gate = new();
     private Reading? speaking;
-    private double silentSince = double.NegativeInfinity;
+    private double silentSince = double.NegativeInfinity, quietSince = double.NegativeInfinity;
 
     public ReplySpeaker(AppSettings settings, JarvisVoice? jarvis = null) : this(settings, new WasapiOutput(), async (text, language) =>
         (settings.JarvisMode && jarvis is not null ? await jarvis.SynthesizeAsync(text, language).ConfigureAwait(false) : null) ?? await SpeechVoices.SynthesizeAsync(text, language).ConfigureAwait(false), () => Environment.TickCount64 / 1000.0) { }
@@ -32,6 +32,9 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
 
     /// <summary>A reply is being read, or was a moment ago: what the microphone hears isn't the user. Any thread.</summary>
     public bool IsSpeaking { get { lock (gate) return speaking is not null || now() - silentSince < EchoSeconds; } }
+
+    /// <summary>The voice is coming out of the speakers, or was a moment ago; not yet while the first words are being made. Any thread.</summary>
+    public bool IsAudible { get { lock (gate) return speaking is { IsHeard: true } || now() - quietSince < EchoSeconds; } }
 
     /// <summary>Cuts off anything still being spoken; Jarvis finishes that first. Does nothing when replies are muted.</summary>
     public void Speak(string text) { if (settings.SpeakReplies) Say(text, settings.JarvisMode); }
@@ -61,6 +64,8 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     {
         public readonly CancellationTokenSource Cancel = new();
         /// <summary>Under the gate.</summary>
+        public bool IsHeard;
+        /// <summary>Under the gate.</summary>
         public readonly Queue<(string Text, string Language)> Pending = new();
     }
 
@@ -76,7 +81,9 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
                 var wav = await current;
                 if (reading.Cancel.IsCancellationRequested) return;
                 ready = Next(reading, false); // Made while this one is heard.
-                if (wav is not null) await output.PlayAsync(wav, reading.Cancel.Token);
+                if (wav is null) continue;
+                lock (gate) reading.IsHeard = true;
+                await output.PlayAsync(wav, reading.Cancel.Token);
             }
             catch (Exception) { } // No voice, no sound: the reply is on screen anyway.
         }
@@ -102,6 +109,7 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
         {
             if (speaking != ended) return;
             (speaking, silentSince) = (null, now());
+            if (ended.IsHeard) quietSince = silentSince;
         }
     }
 

@@ -71,7 +71,7 @@ internal static class Snapshots
         Bar("14-working-escape", true, p => { p.Show(); Busy(p); p.Model.EscapeArmed = true; });
         Bar("15-working-classic", false, p => { p.Show(); Busy(p); });
         Bar("16-steering", true, p => { p.FocusInput(); Busy(p); p.FocusInput(); });
-        Bar("17-confirm", true, p => { p.Show(); Busy(p); _ = p.AgentConfirmAsync("Przenieść 14 plików z folderu Pobrane do Kosza?"); });
+        Bar("17-confirm", true, p => { p.Show(); Busy(p); _ = p.AgentConfirmAsync("Przenieść 14 plików z folderu Pobrane do Kosza?"); p.SetHearsAnswer(true); });
         Bar("18-confirm-focused", true, p => { p.Show(); Busy(p); p.Studio.ShowBarInCapture = true; _ = p.AgentConfirmAsync("Wysłać wiadomość „Będę o 17:00” do Anny w aplikacji Poczta? Tej czynności nie da się cofnąć, a odbiorca zobaczy ją od razu."); p.FocusInput(); p.Model.ConfirmationAttemptRefused = true; });
         Bar("19-error", true, p => { p.Show(); Busy(p); p.AgentError("Brak połączenia z dostawcą AI. Sprawdź internet i spróbuj ponownie."); p.AgentPhaseChanged(AgentPhase.Error("x")); });
         Bar("20-error-focused", true, p => { p.Show(); Busy(p); p.AgentError("Brak połączenia z dostawcą AI. Sprawdź internet i spróbuj ponownie."); p.AgentPhaseChanged(AgentPhase.Error("x")); p.FocusInput(); });

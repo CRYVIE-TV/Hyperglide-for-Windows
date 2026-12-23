@@ -1,7 +1,7 @@
 using NAudio.Wave;
 namespace Hyperglide.Voice.Tests;
 
-internal sealed class FakeAway : IAwaySource { public event Action? Left; public void Leave() => Left?.Invoke(); public void Dispose() { } }
+internal sealed class FakeAway : IAwaySource { public event Action? Left, Returned; public void Leave() => Left?.Invoke(); public void Return() => Returned?.Invoke(); public void Dispose() { } }
 internal sealed class FakeSound : ISoundOutput
 {
     public readonly List<byte[]> Played = [];

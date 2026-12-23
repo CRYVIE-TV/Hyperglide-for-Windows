@@ -133,6 +133,11 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool SpeakReplies { get => Get(false); set => Put(value); }
     /// <summary>Replies in the manner of Jarvis, read in his voice while <see cref="SpeakReplies"/> is on.</summary>
     public bool JarvisMode { get => Get(false); set => Put(value); }
+    /// <summary>The microphone stays open and "Jarvis" begins an instruction.</summary>
+    public bool WakeWord { get => Get(false); set => Put(value); }
+    public WakeSensitivity WakeSensitivity { get => Get(WakeSensitivity.Normal); set => Put(value); }
+    /// <summary>A question about a step can also be answered aloud: the microphone opens for the answer.</summary>
+    public bool ConfirmByVoice { get => Get(false); set => Put(value); }
 
     // Commands
     public List<CommandAlias> CommandAliases { get => Get(new List<CommandAlias>()); set => Put(value); }

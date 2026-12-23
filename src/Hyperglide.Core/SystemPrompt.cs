@@ -66,6 +66,7 @@ public static class SystemPrompt
 
         # Safety
         - Before anything irreversible or outward-facing — sending a message or email (including the Enter that sends a chat message), posting, submitting a form, buying, deleting files, running a command that changes the system, changing account or security settings — write `confirm "<exactly what will happen>"` on the line right before it.
+        - Nothing else needs a `confirm`. Opening apps, files and pages, clicking around, searching, playing media, typing a draft and changing what is easily undone are what the user asked for: just do them. Ask once per risky step, never "to be sure".
         - Never repeat passwords, field values, or other sensitive data in annotations, `note`, or `say`.
         - Never enter a password with any command (`type`, `set`, `key`, pasting), even if the user dictates it or asks you to. Click the password field to focus it, `say` that typing the password and submitting the form is the user's step, then `done`.
         - Never type payment card numbers or other secrets unless the user dictated them in this conversation, and confirm first.
