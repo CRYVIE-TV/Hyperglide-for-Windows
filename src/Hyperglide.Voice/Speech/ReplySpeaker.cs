@@ -15,6 +15,7 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     private readonly Func<double> now;
     private readonly Lock gate = new();
     private Reading? speaking;
+    private string words = "";
     private double silentSince = double.NegativeInfinity, quietSince = double.NegativeInfinity;
 
     public ReplySpeaker(AppSettings settings, JarvisVoice? jarvis = null) : this(settings, new WasapiOutput(), async (text, language) =>
@@ -36,6 +37,9 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
     /// <summary>The voice is coming out of the speakers, or was a moment ago; not yet while the first words are being made. Any thread.</summary>
     public bool IsAudible { get { lock (gate) return speaking is { IsHeard: true } || now() - quietSince < EchoSeconds; } }
 
+    /// <summary>What is being read or was read last, as far as it has been made. Any thread.</summary>
+    public string Words { get { lock (gate) return words; } }
+
     /// <summary>Cuts off anything still being spoken; Jarvis finishes that first. Does nothing when replies are muted.</summary>
     public void Speak(string text) { if (settings.SpeakReplies) Say(text, settings.JarvisMode); }
 
@@ -56,7 +60,7 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
         Stop();
         var reading = new Reading();
         foreach (var piece in pieces) reading.Pending.Enqueue((piece, language));
-        lock (gate) speaking = reading;
+        lock (gate) (speaking, words) = (reading, "");
         _ = Run(reading);
     }
 
@@ -99,6 +103,7 @@ public sealed class ReplySpeaker : IReplySpeaker, IDisposable
                 if (endIfNone) End(reading);
                 return null;
             }
+            else if (speaking == reading) words += " " + piece.Text;
         try { return synthesize(piece.Text, piece.Language); }
         catch (Exception e) { return Task.FromException<byte[]?>(e); }
     }

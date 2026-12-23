@@ -25,7 +25,7 @@ This is an unofficial Windows port, in C# and WPF, of [Hyperglide](https://githu
 - **Shows you how.** It can circle buttons and number the steps right on your screen.
 - **Understands speech locally.** Parakeet or Whisper runs on your PC, so your voice never leaves it.
 - **Talks like Jarvis.** Turn it on in Settings › Voice: replies, questions and errors are read aloud by a calm British butler, in English. The voice is synthetic, made on your PC, and isn't a copy of the film actor's.
-- **Hands-free, if you like.** Say “Jarvis, open Notepad”, and answer its questions with a spoken “yes” or “no”. Both are off until you turn them on in Settings › Voice. While “Jarvis” is on, the microphone stays open; the sound is recognized on your PC and never saved or sent.
+- **Hands-free, if you like.** Say “Jarvis, open Notepad”, and answer its questions with a spoken “yes” or “no”. Talk over Jarvis and he stops to listen while his work goes on. All of this is off until you turn them on in Settings › Voice. While “Jarvis” is on, the microphone stays open; the sound is recognized on your PC and never saved or sent.
 - **Uses the AI you have.** Claude Code or Codex with your existing sign-in, OpenCode, Ollama, LM Studio, or your own API key.
 - **Asks first.** Sending, publishing, paying and deleting need your OK. It refuses to type into password fields.
 - **Keeps a Shelf.** Save screenshots, selections and notes by voice, and paste them later.
@@ -51,7 +51,7 @@ cd hyperglide-For-Windows
 pwsh packaging/build.ps1
 ```
 
-1. Run `artifacts\release\Hyperglide-0.8.1-setup.exe`. It installs for you only, without administrator rights. The file isn't signed, so SmartScreen may warn you.
+1. Run `artifacts\release\Hyperglide-0.8.2-setup.exe`. It installs for you only, without administrator rights. The file isn't signed, so SmartScreen may warn you.
 2. Choose your AI in the setup window. Claude Code and Codex use the account you are signed in to in the terminal.
 3. Download a speech model if you want to talk (Parakeet, about 670 MB).
 

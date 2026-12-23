@@ -212,7 +212,7 @@
   "settings.jarvis.footer": "The voice is made on this PC, so nothing is sent to produce it. Jarvis speaks only English, whatever language you use. It is a synthetic voice in the style of Jarvis, not the film actor's. Esc twice stops it.",
   "settings.wake.header": "Hands-free",
   "settings.wake.toggle": "Listen for “Jarvis”",
-  "settings.wake.detail": "Say “Jarvis, open Notepad”, or just “Jarvis” and wait for the answer.",
+  "settings.wake.detail": "Say “Jarvis, open Notepad”, or just “Jarvis” and wait for the answer. While Jarvis is talking, just interrupt: he falls silent and listens, and his task goes on.",
   "settings.wake.sensitivity": "Sensitivity",
   "settings.wake.sensitivity.low": "Low",
   "settings.wake.sensitivity.normal": "Normal",

@@ -66,6 +66,8 @@ public class WakeWordTests
     [Fact]
     public void StopIsStopAndNothingMore()
     {
+        Assert.True(SpokenAnswer.IsHush("Cicho!") && SpokenAnswer.IsHush("Chijo.") && SpokenAnswer.IsHush("Tijo.") && SpokenAnswer.IsHush("Jarvis, wystarczy"));
+        Assert.False(SpokenAnswer.IsHush("Stop.") || SpokenAnswer.IsHush("Ścisz muzykę"));
         Assert.True(SpokenAnswer.IsStop("Stop.") && SpokenAnswer.IsStop("Przestań") && SpokenAnswer.IsStop("Jarvis, przestań proszę"));
         Assert.False(SpokenAnswer.IsStop("Stop the music") || SpokenAnswer.IsStop("Anuluj spotkanie"));
     }
@@ -117,12 +119,39 @@ public class WakeListenerTests
         await rig.Say("Jarvis otwórz notatnik");
         await rig.Listen(0.5);
         Assert.Equal(["called"], b.Log);
-        await rig.Listen(1.5);
+        await rig.Listen(2);
         Assert.Equal(["called", "> Otwórz notatnik"], b.Log);
         Assert.False(b.Wake.IsTakingCommand);
         await rig.Say("a to już nie do niego");
         await rig.Listen(2);
         Assert.Equal(2, b.Log.Count);
+    });
+
+    [Fact]
+    public void PausesForThoughtDontEndAnExplanation() => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Say("Jarvis chcę żebyś otworzył przeglądarkę potem znalazł");
+        await rig.Listen(2.6);
+        Assert.True(b.Wake.IsTakingCommand);
+        await rig.Say("ten film o którym mówiłem i");
+        await rig.Listen(3.2); // "And …"
+        Assert.True(b.Wake.IsTakingCommand);
+        await rig.Say("puścił go");
+        await rig.Listen(4);
+        Assert.Equal(["called", "> Chcę żebyś otworzył przeglądarkę potem znalazł ten film o którym mówiłem i puścił go"], b.Log);
+    });
+
+    [Fact]
+    public void AnExplanationMayTakeMinutes() => On(async (b, rig) =>
+    {
+        await b.Start();
+        var said = Enumerable.Range(1, 48).Select(i => "słowo" + i).ToArray();
+        await rig.Say("Jarvis");
+        foreach (var word in said) { await rig.Say(word); await rig.Listen(word == "słowo1" ? 0.2 : 1.2); }
+        Assert.True(b.Wake.IsTakingCommand); // After more than a minute.
+        await rig.Listen(4);
+        Assert.Equal(["called", "> " + "S" + string.Join(' ', said)[1..]], b.Log);
     });
 
     [Fact]
@@ -160,9 +189,12 @@ public class WakeListenerTests
         await b.Start();
         b.Speaker.Speak("Jarvis here.");
         await Ui.Until(() => b.Speaker.IsAudible);
-        await rig.Say("Jarvis otwórz notatnik");
+        await rig.Say("Jarvis here");
+        await rig.Listen(1);
+        Assert.True(b.Speaker.IsAudible);
         b.Speaker.Stop();
         await rig.Listen(2);
+        rig.Decoded.Clear();
         b.Taken = true;
         await rig.Say("Jarvis otwórz pocztę");
         await rig.Listen(1);
@@ -170,6 +202,92 @@ public class WakeListenerTests
         await rig.Listen(1);
         Assert.Empty(b.Log);
         Assert.Empty(rig.Decoded);
+    });
+
+    [Fact]
+    public void WhoeverTalksOverAReplyIsListenedTo() => On(async (b, rig) =>
+    {
+        await b.Start();
+        b.Wake.OnCalled = () => { b.Log.Add("called"); b.Speaker.Stop(); };
+        b.Speaker.Speak("The weather in Warsaw will be sunny tomorrow, sir.");
+        await Ui.Until(() => b.Speaker.IsAudible);
+        await rig.Say("mhm");
+        await rig.Listen(1);
+        await rig.Say("weather in Warsaw will be sunny"); // From the loudspeakers.
+        Assert.True(b.Speaker.IsAudible);
+        Assert.Empty(b.Log);
+        await rig.Listen(1);
+        await rig.Say("czekaj sprawdź jeszcze Kraków");
+        Assert.False(b.Speaker.IsSpeaking);
+        await rig.Listen(4);
+        Assert.Equal(["called", "> czekaj sprawdź jeszcze Kraków"], b.Log);
+        await rig.Say("a to już do kogoś innego"); // He is silent: only the name counts.
+        await rig.Listen(3);
+        Assert.Equal(2, b.Log.Count);
+    });
+
+    [Fact]
+    public void TalkThatBeganBeforeTheReplyDoesntCutItOff() => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Say("słuchaj mamo dzisiaj");
+        b.Speaker.Speak("Done, sir.");
+        await Ui.Until(() => b.Speaker.IsAudible);
+        await rig.Say("wrócę trochę później do domu");
+        await rig.Listen(1);
+        Assert.Empty(b.Log);
+        Assert.True(b.Speaker.IsAudible);
+    });
+
+    [Fact]
+    public void HisOwnVoiceNeverApproves() => On(async (b, rig) =>
+    {
+        await b.Start();
+        b.Speaker.Speak("Shall I send it? Yes or no, sir?");
+        await Ui.Until(() => b.Speaker.IsAudible);
+        b.Wake.AwaitAnswer();
+        await rig.Listen(1);
+        await rig.Say("yes");
+        await rig.Listen(1);
+        await rig.Say("Yes or no sir");
+        await rig.Listen(1);
+        Assert.Equal(["asks"], b.Log);
+        await rig.Say("tak");
+        await rig.Listen(1);
+        Assert.Equal(["asks", "answer True"], b.Log);
+        Assert.False(b.Speaker.IsSpeaking);
+    });
+
+    [Fact]
+    public void AQuestionWaitsUntilTheUserHasFinished() => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Say("Jarvis dopisz jeszcze mleko");
+        await rig.Listen(0.3);
+        b.Wake.AwaitAnswer();
+        Assert.True(b.Wake.IsTakingCommand);
+        await rig.Listen(4);
+        Assert.Equal(["called", "> Dopisz jeszcze mleko", "asks"], b.Log);
+        await rig.Say("nie");
+        await rig.Listen(1);
+        Assert.Equal("answer False", b.Log[^1]);
+    });
+
+    [Fact]
+    public void HisYesSirIsNotAnInstruction() => On(async (b, rig) =>
+    {
+        await b.Start();
+        b.Wake.OnNameAlone = () => { b.Log.Add("alone"); b.Speaker.Speak("Yes, sir?"); };
+        await rig.Say("Jarvis");
+        await rig.Listen(1);
+        await Ui.Until(() => b.Speaker.IsAudible);
+        await rig.Say("Yes sir");
+        b.Speaker.Stop();
+        await rig.Listen(3);
+        Assert.True(b.Wake.IsTakingCommand);
+        await rig.Say("włącz muzykę");
+        await rig.Listen(3);
+        Assert.Equal(["called", "alone", "> włącz muzykę"], b.Log);
     });
 
     [Fact]

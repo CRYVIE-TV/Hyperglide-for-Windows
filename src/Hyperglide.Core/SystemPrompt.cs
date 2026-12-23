@@ -138,7 +138,7 @@ public static class TurnMessage
 
     /// <summary>A new instruction that arrives while the agent is mid-task.</summary>
     public static string Steer(string instruction, string observation) =>
-        $"{observation}\n\nNew instruction while you were working (follow it):\n<user>{instruction}</user>";
+        $"{observation}\n\nNew instruction while you were working (follow it; unless it replaces, changes or stops the task, finish the task as well):\n<user>{instruction}</user>";
 
     /// <summary>Automatic follow-up after a batch of commands ran.</summary>
     public static string Continuation(string observation) => observation + "\n\nContinue the task. Reply with commands only.";

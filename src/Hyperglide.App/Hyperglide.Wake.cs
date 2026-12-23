@@ -10,6 +10,8 @@ internal sealed partial class Hyperglide
     /// <summary>The name brought the bar up, so it hides again if nothing follows.</summary>
     private bool wakeOpenedPanel;
     private bool askedAgain;
+    /// <summary>The question came while the user was already saying something else.</summary>
+    private bool askedMeanwhile;
 
     private void WireWake()
     {
@@ -19,6 +21,7 @@ internal sealed partial class Hyperglide
         wake.OnCalled = () =>
         {
             speaker.Stop();
+            askedMeanwhile = false;
             wakeTarget = commands.Targets.Target();
             wakeOpenedPanel = !panel.IsVisible;
             if (studio.ShouldPlayCues) cues.Play(VoiceCue.Start);
@@ -48,8 +51,14 @@ internal sealed partial class Hyperglide
         };
         wake.OnCommand = text =>
         {
-            if (panel.HasPendingConfirmation) { Answered(SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl"), 0); return; }
+            if (panel.HasPendingConfirmation && !askedMeanwhile) { Answered(SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl"), 0); return; }
             ClearVoice();
+            if (SpokenAnswer.IsHush(text))
+            {
+                speaker.Stop();
+                if (wakeOpenedPanel && MayHideBar) panel.Hide();
+                return;
+            }
             if (SpokenAnswer.IsStop(text))
             {
                 speaker.Stop();
@@ -66,6 +75,7 @@ internal sealed partial class Hyperglide
         fanout.OnAsking = () =>
         {
             askedAgain = false;
+            askedMeanwhile = wake.IsTakingCommand;
             if (!settings.ConfirmByVoice) return;
             if (speech.IsListening) panel.SetHearsAnswer(true); // The conversation hears the answer.
             else wake.AwaitAnswer();

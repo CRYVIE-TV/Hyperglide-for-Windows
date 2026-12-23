@@ -61,6 +61,12 @@ public static partial class SpokenAnswer
     private static readonly HashSet<string> Stops =
         [.. "stop|przestan|przerwij|anuluj|zatrzymaj|zatrzymaj sie|dosc|cicho|cisza|wystarczy|cancel|cancel that|quiet|enough|be quiet|stop it|abort|zamilcz".Split('|')];
 
+    /// <summary>Jarvis shall fall silent, while his work goes on.</summary>
+    private static readonly HashSet<string> Hushes = [.. "cicho|cicho badz|badz cicho|cisza|zamilcz|dosc|wystarczy|quiet|be quiet|enough|silence|hush".Split('|')];
+
+    /// <summary>"Cicho" comes back as "Chijo" or "Tijo".</summary>
+    [GeneratedRegex("^(?:c|ch|t|ts|cz|k)i(?:ch|h|j|sh)o$")] private static partial Regex MisheardHush();
+
     /// <summary>How the speech model spells a short Polish "nie". So these never approve, whatever the language.</summary>
     private static readonly HashSet<string> MisheardNo = ["yeah", "yea", "yep", "yeh", "ye", "ne", "nee", "nje", "nye"];
     /// <summary>And "anuluj": "Anului", "Allui", "A nului", "Ano lui", "A noi".</summary>
@@ -86,6 +92,12 @@ public static partial class SpokenAnswer
 
     /// <summary>"Jarvis, stop": ends what he does or says, and nothing else.</summary>
     public static bool IsStop(string text) => Stops.Contains(string.Join(' ', Words(text).Where(w => w is not ("sir" or "prosze" or "please"))));
+
+    public static bool IsHush(string text)
+    {
+        var said = string.Join(' ', Words(text).Where(w => w is not ("sir" or "prosze" or "please")));
+        return Hushes.Contains(said) || MisheardHush().IsMatch(said);
+    }
 
     private static List<string> Words(string text)
     {

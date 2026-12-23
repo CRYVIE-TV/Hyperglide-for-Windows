@@ -212,7 +212,7 @@
   "settings.jarvis.footer": "Głos powstaje na tym komputerze, więc nic nie jest wysyłane, żeby go odtworzyć. Jarvis mówi po angielsku, ale rozumie też polski. To syntetyczny głos w stylu Jarvisa, nie głos aktora z filmu. Dwa razy Esc przerywa mówienie.",
   "settings.wake.header": "Bez rąk",
   "settings.wake.toggle": "Reaguj na słowo „Jarvis”",
-  "settings.wake.detail": "Powiedz „Jarvis, otwórz Notatnik” albo samo „Jarvis” i zaczekaj na odpowiedź.",
+  "settings.wake.detail": "Powiedz „Jarvis, otwórz Notatnik” albo samo „Jarvis” i zaczekaj na odpowiedź. Gdy Jarvis mówi, po prostu mu przerwij: zamilknie i będzie słuchać, a zadanie pobiegnie dalej.",
   "settings.wake.sensitivity": "Czułość",
   "settings.wake.sensitivity.low": "Niska",
   "settings.wake.sensitivity.normal": "Zwykła",
