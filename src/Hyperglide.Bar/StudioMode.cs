@@ -31,7 +31,7 @@ public sealed class BarPreferences
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(data));
-                File.Move(path + ".tmp", path, true);
+                FileRetry.Replace(path + ".tmp", path);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Still applies until exit.
         Changed?.Invoke();

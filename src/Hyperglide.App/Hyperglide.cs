@@ -136,6 +136,8 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         var services = new SettingsServices(settings, secrets, models, shortcuts, voiceModels, microphone, new ElevatingPermissions(Quit), loginItem)
         {
             ShowOnboarding = () => onboarding!.Show(),
+            Bar = new(() => barPreferences.HybridBar, on => barPreferences.HybridBar = on, () => studio.ShowBarInCapture, on => studio.ShowBarInCapture = on,
+                () => commands.Shelf.ShownInCapture, on => commands.Shelf.ShownInCapture = on),
         };
         settingsWindow = new SettingsWindow(services);
         onboarding = new OnboardingWindow(services);

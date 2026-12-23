@@ -23,16 +23,22 @@ public sealed class GlobalHotKeysTests
         public bool AgentPressed(int virtualKey) => Agent;
         public void Hold(params int[] keys) => down = [.. keys];
     }
-    public GlobalHotKeysTests() => SynchronizationContext.SetSynchronizationContext(null); // xunit has one of its own; callbacks come at once without it.
     private const int Ctrl = 0x11, Alt = 0x12, AltGr = 0xA5, Space = 0x20;
     private readonly FakeHotKeys system = new();
     private readonly List<string> calls = [];
+    /// <summary>xunit gives every test method a context that posts to the thread pool, set after the constructor ran; without one
+    /// callbacks come at once.</summary>
+    private GlobalHotKeys Create()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        return new(system);
+    }
     private static void Press(GlobalHotKeys keys, int id) => keys.Invoke(() => { keys.Pressed(id); return true; }); // On the thread Windows would call.
     private string? Set(GlobalHotKeys keys, ShortcutRole role, HotKeyCombo? combo, string name = "") => keys.Set(role, combo, () => calls.Add(name + "down"), () => calls.Add(name + "up"));
 
     [Fact] public void APressAndItsReleaseAreReportedOnce()
     {
-        using var keys = new GlobalHotKeys(system);
+        using var keys = Create();
         Assert.Null(Set(keys, ShortcutRole.Glide, HotKeyCombo.ControlAltSpace));
         system.Hold(Ctrl, Alt, Space);
         Press(keys, 1);
@@ -47,7 +53,7 @@ public sealed class GlobalHotKeysTests
 
     [Fact] public void ATakenCombinationKeepsTheOldOne()
     {
-        using var keys = new GlobalHotKeys(system);
+        using var keys = Create();
         Set(keys, ShortcutRole.Glide, HotKeyCombo.ControlAltSpace);
         var taken = new HotKeyCombo('G', KeyModifiers.Control | KeyModifiers.Alt);
         system.Taken.Add(taken);
@@ -61,7 +67,7 @@ public sealed class GlobalHotKeysTests
 
     [Fact] public void ClearingAndSuspendingFreeTheKeys()
     {
-        using var keys = new GlobalHotKeys(system);
+        using var keys = Create();
         Set(keys, ShortcutRole.Glide, HotKeyCombo.ControlAltSpace);
         Set(keys, ShortcutRole.Conversation, HotKeyCombo.ControlAltD);
         Assert.Null(Set(keys, ShortcutRole.Conversation, null));
@@ -78,7 +84,7 @@ public sealed class GlobalHotKeysTests
 
     [Fact] public void AltGrTypesItsLetterInsteadOfTheShortcut()
     {
-        using var keys = new GlobalHotKeys(system);
+        using var keys = Create();
         Set(keys, ShortcutRole.AstraClip, new('A', KeyModifiers.Control | KeyModifiers.Alt));
         system.Letter = "ą";
         system.Hold(Ctrl, Alt, AltGr, 'A');
@@ -92,7 +98,7 @@ public sealed class GlobalHotKeysTests
 
     [Fact] public void TheAgentsOwnKeysAreNotTheUsersShortcut()
     {
-        using var keys = new GlobalHotKeys(system);
+        using var keys = Create();
         Set(keys, ShortcutRole.Glide, HotKeyCombo.ControlAltSpace);
         system.Agent = true;
         Press(keys, 1);

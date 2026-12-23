@@ -27,7 +27,8 @@ public sealed class AppSettings : INotifyPropertyChanged
     private readonly JsonObject values;
     private readonly Dictionary<string, object?> cache = [];
     private Timer? saveTimer;
-    private readonly Lock gate = new();
+    private readonly Lock gate = new(), writing = new();
+    private const int SaveDelayMs = 300, SaveRetryMs = 3000;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -41,10 +42,11 @@ public sealed class AppSettings : INotifyPropertyChanged
     private static JsonObject Load(string? path)
     {
         if (path is null || !File.Exists(path)) return [];
-        try { return JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? []; }
+        try { return JsonNode.Parse(FileRetry.Run(() => File.ReadAllText(path))) as JsonObject ?? []; }
         catch (JsonException)
         {
-            File.Copy(path, path + ".damaged", true); // Kept, so nothing the user saved is lost silently.
+            // Kept, so nothing the user saved is lost silently.
+            try { File.Copy(path, path + ".damaged", true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return [];
         }
     }
@@ -64,7 +66,13 @@ public sealed class AppSettings : INotifyPropertyChanged
         cache[name] = value;
         lock (gate) values[Key(name)] = JsonSerializer.SerializeToNode(value, Json);
         PropertyChanged?.Invoke(this, new(name));
-        if (path is not null) (saveTimer ??= new Timer(_ => Flush())).Change(300, Timeout.Infinite);
+        if (path is not null) (saveTimer ??= new Timer(_ => Save())).Change(SaveDelayMs, Timeout.Infinite);
+    }
+    /// <summary>On a timer thread, where an exception would end the app: a file still blocked is tried again later.</summary>
+    private void Save()
+    {
+        try { Flush(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { saveTimer?.Change(SaveRetryMs, Timeout.Infinite); }
     }
     private static string Key(string name) => JsonNamingPolicy.CamelCase.ConvertName(name);
 
@@ -72,12 +80,14 @@ public sealed class AppSettings : INotifyPropertyChanged
     public void Flush()
     {
         if (path is null) return;
-        lock (gate)
+        lock (writing) // Not the gate: a blocked file must not hold up the UI thread's next change.
         {
+            string json;
+            lock (gate) json = values.ToJsonString(Json);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + ".tmp";
-            File.WriteAllText(temp, values.ToJsonString(Json));
-            File.Move(temp, path, true);
+            FileRetry.Run(() => File.WriteAllText(temp, json));
+            FileRetry.Replace(temp, path);
         }
     }
     public AppSettings MakeDraft()

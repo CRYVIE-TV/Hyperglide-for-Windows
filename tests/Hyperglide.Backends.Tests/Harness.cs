@@ -67,7 +67,7 @@ internal sealed class TempFolder : IDisposable
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
         var draft = file + ".new";
         File.WriteAllText(draft, text);
-        File.Move(draft, file, true);
+        FileRetry.Replace(draft, file);
         return file;
     }
     public void Dispose() { try { Directory.Delete(Path, true); } catch (Exception) { } }

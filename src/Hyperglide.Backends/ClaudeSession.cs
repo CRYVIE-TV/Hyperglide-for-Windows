@@ -193,7 +193,7 @@ public sealed class ClaudeSession : IModelSession
             if (DateTime.UtcNow - File.GetLastWriteTimeUtc(old) > TimeSpan.FromDays(1)) try { File.Delete(old); } catch (IOException) { }
         var draft = file + "." + Guid.NewGuid().ToString("N");
         File.WriteAllBytes(draft, bytes);
-        File.Move(draft, file, true);
+        FileRetry.Replace(draft, file);
         return file;
     }
 

@@ -29,7 +29,7 @@ public sealed class ModelTests : IDisposable
     {
         public readonly List<long> From = [];
         public Queue<int> BreakAfter = new();
-        public bool IgnoresRanges;
+        public bool IgnoresRanges, Resets;
         public HttpStatusCode? Refuses;
         public TaskCompletionSource? Gate;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
@@ -40,10 +40,16 @@ public sealed class ModelTests : IDisposable
             if (Gate is not null) await Gate.Task.WaitAsync(cancel);
             int length = (int)(data.Length - from);
             if (BreakAfter.TryDequeue(out int n)) length = Math.Min(length, n);
-            var response = new HttpResponseMessage(from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = new StreamContent(new MemoryStream(data, (int)from, length)) };
+            var response = new HttpResponseMessage(from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = new StreamContent(Resets && from + length < data.Length ? new ResetStream(data, (int)from, length) : new MemoryStream(data, (int)from, length)) };
             if (from > 0) response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, data.Length - 1, data.Length);
             return response;
         }
+    }
+    /// <summary>Ends as a socket does when the other side resets the connection.</summary>
+    private sealed class ResetStream(byte[] data, int from, int length) : MemoryStream(data, from, length)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel = default) =>
+            await base.ReadAsync(buffer, cancel) is > 0 and var read ? read : throw new IOException("reset", new System.Net.Sockets.SocketException(10054));
     }
     private ModelInstaller Installer(Server server) => new(root, server) { RetryDelay = TimeSpan.Zero };
 
@@ -76,6 +82,16 @@ public sealed class ModelTests : IDisposable
         Directory.Delete(root, true);
         await Installer(second).InstallAsync(spec, _ => { }, () => { }, default);
         Assert.True(Installer(second).IsInstalled(spec));
+    }
+
+    [Fact]
+    public async Task AResetConnectionIsNotADiskError()
+    {
+        var (spec, archive) = Make(("a", Bytes(200_000, 1)));
+        var server = new Server(archive) { BreakAfter = new([1000, 5000]), Resets = true };
+        await Installer(server).InstallAsync(spec, _ => { }, () => { }, default);
+        Assert.Equal([0, 1000, 6000], server.From);
+        Assert.True(Installer(server).IsInstalled(spec));
     }
 
     [Fact]

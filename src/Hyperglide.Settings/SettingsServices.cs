@@ -12,4 +12,10 @@ public sealed record SettingsServices(AppSettings Settings, ISecretStore Secrets
     public Action<string> OpenLink { get; init; } = Ui.Open;
     /// <summary>Opens the setup window from About.</summary>
     public Action? ShowOnboarding { get; init; }
+    /// <summary>What the app's own parts keep outside AppSettings. Null: those rows aren't shown.</summary>
+    public BarOptions? Bar { get; init; }
 }
+
+/// <summary>The bar's look, and the consents to show the bar and the Shelf in recordings, which end with the app.</summary>
+public sealed record BarOptions(Func<bool> IsHybrid, Action<bool> SetHybrid, Func<bool> ShowsBarInCapture, Action<bool> SetBarInCapture,
+    Func<bool> ShowsShelfInCapture, Action<bool> SetShelfInCapture);

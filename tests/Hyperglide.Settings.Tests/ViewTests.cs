@@ -90,6 +90,27 @@ public partial class ViewTests
         }
         v.Detach();
     });
+    [Fact] public void RecordingConsentsAndTheBarsLookCanBeChanged() => Ui.Run(async b =>
+    {
+        bool hybrid = true, bar = false, shelf = false;
+        var v = new SettingsView(b.Services with { Bar = new(() => hybrid, x => hybrid = x, () => bar, x => bar = x, () => shelf, x => shelf = x) });
+        v.Select(SettingsSection.Behavior);
+        await Ui.Settle(); Lay(v);
+        Assert.Contains(L10n.Tr("settings.behavior.recording_show_bar_footer_off"), Texts(v));
+        await Turn(v, "behavior.capture_bar"); await Turn(v, "behavior.capture_shelf"); Lay(v);
+        Assert.True(bar && shelf && hybrid);
+        Assert.Contains(L10n.Tr("settings.behavior.recording_show_bar_footer_on"), Texts(v));
+        Assert.Contains(L10n.Tr("settings.behavior.recording_notes_footer_on"), Texts(v));
+        foreach (var language in new[] { InterfaceLanguage.Polish, InterfaceLanguage.English })
+            foreach (bool on in new[] { false, true })
+            {
+                (bar, shelf) = (on, on);
+                L10n.SetSelection(language);
+                await Ui.Settle(); Lay(v, 640);
+                CheckShown(v, 640, $"recording {language} {on}");
+            }
+        v.Detach();
+    });
     [Fact] public void SectionsStepAndHaveTheirNumbers()
     {
         Assert.Equal(Enumerable.Range(1, 9), SettingsSections.All.Select(s => s.ShortcutNumber()));
