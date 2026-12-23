@@ -43,7 +43,9 @@ To nieoficjalny port (C#, WPF) programu [Hyperglide](https://github.com/Szewowsk
 
 ## Start
 
-Potrzebujesz Windows 11 (x64), [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0) i PowerShell 7.
+**[Pobierz najnowszy instalator](https://github.com/CRYVIE-TV/hyperglide-For-Windows/releases/latest)** dla Windows 11 (x64) i wykonaj kroki poniżej.
+
+Jeśli wolisz zbudować program samodzielnie, potrzebujesz [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0) i PowerShell 7.
 
 ```powershell
 git clone https://github.com/CRYVIE-TV/hyperglide-For-Windows.git
@@ -51,7 +53,7 @@ cd hyperglide-For-Windows
 pwsh packaging/build.ps1
 ```
 
-1. Uruchom `artifacts\release\Hyperglide-0.14.0-setup.exe`. Instaluje się tylko dla Ciebie, bez uprawnień administratora. Plik nie jest podpisany cyfrowo, więc SmartScreen może ostrzec.
+1. Uruchom pobrany `Hyperglide-0.14.0-setup.exe` (własna kompilacja jest w `artifacts\release`). Instaluje się tylko dla Ciebie, bez uprawnień administratora. Plik nie jest podpisany cyfrowo, więc SmartScreen może ostrzec.
 2. W kreatorze wybierz AI. Claude Code i Codex używają kont, na których są już zalogowane w terminalu.
 3. Jeśli chcesz mówić, pobierz model mowy (Parakeet, ok. 670 MB).
 
