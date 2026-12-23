@@ -15,6 +15,7 @@ internal sealed class BarWindow : Window, IBarWindow
     private readonly BarView view;
     private readonly DispatcherTimer shrink = new() { Interval = TimeSpan.FromSeconds(BarTiming.ShrinkDelay) };
     private readonly nint handle;
+    internal nint Handle => handle;
     private MonitorArea monitor;
     private nint cameFrom;
     private InputStamp? current;
@@ -52,7 +53,7 @@ internal sealed class BarWindow : Window, IBarWindow
 
     public bool HasKeyboard => IsActive;
     public bool IsShown => IsVisible && !hiding;
-    public RectD Frame => Native.WindowRect(handle).Inset(BarView.Shadow * monitor.Scale, BarView.Shadow * monitor.Scale);
+    public RectD Frame => CardIn(Native.WindowRect(handle));
     public InputStamp? CurrentInput => current;
     public bool ScreenReaderRunning => Native.ScreenReader;
 
@@ -220,11 +221,21 @@ internal sealed class BarWindow : Window, IBarWindow
         m.MaxCardHeight = BarView.MaxCardHeight(monitor.Work.Height / monitor.Scale);
     }
 
-    /// <summary>The window for a card of this size: the shadow's margin lies outside the anchored frame.</summary>
+    /// <summary>The window for a card of this size: the shadow's margin lies outside the anchored frame. It is always as
+    /// wide as the widest card, because a window that changes width also moves, and its old picture jumps sideways for a
+    /// frame. Clicks fall through the empty sides.</summary>
     private RectD FrameFor(Size card)
     {
-        double s = monitor.Scale, margin = BarView.Shadow * s;
-        return m.DisplayAnchor.Frame(new(Math.Ceiling(card.Width * s), Math.Ceiling(card.Height * s)), monitor.Work, s).Inset(-margin, -margin);
+        double s = monitor.Scale, margin = BarView.Shadow * s, width = Math.Max(card.Width, Math.Min(BarSurfaces.ExpandedWidth, m.MaxWidth));
+        return m.DisplayAnchor.Frame(new(Math.Ceiling(width * s), Math.Ceiling(card.Height * s)), monitor.Work, s).Inset(-margin, -margin);
+    }
+    /// <summary>Where the card is inside a window with this frame.</summary>
+    private RectD CardIn(RectD window)
+    {
+        double s = monitor.Scale, margin = BarView.Shadow * s, width = view.ContentSize.Width * s;
+        var inner = window.Inset(margin, margin);
+        double x = m.DisplayAnchor switch { BarAnchor.Leading => inner.X, BarAnchor.Trailing => inner.MaxX - width, _ => inner.MidX - width / 2 };
+        return new(x, inner.Y, width, inner.Height);
     }
     private RectD TargetFrame() => FrameFor(view.ContentSize);
 
@@ -253,7 +264,7 @@ internal sealed class BarWindow : Window, IBarWindow
     {
         if (closed || dragging) return;
         // A monitor that is gone resolves to the nearest one left.
-        monitor = Native.MonitorAt(Native.WindowRect(handle).Center);
+        monitor = Native.MonitorAt(Frame.Center);
         Limits();
         Reposition();
     }
@@ -292,12 +303,16 @@ internal sealed class BarWindow : Window, IBarWindow
     {
         dragging = false;
         var from = Native.WindowRect(handle);
-        monitor = Native.MonitorAt(from.Center);
+        var card = CardIn(from);
+        monitor = Native.MonitorAt(card.Center);
         Limits();
-        panel.DragEnded(BarAnchors.Nearest(from.MidX, monitor.Work));
+        panel.DragEnded(BarAnchors.Nearest(card.MidX, monitor.Work));
         view.Refresh(false);
+        // The new anchor puts the card elsewhere in the window: start where the card was let go.
+        from = new(from.X + card.X - CardIn(from).X, from.Y, from.Width, from.Height);
         var to = TargetFrame();
         if (Look.ReduceMotion) { Native.Place(handle, to); return; }
+        FramePacer.For(0.32);
         double began = Look.Now;
         int mine = ++generation;
         void Step(object? _, EventArgs __)

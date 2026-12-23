@@ -27,6 +27,8 @@
   "settings.behavior.screenshots_footer": "Automatic sends a picture only when the names of controls don't tell the model enough. A smaller width costs less and hides fine print.",
   "settings.behavior.max_steps.fewer": "Fewer steps",
   "settings.behavior.max_steps.more": "More steps",
+  "settings.behavior.bar_animations": "Smooth animations",
+  "settings.behavior.bar_animations.detail": "Works even when Animation effects are off in Windows.",
   "settings.behavior.bar_footer": "In Hybrid mode, the reply stays above the input field and you can expand history on demand. You can also change this from the tray icon.",
   "settings.behavior.recording_show_bar_footer_off": "Off by default: Windows leaves the bar out of screen captures. Check your recorder’s preview before you record or go live.",
   "settings.behavior.recording_notes_footer_off": "Off by default: Windows leaves the Shelf out of screen captures. Check your recorder’s preview before you record or go live.",

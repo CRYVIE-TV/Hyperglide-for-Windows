@@ -163,9 +163,9 @@ internal sealed class EffortDial : StackPanel
     private sealed class Slider : FrameElement
     {
         private readonly EffortDial dial;
-        private double shown = double.NaN, burstAt = double.NegativeInfinity;
+        private double shown = double.NaN, burstAt = double.NegativeInfinity, drawnAt;
 
-        public Slider(EffortDial dial) : base(30)
+        public Slider(EffortDial dial) : base(60)
         {
             this.dial = dial;
             Height = EffortScale.SliderHeight;
@@ -229,7 +229,8 @@ internal sealed class EffortDial : StackPanel
             double target = dial.session.DragPosition ?? EffortScale.Position(dial.Index, options.Count);
             // Ease the knob to its stop; a drag follows the pointer exactly.
             shown = double.IsNaN(shown) || Look.ReduceMotion || Look.FrozenAt is not null || dial.session.IsDragging || Math.Abs(target - shown) < 0.003
-                ? target : shown + (target - shown) * 0.38;
+                ? target : shown + (target - shown) * (1 - Math.Exp(-14.3 * Math.Clamp(now - drawnAt, 0, 0.05)));
+            drawnAt = now;
             double cx = EffortScale.KnobCenterX(shown, w), fill = Math.Min(w, cx + EffortScale.KnobDiameter / 2);
             var track = new Rect(0, top, w, th);
             d.DrawRectangle(Brushes.Transparent, null, new(0, 0, w, h));

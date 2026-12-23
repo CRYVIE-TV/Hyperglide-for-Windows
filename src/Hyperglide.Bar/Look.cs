@@ -17,7 +17,9 @@ internal static class Look
     public static bool? ReduceMotionOverride, HighContrastOverride;
     /// <summary>Freezes looping animations at this moment (snapshots).</summary>
     public static double? FrozenAt;
-    public static bool ReduceMotion => ReduceMotionOverride ?? !SystemParameters.ClientAreaAnimation;
+    public static bool ReduceMotion => ReduceMotionOverride ?? !(AnimationsChoice ?? SystemParameters.ClientAreaAnimation);
+    /// <summary>The user's own choice in Settings; null follows Windows.</summary>
+    public static bool? AnimationsChoice;
     public static bool HighContrast => HighContrastOverride ?? SystemParameters.HighContrast;
     public static double Now => FrozenAt ?? System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
@@ -196,7 +198,7 @@ internal static class Look
     {
         if (ReduceMotion || FrozenAt is not null) return;
         var a = new DoubleAnimation(from, to, TimeSpan.FromSeconds(seconds)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
-        Timeline.SetDesiredFrameRate(a, 30);
+        Timeline.SetDesiredFrameRate(a, 60);
         e.BeginAnimation(UIElement.OpacityProperty, a);
     }
     public static void Spin(UIElement e, double seconds)
@@ -212,6 +214,7 @@ internal static class Look
     public static void FadeIn(UIElement e, double seconds)
     {
         if (ReduceMotion || FrozenAt is not null) return;
+        FramePacer.For(seconds);
         e.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(seconds)) { FillBehavior = FillBehavior.Stop });
     }
 }
@@ -289,12 +292,12 @@ internal sealed class BarButton : ButtonBase
     }
 }
 
-/// <summary>Draws itself frame by frame while visible; under reduced motion only twice a second.</summary>
+/// <summary>Draws itself frame by frame while visible; under reduced motion ten times a second, enough for new words and the level of the voice.</summary>
 internal abstract class FrameElement : FrameworkElement
 {
     private readonly double interval;
     private double last;
-    private bool running;
+    private bool running, paced;
 
     protected FrameElement(double fps)
     {
@@ -311,11 +314,13 @@ internal abstract class FrameElement : FrameworkElement
         if (run == running) return;
         running = run;
         if (run) CompositionTarget.Rendering += Tick; else CompositionTarget.Rendering -= Tick;
+        if (run && !Look.ReduceMotion) { paced = true; FramePacer.Hold(); }
+        else if (paced) { paced = false; FramePacer.Release(); }
     }
     private void Tick(object? _, EventArgs __)
     {
         double now = Look.Now;
-        if (now - last < (Look.ReduceMotion ? 0.5 : interval - 0.004)) return;
+        if (now - last < (Look.ReduceMotion ? 0.1 : interval - 0.004)) return;
         last = now;
         Frame(now);
     }

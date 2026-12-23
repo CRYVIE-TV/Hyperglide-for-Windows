@@ -27,6 +27,8 @@
   "settings.behavior.screenshots_footer": "Tryb automatyczny wysyła obraz tylko wtedy, gdy nazwy kontrolek nie wystarczają modelowi. Mniejsza szerokość kosztuje mniej, ale zaciera drobny tekst.",
   "settings.behavior.max_steps.fewer": "Mniej kroków",
   "settings.behavior.max_steps.more": "Więcej kroków",
+  "settings.behavior.bar_animations": "Płynne animacje",
+  "settings.behavior.bar_animations.detail": "Działają także wtedy, gdy efekty animacji w Windows są wyłączone.",
   "settings.behavior.bar_footer": "W trybie hybrydowym odpowiedź zostaje nad polem rozmowy, a historię rozwijasz na żądanie. Wygląd zmienisz też z ikony w zasobniku.",
   "settings.behavior.recording_show_bar_footer_off": "Domyślnie wyłączone: system Windows pomija pasek przy przechwytywaniu ekranu. Przed nagraniem lub transmisją sprawdź podgląd w programie nagrywającym.",
   "settings.behavior.recording_notes_footer_off": "Domyślnie wyłączone: system Windows pomija Półkę przy przechwytywaniu ekranu. Przed nagraniem lub transmisją sprawdź podgląd w programie nagrywającym.",

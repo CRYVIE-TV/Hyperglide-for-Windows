@@ -16,7 +16,7 @@ internal static class Live
     [DllImport("user32.dll")] private static extern nint GetWindowLongPtrW(nint h, int i);
     [DllImport("user32.dll")] private static extern nint WindowFromPoint(Native.Pt p);
 
-    private static (CommandPanel, Overlay, TrayIcon) Build(Application app, Action<string> log)
+    internal static (CommandPanel, Overlay, TrayIcon) Build(Application app, Action<string> log)
     {
         var settings = new AppSettings { Model = "sonnet", AiActivationState = AIActivationState.Activated };
         var preferences = new BarPreferences();

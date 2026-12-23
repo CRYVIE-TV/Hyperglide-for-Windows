@@ -91,6 +91,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         Model.PushToTalk = settings.PushToTalk;
         Model.VoicePause = settings.VoiceCommitPause;
         Model.HybridBar = preferences.HybridBar;
+        Look.AnimationsChoice = preferences.AnimationsChoice;
         Model.ModelId = settings.BarModelId;
         CatalogChanged();
         Window = window(this);
@@ -163,6 +164,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
 
     private void PreferencesChanged()
     {
+        Look.AnimationsChoice = preferences.AnimationsChoice;
         if (Model.HybridBar == preferences.HybridBar) return;
         Model.HistoryExpanded = Model.ShowsEffortDial = false;
         Model.HybridBar = preferences.HybridBar;

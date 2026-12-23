@@ -867,6 +867,9 @@ public class StudioTests
             Assert.False(again.HybridBar || again.PushToTalkSounds);
             File.WriteAllText(path, "{ broken");
             Assert.True(new BarPreferences(path).HybridBar);
+            Assert.Null(again.AnimationsChoice); // Follows Windows until the user picks.
+            again.Animations = false;
+            Assert.False(new BarPreferences(path).Animations);
         }
         finally { Directory.Delete(folder, true); }
     }

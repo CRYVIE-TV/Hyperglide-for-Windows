@@ -174,6 +174,15 @@ public class TimingTests
         Assert.Equal((typing, false), BarLayout.Plan(typing, typing));
     }
 
+    [Fact] public void LevelsGlideTowardsTheMeterAndArrive()
+    {
+        var glide = new LevelGlide();
+        Assert.Equal(1, glide.At([1, double.NaN], 5)[0], 3); // The first frame has nothing to glide from.
+        double a = glide.At([0], 5.01)[0], b = glide.At([0], 5.02)[0];
+        Assert.True(a is > 0 and < 1 && b < a);
+        Assert.Equal(0, glide.At([0], 6)[0], 3);
+    }
+
     [Fact]
     public void WaveformIsMirroredAndBounded()
     {

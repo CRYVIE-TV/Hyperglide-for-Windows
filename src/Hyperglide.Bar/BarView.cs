@@ -286,6 +286,7 @@ internal sealed class BarView : Grid
         if (!animate || Look.ReduceMotion || Look.FrozenAt is not null || from.Width <= 0 || !IsVisible) Set(next);
         else if (changed)
         {
+            FramePacer.For(0.36);
             var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
             foreach (var b in (Border[])[card, shadow])
             {
@@ -318,6 +319,7 @@ internal sealed class BarView : Grid
     public void Present(double from, double to, double seconds)
     {
         if (Look.ReduceMotion) { present.BeginAnimation(ScaleTransform.ScaleXProperty, null); present.BeginAnimation(ScaleTransform.ScaleYProperty, null); return; }
+        FramePacer.For(seconds + 0.04);
         var a = new DoubleAnimation(from, to, TimeSpan.FromSeconds(seconds)) { EasingFunction = new CubicEase { EasingMode = to >= 1 ? EasingMode.EaseOut : EasingMode.EaseIn } };
         present.BeginAnimation(ScaleTransform.ScaleXProperty, a);
         present.BeginAnimation(ScaleTransform.ScaleYProperty, a);

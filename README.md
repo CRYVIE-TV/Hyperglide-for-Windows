@@ -49,7 +49,7 @@ cd hyperglide-For-Windows
 pwsh packaging/build.ps1
 ```
 
-1. Run `artifacts\release\Hyperglide-0.6.1-setup.exe`. It installs for you only, without administrator rights. The file isn't signed, so SmartScreen may warn you.
+1. Run `artifacts\release\Hyperglide-0.6.2-setup.exe`. It installs for you only, without administrator rights. The file isn't signed, so SmartScreen may warn you.
 2. Choose your AI in the setup window. Claude Code and Codex use the account you are signed in to in the terminal.
 3. Download a speech model if you want to talk (Parakeet, about 670 MB).
 

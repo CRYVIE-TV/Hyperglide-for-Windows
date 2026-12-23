@@ -92,13 +92,13 @@ public partial class ViewTests
     });
     [Fact] public void RecordingConsentsAndTheBarsLookCanBeChanged() => Ui.Run(async b =>
     {
-        bool hybrid = true, bar = false, shelf = false;
-        var v = new SettingsView(b.Services with { Bar = new(() => hybrid, x => hybrid = x, () => bar, x => bar = x, () => shelf, x => shelf = x) });
+        bool hybrid = true, bar = false, shelf = false, animates = false;
+        var v = new SettingsView(b.Services with { Bar = new(() => hybrid, x => hybrid = x, () => bar, x => bar = x, () => shelf, x => shelf = x, () => animates, x => animates = x) });
         v.Select(SettingsSection.Behavior);
         await Ui.Settle(); Lay(v);
         Assert.Contains(L10n.Tr("settings.behavior.recording_show_bar_footer_off"), Texts(v));
-        await Turn(v, "behavior.capture_bar"); await Turn(v, "behavior.capture_shelf"); Lay(v);
-        Assert.True(bar && shelf && hybrid);
+        await Turn(v, "behavior.capture_bar"); await Turn(v, "behavior.capture_shelf"); await Turn(v, "behavior.animations"); Lay(v);
+        Assert.True(bar && shelf && hybrid && animates);
         Assert.Contains(L10n.Tr("settings.behavior.recording_show_bar_footer_on"), Texts(v));
         Assert.Contains(L10n.Tr("settings.behavior.recording_notes_footer_on"), Texts(v));
         foreach (var language in new[] { InterfaceLanguage.Polish, InterfaceLanguage.English })

@@ -5,7 +5,7 @@ namespace Hyperglide.Bar;
 /// <summary>Preferences the shared settings file has no field for: %LOCALAPPDATA%\Hyperglide\bar.json. A null path never writes.</summary>
 public sealed class BarPreferences
 {
-    private sealed record Data(bool HybridBar = true, bool PushToTalkSounds = true);
+    private sealed record Data(bool HybridBar = true, bool PushToTalkSounds = true, bool? Animations = null);
     private readonly string? path;
     private Data data = new();
     public event Action? Changed;
@@ -21,6 +21,10 @@ public sealed class BarPreferences
     /// <summary>Hybrid (upstream's default): the reply stays above the field, history on demand. Classic: history while focused.</summary>
     public bool HybridBar { get => data.HybridBar; set => Put(data with { HybridBar = value }); }
     public bool PushToTalkSounds { get => data.PushToTalkSounds; set => Put(data with { PushToTalkSounds = value }); }
+
+    /// <summary>The bar's animations. Until the user picks, they follow Windows' own "Animation effects".</summary>
+    public bool Animations { get => data.Animations ?? System.Windows.SystemParameters.ClientAreaAnimation; set => Put(data with { Animations = value }); }
+    internal bool? AnimationsChoice => data.Animations;
 
     private void Put(Data next)
     {

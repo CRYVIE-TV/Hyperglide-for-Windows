@@ -27,11 +27,13 @@ internal sealed class GlyphView : FrameElement
     /// <summary>A word coming into focus is a layer of its own, because only a layer can be blurred.</summary>
     private readonly List<DrawingVisual> blurred = [];
     private readonly List<(ushort Glyph, Point At)>[] cells = [.. Enumerable.Range(0, Levels).Select(_ => new List<(ushort, Point)>())];
+    private readonly LevelGlide glide = new();
+    private IReadOnlyList<double> levels = [];
     private double height;
 
     public GlyphEngine Engine { get; } = new(t => t == " " ? Text("a a", Brushes.Black).Width - Text("aa", Brushes.Black).Width : Math.Ceiling(Text(t, Brushes.Black).Width));
 
-    public GlyphView(BarModel model, VoiceMeter meter, bool hybrid) : base(hybrid ? 24 : 30)
+    public GlyphView(BarModel model, VoiceMeter meter, bool hybrid) : base(60)
     {
         (this.model, this.meter, this.hybrid) = (model, meter, hybrid);
         visuals = new(this) { mound, words };
@@ -77,6 +79,7 @@ internal sealed class GlyphView : FrameElement
         Engine.Sync(model.LiveTranscript ?? "", now);
         bool still = Look.ReduceMotion, contrast = Look.HighContrast;
         double started = Engine.StartedAt ?? now, t = now - started;
+        levels = still || Look.FrozenAt is not null ? meter.History : glide.At(meter.History, now);
         using (var d = mound.RenderOpen())
             if (!contrast) DrawMound(d, now, t, started, size, still);
 
@@ -86,7 +89,7 @@ internal sealed class GlyphView : FrameElement
             DrawStatus(d, now, t, size, still);
             if (hybrid)
             {
-                var bars = BarWaveform.Heights(meter.History);
+                var bars = BarWaveform.Heights(levels);
                 for (int i = 0; i < bars.Length; i++) d.DrawRoundedRectangle(Look.Accent, null, new(20 + i * 2.85, 25 - bars[i] * 0.37, 1.8, bars[i] * 0.74), 0.9, 0.9);
             }
             d.PushTransform(new TranslateTransform(Inset, 0));
@@ -144,12 +147,12 @@ internal sealed class GlyphView : FrameElement
 
     private void DrawMound(DrawingContext d, double now, double t, double started, Size size, bool still)
     {
-        double env = GlyphMound.Envelope(t, now - Engine.FinishedAt, GlyphMound.Speech(meter.History)), w = hybrid ? Math.Min(282, size.Width) : size.Width, dx = (size.Width - w) / 2;
+        double env = GlyphMound.Envelope(t, now - Engine.FinishedAt, GlyphMound.Speech(levels)), w = hybrid ? Math.Min(282, size.Width) : size.Width, dx = (size.Width - w) / 2;
         foreach (var level in cells) level.Clear();
         if (Mono is not null)
         {
             const double em = 7.8;
-            GlyphMound.ForEachCell(new(w, size.Height), t, hybrid ? env * 0.74 : env, still, meter.History, c =>
+            GlyphMound.ForEachCell(new(w, size.Height), t, hybrid ? env * 0.74 : env, still, levels, c =>
             {
                 ushort g = GlyphIds[c.Glyph];
                 cells[Math.Clamp((int)(c.Alpha * Levels), 1, Levels) - 1].Add((g, new(c.X + dx - Mono.AdvanceWidths[g] * em / 2, -(c.Y + em * 0.33))));
@@ -198,12 +201,13 @@ internal sealed class GlyphView : FrameElement
 
 /// <summary>Bars driven by the meter's recent levels: 13 accent bars, or the push-to-talk pill's 21 with a dot. They are
 /// data, so reduced motion keeps them.</summary>
-internal sealed class LevelBars : FrameworkElement
+internal sealed class LevelBars : FrameElement
 {
     private static readonly Brush Ink = Look.Solid(0xFFFFFAE3);
     private readonly VoiceMeter meter;
     private readonly bool pill;
-    public LevelBars(VoiceMeter meter, bool pill)
+    private readonly LevelGlide glide = new();
+    public LevelBars(VoiceMeter meter, bool pill) : base(60)
     {
         (this.meter, this.pill) = (meter, pill);
         Width = pill ? 21 * 5 - 2.5 + 13 : 13 * 5 - 2.5;
@@ -213,10 +217,12 @@ internal sealed class LevelBars : FrameworkElement
         Loaded += (_, _) => meter.Changed += InvalidateVisual;
         Unloaded += (_, _) => meter.Changed -= InvalidateVisual;
     }
+    protected override void Frame(double now) { if (!Look.ReduceMotion) InvalidateVisual(); }
     protected override void OnRender(DrawingContext d)
     {
         var ink = Look.HighContrast ? Look.Primary : pill ? Ink : Look.Accent;
-        var heights = pill ? VoicePillShape.Heights(meter.History) : BarWaveform.Heights(meter.History);
+        var levels = Look.ReduceMotion || Look.FrozenAt is not null ? meter.History : glide.At(meter.History, Look.Now);
+        var heights = pill ? VoicePillShape.Heights(levels) : BarWaveform.Heights(levels);
         double mid = Height / 2;
         for (int i = 0; i < heights.Length; i++) d.DrawRoundedRectangle(ink, null, new(i * 5, mid - heights[i] / 2, 2.5, heights[i]), 1.25, 1.25);
         if (!pill) return;

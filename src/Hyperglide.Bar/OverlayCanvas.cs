@@ -12,14 +12,14 @@ namespace Hyperglide.Bar;
 internal sealed class OverlayCanvas : IOverlayCanvas
 {
     private readonly NativeWindow listener;
-    private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(150) }, breath = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(150) }, breath = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private List<MonitorArea> screens = Native.Monitors();
     private readonly List<DrawingWindow> windows = [];
     private readonly List<(Sprite Sprite, PointD At, double Scale, double Began)> ripples = [];
     private readonly List<Sprite> glow = [];
     private ChipWindow? chip;
     private Sprite? badge;
-    private double badgeScale, glideBegan, glideSeconds, fadeBegan, fadeSeconds, glowBegan, glowLevel;
+    private double badgeScale, glideBegan, glideSeconds, fadeBegan, fadeSeconds, glowBegan, glowLevel, glowAt;
     private PointD badgeAt, glideFrom, glideTo;
     private bool presentation, ticking, fadingIn, glowOn;
 
@@ -144,7 +144,7 @@ internal sealed class OverlayCanvas : IOverlayCanvas
         return true;
     }
 
-    private void Tick() { if (!ticking) { ticking = true; CompositionTarget.Rendering += Frame; } }
+    private void Tick() { if (!ticking) { ticking = true; FramePacer.Hold(); CompositionTarget.Rendering += Frame; } }
     private void Frame(object? _, EventArgs __)
     {
         double now = Look.Now;
@@ -164,6 +164,7 @@ internal sealed class OverlayCanvas : IOverlayCanvas
         ripples.RemoveAll(r => !PaintRipple(r, now));
         if (more || ripples.Count > 0) return;
         ticking = false;
+        FramePacer.Release();
         CompositionTarget.Rendering -= Frame;
     }
 
@@ -198,8 +199,10 @@ internal sealed class OverlayCanvas : IOverlayCanvas
     /// <summary>Fades in and out over 0.25 s and breathes between 1 and 0.45 every 3.6 s.</summary>
     private void PaintGlow()
     {
-        glowLevel = Math.Clamp(glowLevel + (glowOn ? 0.2 : -0.2), 0, 1);
-        double wave = Look.ReduceMotion ? 1 : 1 - 0.55 * (1 - Math.Cos((Look.Now - glowBegan) / 1.8 * Math.PI)) / 2;
+        double now = Look.Now, step = Math.Clamp(now - glowAt, 0, 0.05) / 0.25;
+        glowAt = now;
+        glowLevel = Math.Clamp(glowLevel + (glowOn ? step : -step), 0, 1);
+        double wave = Look.ReduceMotion ? 1 : 1 - 0.55 * (1 - Math.Cos((now - glowBegan) / 1.8 * Math.PI)) / 2;
         foreach (var g in glow) g.SetOpacity(glowLevel * wave);
         if (glowLevel > 0 && !(Look.ReduceMotion && glowLevel >= 1)) return;
         breath.Stop();
@@ -210,7 +213,7 @@ internal sealed class OverlayCanvas : IOverlayCanvas
     {
         settle.Stop();
         breath.Stop();
-        if (ticking) CompositionTarget.Rendering -= Frame;
+        if (ticking) { ticking = false; FramePacer.Release(); CompositionTarget.Rendering -= Frame; }
         foreach (var w in windows) w.Close();
         foreach (var (s, _, _, _) in ripples) s.Dispose();
         foreach (var g in glow) g.Dispose();
@@ -248,7 +251,7 @@ internal sealed class DrawingSurface : FrameworkElement
         if (IsEmpty) Dispatcher.BeginInvoke(() => { if (IsEmpty) Emptied?.Invoke(); }); // A redraw puts it back at once.
     }
 
-    private void Tick() { if (!ticking) { ticking = true; CompositionTarget.Rendering += Frame; } }
+    private void Tick() { if (!ticking) { ticking = true; FramePacer.Hold(); CompositionTarget.Rendering += Frame; } }
     private void Frame(object? _, EventArgs __)
     {
         double now = Look.Now;
@@ -256,6 +259,7 @@ internal sealed class DrawingSurface : FrameworkElement
         InvalidateVisual();
         if (items.Values.Any(i => i.Leaving is not null || now - i.Began < 0.65)) return;
         ticking = false;
+        FramePacer.Release();
         CompositionTarget.Rendering -= Frame;
     }
 

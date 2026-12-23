@@ -16,6 +16,6 @@ public sealed record SettingsServices(AppSettings Settings, ISecretStore Secrets
     public BarOptions? Bar { get; init; }
 }
 
-/// <summary>The bar's look, and the consents to show the bar and the Shelf in recordings, which end with the app.</summary>
+/// <summary>The bar's look and animations, and the consents to show the bar and the Shelf in recordings, which end with the app.</summary>
 public sealed record BarOptions(Func<bool> IsHybrid, Action<bool> SetHybrid, Func<bool> ShowsBarInCapture, Action<bool> SetBarInCapture,
-    Func<bool> ShowsShelfInCapture, Action<bool> SetShelfInCapture);
+    Func<bool> ShowsShelfInCapture, Action<bool> SetShelfInCapture, Func<bool> Animates, Action<bool> SetAnimates);

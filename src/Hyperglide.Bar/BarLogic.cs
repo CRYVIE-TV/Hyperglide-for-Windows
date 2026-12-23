@@ -195,6 +195,20 @@ public sealed class VoiceMeter
     }
 }
 
+/// <summary>The meter reports about 20 levels a second; this glides between them so the drawing moves with every frame.</summary>
+public sealed class LevelGlide
+{
+    private readonly double[] shown = new double[BarWaveform.HistoryLength];
+    private double last = double.NegativeInfinity;
+    public IReadOnlyList<double> At(IReadOnlyList<double> levels, double now)
+    {
+        double part = 1 - Math.Exp(-Math.Max(0, now - last) / 0.04);
+        last = now;
+        for (int i = 0; i < shown.Length; i++) shown[i] += ((i < levels.Count && double.IsFinite(levels[i]) ? levels[i] : 0) - shown[i]) * part;
+        return shown;
+    }
+}
+
 public enum InputKind { Click, Space, ReaderSpace, ReturnKey, OtherKey, Other }
 
 /// <summary>The key or click that pressed something. Timestamp is on the bar's clock.</summary>
