@@ -10,12 +10,26 @@ public interface IPasteProbe
     Task<bool> WaitForInsertionAsync(int count, TimeSpan timeout);
 }
 
+/// <summary>What the executor does with the mouse and keyboard. A cancelled token ends a call early and silently, except TypeAsync's.</summary>
+internal interface IAgentInput
+{
+    PointD MouseLocation { get; }
+    Task MoveAsync(PointD to, TimeSpan duration, CancellationToken cancel);
+    Task ClickAsync(PointD at, MouseButton button, int count, KeyModifiers modifiers, CancellationToken cancel);
+    Task DragAsync(PointD from, PointD to, TimeSpan duration, CancellationToken cancel);
+    Task ScrollAsync(PointD? at, int dx, int dy, CancellationToken cancel);
+    bool WillPaste(string text);
+    Task TypeAsync(string text, Func<Task> validate, Action? entered, CancellationToken cancel);
+    Task PressAsync(IReadOnlyList<KeyCombo> combos, CancellationToken cancel);
+    IReadOnlyList<string> UnknownKeys(IEnumerable<KeyCombo> combos);
+}
+
 /// <summary>A user-visible reason why text could not be entered.</summary>
 public sealed class InputException(string message) : Exception(message);
 
 /// <summary>Posts the agent's mouse and keyboard events with SendInput, all tagged with SyntheticInput.EventTag. A press and its release go
 /// out in one SendInput call and a drag always releases its button, so a cancelled call leaves nothing stuck. Runs on the UI thread.</summary>
-public sealed class InputController
+public sealed class InputController : IAgentInput
 {
     private const int PasteThreshold = 400, UnicodeChunk = 16, ScrollChunk = 3;
     private static readonly TimeSpan GlideFrame = TimeSpan.FromMicroseconds(8333), ClickPairGap = TimeSpan.FromMilliseconds(25), KeyGap = TimeSpan.FromMilliseconds(12),
@@ -30,6 +44,8 @@ public sealed class InputController
     private readonly Action<INPUT[]> post;
     private readonly Func<PointD> cursor;
     private readonly Func<VIRTUAL_KEY, bool> isDown;
+    private readonly Func<Task> handled;
+    private readonly Func<nint> front;
     private PendingRestore? pending;
     private (PointD Point, MouseButton Button, long Time)? lastClick;
 
@@ -38,8 +54,10 @@ public sealed class InputController
     public InputController(IClipboard clipboard, Func<Task<IPasteProbe?>> probe) : this(clipboard, probe, null, null, null) { }
 
     /// <summary>With `post` nothing reaches Windows.</summary>
-    internal InputController(IClipboard clipboard, Func<Task<IPasteProbe?>> probe, Action<INPUT[]>? post, Func<PointD>? cursor, Func<VIRTUAL_KEY, bool>? isDown)
+    internal InputController(IClipboard clipboard, Func<Task<IPasteProbe?>> probe, Action<INPUT[]>? post, Func<PointD>? cursor, Func<VIRTUAL_KEY, bool>? isDown, Func<Task>? handled = null, Func<nint>? front = null)
     {
+        this.front = front ?? (() => post is null ? Win.Foreground : default);
+        this.handled = handled ?? (post is null ? InputQueue.HandledAsync : () => Task.CompletedTask);
         (this.clipboard, this.probe, live) = (clipboard, probe, post is null);
         this.post = post ?? Send;
         this.cursor = cursor ?? (() => Win.Cursor);
@@ -159,8 +177,20 @@ public sealed class InputController
             {
                 await validate();
                 cancel.ThrowIfCancellationRequested();
-                post([.. ReleaseStuck(), .. Text(piece)]);
-                entered?.Invoke();
+                if (ReleaseStuck() is { Length: > 0 } stuck) post(stuck);
+                nint window = front();
+                foreach (char c in piece) // One at a time: see InputQueue.
+                {
+                    if (!char.IsLowSurrogate(c)) cancel.ThrowIfCancellationRequested();
+                    if (front() is var now && now != window) // The user went to another window in the middle.
+                    {
+                        await validate();
+                        window = now;
+                    }
+                    post(Text(c.ToString()));
+                    entered?.Invoke();
+                    await handled();
+                }
             }
             previousWasKey = isKey;
         }
@@ -283,7 +313,7 @@ public sealed class InputController
 
     // ---- Events
 
-    private static unsafe void Send(INPUT[] events)
+    internal static unsafe void Send(INPUT[] events)
     {
         if (events.Length == 0) return;
         if (PInvoke.SendInput(events, sizeof(INPUT)) != events.Length) throw new InputException(L10n.Tr("platform.input.blocked"));

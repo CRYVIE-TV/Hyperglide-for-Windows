@@ -33,6 +33,7 @@ internal sealed class ScreenCapture : IScreenCapture, IDisposable
     private DateTime failedAt;
     private int generation;
     public bool LastUsedFallback { get; private set; }
+    internal bool OnlyFallback { get; init; }
 
     public ScreenCapture() => idle = new(_ => Stop());
 
@@ -104,7 +105,7 @@ internal sealed class ScreenCapture : IScreenCapture, IDisposable
     {
         if (session is { } s && s.Display.Handle == display.Handle && s.Display.Frame == display.Frame && !s.Closed && s.Color == DisplayColor.Of(display.DeviceName)) return s;
         Close();
-        if (DateTime.UtcNow - failedAt < RestartBackoff || !GraphicsCaptureSession.IsSupported()) return null;
+        if (DateTime.UtcNow - failedAt < RestartBackoff || OnlyFallback || !GraphicsCaptureSession.IsSupported()) return null;
         try { return session = new(graphics ??= new(), display); }
         catch (Exception e) when (IsGraphicsFailure(e))
         {

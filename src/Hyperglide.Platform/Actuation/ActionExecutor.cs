@@ -1,0 +1,572 @@
+using Hyperglide.Core;
+namespace Hyperglide.Platform;
+
+/// <summary>Runs the model's actions strictly in order, one at a time, on the UI thread.
+/// <para>A failure of a command that touches the UI, or a "no" from the user, drops the rest of the queue and everything enqueued later until the agent loop
+/// has read the feedback (TakeFeedback) or called CancelAll: the batch was planned on that command.</para>
+/// <para>An approval covers ONE live effect (ConsentSnapshot): operation, app, window and element, recipient, amount, content, warning and other fields. Right before
+/// the effect, also after the glide and before each of several shortcuts, all of it is read again; any change, or anything that can't be verified, stops the action
+/// and drops the queue. A `confirm` the model wrote never stands in for that.</para>
+/// <para>Text never goes into a password field, by `type`, `set`, keys or paste, whatever the user approved. Clicking such a field is fine.</para></summary>
+public sealed partial class ActionExecutor : IActionExecuting
+{
+    /// <summary>Seconds an approval stays valid.</summary>
+    internal const double ApprovalWindow = 15;
+    private const int MaxFeedback = 20, MaxWait = 15_000;
+    /// <summary>Half the side of the square drawn around a point target.</summary>
+    private const double PointRadius = 22;
+    private static readonly TimeSpan ClickSettle = Ms(35), KeySettle = Ms(15), TypeSettle = Ms(10), FocusSettle = Ms(40), PassThroughSettle = Ms(15),
+        FocusPoll = Ms(15), LandPoll = Ms(25), KeyboardPoll = Ms(25);
+    /// <summary>Longest waits, in seconds: for the focus to move after Tab or Return, for it to land on a clicked field, for an opened app to come to the front.</summary>
+    private const double FocusMoveTimeout = 0.25, LandTimeout = 0.25, KeyboardTimeout = 0.5;
+    private static TimeSpan Ms(int n) => TimeSpan.FromMilliseconds(n);
+
+    /// <summary>About a key that may have moved the focus while the app still reports the old field. Whatever they say, the focus is read after every Tab and
+    /// Return, and a password field is refused. The two questions are off: chat, search and table fields keep the focus all the time. The price is that an app that
+    /// reports a password field only after FocusMoveTimeout may get the first piece of text in it.</summary>
+    /// <param name="InsertedTabNeedsNoQuestion">An indent in a text area needs no question when the area shows that exactly the typed text went in.</param>
+    internal sealed record FocusRules(bool AsksAfterReturnThatKeptFocus = false, bool AsksAfterTabThatKeptFocus = false, bool InsertedTabNeedsNoQuestion = true);
+    internal FocusRules Rules { get; set; } = new();
+    /// <summary>Called when an action is over, whichever way.</summary>
+    internal Action? ActionEnded { get; set; }
+
+    private readonly IElementResolving resolver;
+    private readonly IOverlayPresenting overlay;
+    private readonly AppSettings settings;
+    private readonly IActuationAccess access;
+    private readonly IAgentInput input;
+    private readonly IAppOpener launcher;
+
+    /// <param name="InstantTarget">Only for keys of the user's own instant command: the app that was in front when it was given.</param>
+    private sealed record Queued(AgentAction Action, (int Pid, string? AppId)? InstantTarget);
+    private readonly List<Queued> queue = [];
+    private bool working;
+    private CancellationTokenSource stop = new();
+    private int generation;
+    private bool paused;
+    private TaskCompletionSource? resumed, idle;
+    private readonly List<string> feedback = [];
+    private readonly BatchDrop drop = new();
+    /// <summary>Set when `open` returned before its app came to the front: keys wait for that app.</summary>
+    private KeyboardHold? hold;
+    private (int Pid, string? AppId)? instantTarget;
+
+    /// <summary>The focus just before a Tab or Return, to tell whether that key has landed.</summary>
+    /// <param name="Key">"\t" or "\n".</param>
+    /// <param name="Text">The text area's state before the text that ends with this Tab, and that text's length.</param>
+    /// <param name="HasWaited">The full wait for the focus to move is over; later looks take one reading.</param>
+    private sealed record FocusNote(FocusedField Field, string Key, TextState? Text = null, int Inserted = 1, bool HasWaited = false);
+    /// <summary>The last Tab or Return whose effect hasn't been seen yet. It outlives the batch.</summary>
+    private FocusNote? focusBeforeKey;
+    /// <summary>The running action has already sent some text.</summary>
+    private bool hasSentText;
+
+    public ActionExecutor(IElementResolving resolver, IOverlayPresenting overlay, AppSettings settings, ForegroundTracker tracker, AppLauncher? launcher = null)
+    {
+        var live = new UiaAccess(tracker);
+        (this.resolver, this.overlay, this.settings, access, this.launcher) = (resolver, overlay, settings, live, launcher ?? new AppLauncher());
+        input = new InputController(new SystemClipboard(), live.PasteProbeAsync);
+        this.launcher.Prewarm();
+    }
+
+    internal ActionExecutor(IElementResolving resolver, IOverlayPresenting overlay, AppSettings settings, IActuationAccess access, IAgentInput input, IAppOpener launcher) =>
+        (this.resolver, this.overlay, this.settings, this.access, this.input, this.launcher) = (resolver, overlay, settings, access, input, launcher);
+
+    // ---- IActionExecuting
+
+    public IActionExecutorDelegate? Delegate { get; set; }
+    public int? OpenedAppPid { get; private set; }
+    public bool IsIdle => !working && queue.Count == 0;
+    public bool IsPaused
+    {
+        get => paused;
+        set
+        {
+            paused = value;
+            if (!value) Interlocked.Exchange(ref resumed, null)?.TrySetResult();
+        }
+    }
+
+    public void Enqueue(AgentAction action) => Enqueue(action, null);
+    public void EnqueueInstant(AgentAction action) =>
+        Enqueue(action, action is not AgentAction.Key ? null : access.Front is { } app ? (app.Pid, app.AppId) : (access.OwnPid, null));
+
+    private void Enqueue(AgentAction action, (int, string?)? instant)
+    {
+        if (action.IsControl) return;
+        if (drop.IsDropping) { drop.Drop(action); return; }
+        queue.Add(new(action, instant));
+        if (working) return;
+        working = true;
+        _ = RunQueueAsync(stop.Token);
+    }
+
+    public Task DrainAsync() => IsIdle ? Task.CompletedTask : (idle ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+
+    public void CancelAll()
+    {
+        instantTarget = null;
+        generation++;
+        queue.Clear();
+        working = false;
+        drop.Reset();
+        OpenedAppPid = null;
+        var old = stop;
+        stop = new();
+        old.Cancel();
+        Interlocked.Exchange(ref resumed, null)?.TrySetResult(); // A paused, now stale worker wakes up and ends.
+        Interlocked.Exchange(ref idle, null)?.TrySetResult();
+    }
+
+    public IReadOnlyList<string> TakeFeedback()
+    {
+        List<string> items = [.. feedback, .. drop.TakeNote() is { } note ? [note] : Array.Empty<string>()];
+        feedback.Clear();
+        hold = null; // The batch is over; the next one starts from a fresh look.
+        OpenedAppPid = null;
+        return items;
+    }
+
+    public void TaskEnded() => focusBeforeKey = null;
+
+    // ---- Queue
+
+    private async Task RunQueueAsync(CancellationToken cancel)
+    {
+        await Task.Yield(); // Enqueue returns first, and the rest of the batch is in the queue.
+        while (!cancel.IsCancellationRequested)
+        {
+            if (paused) { await (resumed ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task; continue; }
+            if (queue.Count == 0) break;
+            var next = queue[0];
+            queue.RemoveAt(0);
+            instantTarget = next.InstantTarget;
+            await PerformAsync(next.Action, next.InstantTarget is not null, cancel);
+        }
+        if (cancel.IsCancellationRequested) return; // CancelAll already released everybody.
+        instantTarget = null;
+        working = false;
+        Interlocked.Exchange(ref idle, null)?.TrySetResult();
+    }
+
+    private sealed class FailedException(string message) : Exception(message);
+    private sealed class DeclinedException : Exception;
+    /// <summary>The target changed or could not be verified.</summary>
+    private sealed class StoppedException(ConsentStopReason reason) : Exception { public ConsentStopReason Reason => reason; }
+    /// <summary>A button or field is disabled; it gets a moment before that counts.</summary>
+    private sealed class DisabledException(string message) : Exception(message);
+
+    private static StoppedException Changed => new(ConsentStopReason.Changed);
+    private static StoppedException Unverifiable => new(ConsentStopReason.Unverifiable);
+
+    private async Task PerformAsync(AgentAction action, bool byUser, CancellationToken cancel)
+    {
+        hasSentText = false;
+        try { await ExecuteAsync(action, byUser, cancel); }
+        catch (Exception e) when (cancel.IsCancellationRequested || e is OperationCanceledException) { }
+        catch (DeclinedException)
+        {
+            AddFeedback("User declined");
+            if (PartialText is { } note) AddFeedback(note);
+            DropRest(() => drop.StartDeclined(queue.Select(q => q.Action)));
+        }
+        catch (StoppedException e)
+        {
+            var message = WithPartialText(ConsentGuard.StopMessage(e.Reason));
+            AddFeedback(message);
+            DropRest(() => drop.StartDeclined(queue.Select(q => q.Action)));
+            Delegate?.ExecutorDidFail(action, message);
+        }
+        catch (Exception e)
+        {
+            // Nothing else is expected, but one bad call into another app must not end the worker.
+            var message = WithPartialText(e is FailedException or InputException or LaunchException ? e.Message : $"{e.GetType().Name}: {e.Message}");
+            AddFeedback(message);
+            if (BatchDrop.FailureDropsRest(action)) DropRest(() => drop.StartFailed(action.ShortDescription(), queue.Select(q => q.Action)));
+            Delegate?.ExecutorDidFail(action, message);
+        }
+        ActionEnded?.Invoke();
+    }
+
+    private void DropRest(Action start) { start(); queue.Clear(); }
+    /// <summary>Nothing is taken back: by then the app or the user may have changed the field.</summary>
+    private string? PartialText => hasSentText ? L10n.Tr("executor.partial_text") : null;
+    private string WithPartialText(string message) => PartialText is { } note ? $"{message}\n{note}" : message;
+    private void AddFeedback(string text)
+    {
+        feedback.Add(text);
+        if (feedback.Count > MaxFeedback) feedback.RemoveAt(0);
+    }
+
+    private async Task ExecuteAsync(AgentAction action, bool byUser, CancellationToken cancel)
+    {
+        switch (action)
+        {
+            case AgentAction.Click click:
+            {
+                var mods = click.Modifiers == 0 ? "" : L10n.Format("executor.activity.with_mods", click.Modifiers.DisplayName());
+                Announce(action, L10n.Format("executor.activity.click_format", ClickVerb(click), Phrase(click.Target), mods), cancel);
+                await ClickAsync(click, await ResolveEnabledAsync(click.Target, cancel), cancel);
+                break;
+            }
+            case AgentAction.Move move:
+            {
+                Announce(action, L10n.Format("executor.activity.move", Phrase(move.Target)), cancel);
+                var point = (await ResolveAsync(move.Target, false, cancel)).Point;
+                await PassThroughAsync([point], () => GlideAsync(point, cancel), cancel);
+                break;
+            }
+            case AgentAction.Drag drag: await DragAsync(drag, cancel); break;
+            case AgentAction.Scroll scroll: await ScrollAsync(scroll, cancel); break;
+            case AgentAction.Type type:
+            {
+                await PrepareKeyboardAsync(cancel);
+                var field = await FocusForTextAsync(cancel);
+                RefusePassword(field);
+                Announce(action, TypeDescription(FirstPart(type.Text), field), cancel);
+                await TypeGuardedAsync(type.Text, field, action, null, cancel);
+                break;
+            }
+            case AgentAction.Set set: await SetAsync(set, cancel); break;
+            case AgentAction.Key key:
+            {
+                var unknown = input.UnknownKeys(key.Combos);
+                Announce(action, await KeyDescriptionAsync(key.Combos, unknown.Count == 0, cancel), cancel);
+                if (unknown.Count > 0) throw new FailedException("unknown key " + string.Join(", ", unknown.Select(k => $"\"{k}\"")));
+                await PrepareKeyboardAsync(cancel);
+                await PressCheckedAsync(key.Combos, byUser, cancel);
+                await SettleAsync(KeySettle, cancel);
+                break;
+            }
+            case AgentAction.Open open: await OpenAsync(open, cancel); break;
+            case AgentAction.Wait wait:
+                Announce(action, action.UiActivityDescription(), cancel);
+                await Task.Delay(Math.Clamp(wait.Milliseconds, 0, MaxWait), cancel);
+                break;
+            case AgentAction.Say say:
+                Announce(action, say.Text.TruncatedForDisplay(60), cancel);
+                Delegate?.ExecutorDidSay(say.Text);
+                break;
+            case AgentAction.Annotate annotate:
+                Announce(action, action.UiActivityDescription(), cancel);
+                overlay.ShowAnnotation(await ResolveAnnotationAsync(annotate.Annotation, cancel));
+                break;
+            case AgentAction.ClearAnnotations:
+                Announce(action, action.UiActivityDescription(), cancel);
+                overlay.ClearAnnotations();
+                break;
+            case AgentAction.Confirm confirm:
+                Announce(action, action.UiActivityDescription(), cancel);
+                // The next action asks by itself, with everything it is about: one question is enough.
+                if (!NextActionAsks(queue.FirstOrDefault()?.Action)) await AskAsync(confirm.Question, cancel);
+                break;
+        }
+    }
+
+    /// <summary>The delegate may cancel the queue in answer: then the action must not happen.</summary>
+    private void Announce(AgentAction action, string description, CancellationToken cancel)
+    {
+        Delegate?.ExecutorWillPerform(action, description);
+        cancel.ThrowIfCancellationRequested();
+    }
+
+    private async Task SettleAsync(TimeSpan time, CancellationToken cancel)
+    {
+        await access.WaitAsync(time, cancel);
+        cancel.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>The answer to a read, unless the action was stopped meanwhile.</summary>
+    private static async Task<T> Now<T>(Task<T> read, CancellationToken cancel)
+    {
+        var answer = await read;
+        cancel.ThrowIfCancellationRequested();
+        return answer;
+    }
+
+    // ---- Approval
+
+    private sealed record Approval(ConsentSnapshot Snapshot, ConsentRequest Request, double At);
+
+    /// <summary>Whether the action after a `confirm` is certain to ask with live details.</summary>
+    private bool NextActionAsks(AgentAction? next)
+    {
+        if (next is null) return false;
+        if (settings.ConfirmEveryChange && next.IsExternalChange()) return true;
+        if (RiskGate.Question(next, resolver.LastObservation, null) is not null) return true;
+        return next is AgentAction.Key key && access.Front is var front && key.Combos.Any(c => RiskGate.RiskyShortcut(c, front?.AppId, front?.Name) is not null);
+    }
+
+    private bool ShouldConfirm(AgentAction action, bool isRisky) => ConsentGuard.ShouldConfirm(action, isRisky, settings.ConfirmEveryChange);
+
+    /// <summary>Reads the live target and fields, stops when they can't be verified, and asks the user once.</summary>
+    private async Task<Approval> RequestAsync(ConsentRequest request, CancellationToken cancel)
+    {
+        var read = await Now(access.CaptureAsync(request), cancel);
+        if (read.Snapshot is not { } snapshot) throw new StoppedException(read.Problem ?? ConsentStopReason.Unverifiable);
+        if (snapshot.IsUnverifiable) throw Unverifiable;
+        await AskAsync(ConsentGuard.FormatPrompt(snapshot), cancel);
+        return new(snapshot, request, access.Uptime);
+    }
+
+    private async Task VerifyAsync(Approval approved, CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        var live = await Now(access.CaptureAsync(approved.Request with { Salt = approved.Snapshot.Salt }), cancel);
+        if (ConsentGuard.Verify(approved.Snapshot, live, approved.At, access.Uptime, ApprovalWindow) is { } reason) throw new StoppedException(reason);
+    }
+
+    /// <summary>For keys: hands the keyboard back, then checks that the approved app is in front and nothing changed.</summary>
+    private async Task VerifyForKeysAsync(Approval approved, CancellationToken cancel)
+    {
+        await PrepareKeyboardAsync(cancel);
+        var front = access.Front ?? throw Unverifiable;
+        ThrowUnlessMatch(KeyboardTarget.MatchLiveApp(approved.Snapshot.Target.Pid, approved.Snapshot.Target.AppId, front.Pid, front.AppId, access.OwnPid));
+        await VerifyAsync(approved, cancel);
+    }
+
+    private static void ThrowUnlessMatch(KeyboardTarget.LiveAppMatch match)
+    {
+        if (match == KeyboardTarget.LiveAppMatch.Changed) throw Changed;
+        if (match == KeyboardTarget.LiveAppMatch.Unverifiable) throw Unverifiable;
+    }
+
+    private async Task AskAsync(string question, CancellationToken cancel)
+    {
+        bool yes = Delegate is { } d && await d.ExecutorNeedsConfirmationAsync(question);
+        cancel.ThrowIfCancellationRequested();
+        if (!yes) throw new DeclinedException();
+    }
+
+    // ---- Pointer
+
+    private async Task ClickAsync(AgentAction.Click action, Resolved target, CancellationToken cancel)
+    {
+        Approval? approved = null;
+        var risk = await ClickRiskAsync(action, target, cancel);
+        if (ShouldConfirm(action, risk is not null))
+        {
+            if (action.Count != 1) throw Unverifiable;
+            approved = await RequestAsync(new(risk ?? ConsentOperation.Click, $"click:{action.Button}|{action.Count}|{action.Modifiers}|{action.Target.ShortDescription}", risk is not null)
+            {
+                ElementId = IdOf(action.Target), Element = target.Native, Point = target.Native is null ? target.Point : null,
+            }, cancel);
+        }
+        await PassThroughAsync([target.Point], async () =>
+        {
+            RefuseBlocked(target.Point);
+            await GlideAsync(target.Point, cancel);
+            if (approved is not null) await VerifyAsync(approved, cancel);
+            await VerifyClickPointAsync(action.Target, target, approved is not null, cancel);
+            bool plain = action is { Button: MouseButton.Left, Count: 1, Modifiers: KeyModifiers.None };
+            // A menu item reacts reliably to Invoke, without hover delays.
+            bool pressed = plain && target.Element is { } e && target.Native is { } native && (e.Info.IsMenuBarItem || e.Info.Role is "AXMenuItem" or "AXMenuBarItem")
+                && await Now(access.PressAsync(native), cancel) == PressOutcome.Performed;
+            if (!pressed) await input.ClickAsync(target.Point, action.Button, action.Count, action.Modifiers, cancel);
+            cancel.ThrowIfCancellationRequested(); // A click cut short shows no ripple.
+            overlay.ShowClickRipple(target.Point);
+            await SettleAsync(ClickSettle, cancel);
+            await SettleNoteAsync(action, target, cancel);
+        }, cancel);
+    }
+
+    /// <summary>A plain left click on a text field that then has the focus ends the wait for an earlier Tab or Return. After any other click the
+    /// next text still waits.</summary>
+    private async Task SettleNoteAsync(AgentAction.Click action, Resolved target, CancellationToken cancel)
+    {
+        if (focusBeforeKey is null || action.Button != MouseButton.Left || action.Modifiers != 0) return;
+        object? clicked = target.Native;
+        var role = target.Element?.Info.Role;
+        if (target.Element is null && await access.HitAsync(target.Point) is { } hit) (clicked, role) = (hit.Element, hit.Info.Role);
+        if (clicked is null || role is null || !UIElementInfo.TextInputRoles.Contains(role)) return;
+        var field = await access.FocusedFieldAsync();
+        if (SetFocusCheck.FocusLanded(field.Role, await Now(access.RelationAsync(field.Element, clicked), cancel))) focusBeforeKey = null;
+    }
+
+    private async Task VerifyClickPointAsync(Target target, Resolved resolved, bool requireHit, CancellationToken cancel)
+    {
+        if (target is not Target.Element) return;
+        try { if ((await ResolveAsync(target, true, cancel)).Point != resolved.Point) throw Changed; }
+        catch (Exception e) when (e is FailedException or DisabledException) { throw Changed; }
+        if (requireHit && resolved.Native is { } native && !await Now(access.HitsAsync(native, resolved.Point), cancel)) throw Changed;
+    }
+
+    /// <summary>What a click would do, judged by the live element (or what is under the point); null when harmless.</summary>
+    private async Task<ConsentOperation?> ClickRiskAsync(AgentAction.Click action, Resolved target, CancellationToken cancel)
+    {
+        if (action.Button != MouseButton.Left) return null;
+        UIElementInfo? info = null;
+        if (target.Element is { } element)
+        {
+            info = element.Info;
+            if (target.Native is { } native)
+            {
+                if (await Now(access.IdentityAsync(native), cancel) is { } live) info = info with { Role = live.Role ?? info.Role, Label = string.IsNullOrEmpty(live.Label) ? info.Label : live.Label };
+                if (RiskGate.RiskyLabel(info) is null && RiskGate.AcceptsDialogWarning(info.Label) && await Now(access.DialogTextAsync(native), cancel) is { } dialog) info = info with { Dialog = dialog };
+            }
+        }
+        else info = (await Now(access.HitAsync(target.Point), cancel))?.Info;
+
+        ConsentOperation? Judge(UIElementInfo e) => RiskGate.RiskyLabel(e) is { } label ? RiskGate.ClassifyOperation(label)
+            : RiskGate.ConfirmsWarning(e, resolver.LastObservation) is not null ? ConsentOperation.Submit : null;
+        // A hit on an icon inside a risky button must not lower the risk that was seen.
+        if ((info is null || RiskGate.RiskyLabel(info) is null) && resolver.LastObservation is { } screen && RiskGate.ElementAt(action.Target, screen) is { } seen && Judge(seen) is { } observed) return observed;
+        return info is null ? null : Judge(info);
+    }
+
+    private async Task DragAsync(AgentAction.Drag drag, CancellationToken cancel)
+    {
+        Announce(drag, L10n.Format("executor.activity.drag", Phrase(drag.From), Phrase(drag.To)), cancel);
+        var start = await ResolveAsync(drag.From, false, cancel);
+        var end = await ResolveAsync(drag.To, false, cancel);
+        bool toTrash = end.Element is { } e ? RiskGate.IsTrash(e.Info.Label) || end.Native is { } native && (await Now(access.IdentityAsync(native), cancel))?.Label is { } label && RiskGate.IsTrash(label)
+            : (await Now(access.HitAsync(end.Point), cancel)) is { } hit && RiskGate.IsTrash(hit.Info.Label);
+        Approval? approved = null;
+        if (ShouldConfirm(drag, toTrash))
+            approved = await RequestAsync(new(toTrash ? ConsentOperation.Delete : ConsentOperation.Drag, $"drag:{Phrase(drag.From)}->{Phrase(drag.To)}", toTrash)
+            {
+                Detail = Phrase(drag.To), ElementId = IdOf(drag.To), Element = end.Native, Point = end.Native is null ? end.Point : null, AllowMissingWindow = toTrash,
+            }, cancel);
+        await PassThroughAsync([start.Point, end.Point], async () =>
+        {
+            RefuseBlocked(start.Point);
+            await GlideAsync(start.Point, cancel);
+            if (approved is not null) await VerifyAsync(approved, cancel);
+            var duration = TimeSpan.FromSeconds(Math.Max(0.2, AppSettings.GlideDuration(settings.MouseSpeed).TotalSeconds * 1.5));
+            overlay.MoveAgentCursor(end.Point, duration);
+            await input.DragAsync(start.Point, end.Point, duration, cancel);
+            overlay.AgentPointerMoved(end.Point);
+            await SettleAsync(ClickSettle, cancel);
+        }, cancel);
+    }
+
+    private async Task ScrollAsync(AgentAction.Scroll scroll, CancellationToken cancel)
+    {
+        var what = ScrollDescription(scroll.Dx, scroll.Dy);
+        Announce(scroll, scroll.Target is { } t ? L10n.Format("executor.activity.scroll_in", what, Phrase(t)) : what, cancel);
+        var target = scroll.Target is null ? null : await ResolveAsync(scroll.Target, false, cancel);
+        Approval? approved = null;
+        if (ShouldConfirm(scroll, false))
+            approved = await RequestAsync(new(ConsentOperation.Scroll, $"scroll:{scroll.Dx},{scroll.Dy}|{scroll.Target?.ShortDescription ?? "cursor"}", false)
+            {
+                Detail = what, ElementId = IdOf(scroll.Target), Element = target?.Native, Point = target is not null && target.Native is null ? target.Point : null,
+            }, cancel);
+        // Without a target the wheel turns wherever the pointer is, which may be the panel the user just clicked into.
+        await PassThroughAsync([target?.Point ?? input.MouseLocation], async () =>
+        {
+            RefuseBlocked(target?.Point ?? input.MouseLocation);
+            if (target is not null) await GlideAsync(target.Point, cancel);
+            if (approved is not null) await VerifyAsync(approved, cancel);
+            await input.ScrollAsync(target?.Point, scroll.Dx, scroll.Dy, cancel);
+        }, cancel);
+    }
+
+    /// <summary>Hyperglide's windows let the mouse through during a pointer action: the model aims at what is under them.</summary>
+    private async Task PassThroughAsync(IReadOnlyList<PointD> points, Func<Task> body, CancellationToken cancel)
+    {
+        using var opened = access.LetMouseThrough(points);
+        if (opened is not null) await SettleAsync(PassThroughSettle, cancel);
+        await body();
+        if (opened is not null) await SettleAsync(PassThroughSettle, cancel); // The last events must arrive before the panel takes the mouse back.
+    }
+
+    /// <summary>The real pointer and the overlay's badge together. Short hops are quicker (40 % at least, full length from 600 px).</summary>
+    private async Task GlideAsync(PointD point, CancellationToken cancel)
+    {
+        double distance = input.MouseLocation.DistanceTo(point);
+        var duration = distance < 1 ? TimeSpan.Zero : AppSettings.GlideDuration(settings.MouseSpeed) * Math.Clamp(distance / 600, 0.4, 1);
+        overlay.MoveAgentCursor(point, duration);
+        await input.MoveAsync(point, duration, cancel);
+        cancel.ThrowIfCancellationRequested();
+        overlay.AgentPointerMoved(point);
+    }
+
+    /// <summary>Windows drops such input without an error, so say it instead of pretending.</summary>
+    private void RefuseBlocked(PointD? point)
+    {
+        if (access.BlockedApp(point) is { } app)
+            throw new FailedException($"{app} runs as administrator, so Windows blocks clicks and keys from Hyperglide there; the user can restart Hyperglide as administrator in Settings > Permissions, or do this step");
+    }
+
+    // ---- open
+
+    private async Task OpenAsync(AgentAction.Open open, CancellationToken cancel)
+    {
+        Announce(open, L10n.Format("executor.activity.open", open.What.TruncatedForDisplay(48)), cancel);
+        // While keys are held for another app the page opens through the launcher, without keys.
+        if (AppLauncher.WebUrl(open.What) is { } url && ActiveHold() is null && access.BlockedApp(null) is null && AppLauncher.BrowserInFront(access.Front) is { } browser)
+        {
+            var text = url.OriginalString;
+            Approval? approvedTab = null;
+            if (ShouldConfirm(open, false))
+            {
+                approvedTab = await RequestAsync(new(ConsentOperation.Open, "open-tab:" + text, false) { Detail = L10n.Format("risk.consent.open_current_tab", text.TruncatedForDisplay(100)), ExpectedApp = access.Front }, cancel);
+                if (access.Front?.Pid != browser.Pid) throw Changed;
+                await VerifyAsync(approvedTab, cancel);
+            }
+            // The same tab, as a person would: "open YouTube", then "play a video" must not leave two YouTube tabs.
+            if (await OpenInCurrentTabAsync(text, browser, cancel))
+            {
+                AddFeedback($"opened {text.TruncatedForDisplay(80)} in the current {browser.Name} tab");
+                return;
+            }
+            if (approvedTab is not null) throw Changed;
+            Adopt(await Now(launcher.OpenWebPageAsync(url, browser, cancel), cancel), "the address bar didn't take focus, so it opened in a new tab");
+            return;
+        }
+
+        bool preapproved = false;
+        if (ShouldConfirm(open, false))
+        {
+            await VerifyAsync(await RequestAsync(new(ConsentOperation.Open, "open:" + open.What, false) { Detail = open.What.TruncatedForDisplay(100), AllowMissingWindow = true }, cancel), cancel);
+            preapproved = true;
+        }
+        Adopt(await Now(launcher.OpenAsync(open.What, async prompt =>
+        {
+            if (preapproved) { preapproved = false; return; }
+            await VerifyAsync(await RequestAsync(new(ConsentOperation.Open, $"open-prompt:{open.What}|{prompt}", true) { Detail = prompt.TruncatedForDisplay(120), AllowMissingWindow = true }, cancel), cancel);
+        }, cancel), cancel), null);
+    }
+
+    /// <summary>When the opened app isn't in front yet, keys wait for it, so they don't land in the previous app.</summary>
+    private void Adopt(OpenResult result, string? note)
+    {
+        var message = note is null ? result.Message : $"{result.Message} ({note})";
+        OpenedAppPid = result.Pid;
+        if (result.NotInFront is { } pending)
+        {
+            hold = new(pending.Pid, pending.Name, resolver.LastObservation?.Timestamp, generation, access.Uptime);
+            message += "; keys wait for it and are refused if another app stays in front";
+        }
+        else hold = null;
+        AddFeedback(message);
+    }
+
+    /// <summary>Ctrl+L, the address and Return, but only once the focus is in the address bar and not in a field of the page. False when it never
+    /// got there; then nothing was typed.</summary>
+    private async Task<bool> OpenInCurrentTabAsync(string url, FrontBrowser browser, CancellationToken cancel)
+    {
+        await PrepareKeyboardAsync(cancel);
+        await input.PressAsync([new(KeyModifiers.Control, "l")], cancel);
+        await SettleAsync(KeySettle, cancel);
+        for (double deadline = access.Uptime + LandTimeout; await AddressBarAsync(browser.Pid, cancel) is null;)
+        {
+            if (access.Uptime >= deadline) return false;
+            await SettleAsync(LandPoll, cancel);
+        }
+        if (access.Front?.Pid != browser.Pid || await AddressBarAsync(browser.Pid, cancel) is not { } bar) throw Changed;
+        await TypeInputAsync(url, bar, false, browser.Pid, cancel);
+        // A completion the browser appended ("wp.pl" → "wp.pl/pogoda") is still selected: remove it.
+        await RequireSameFocusAsync(bar, cancel);
+        await input.PressAsync([new(0, "delete"), new(0, "return")], cancel);
+        await SettleAsync(KeySettle, cancel);
+        return true;
+    }
+
+    private async Task<FocusedField?> AddressBarAsync(int browser, CancellationToken cancel)
+    {
+        var field = await Now(access.FocusedFieldAsync(), cancel);
+        if (field is not { Element: { } element, Role: { } role } || element.Pid != browser || !AddressBarCheck.Roles.Contains(role)) return null;
+        return AddressBarCheck.Accepts(role, await Now(access.IsInsideWebPageAsync(element), cancel), true) ? field : null;
+    }
+}

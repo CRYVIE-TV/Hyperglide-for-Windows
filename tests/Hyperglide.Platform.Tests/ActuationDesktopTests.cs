@@ -1,0 +1,253 @@
+using System.Diagnostics;
+using Hyperglide.Core;
+using Windows.Win32.UI.WindowsAndMessaging;
+using Xunit.Abstractions;
+namespace Hyperglide.Platform.Tests;
+
+/// <summary>Real accessibility and real input, into the test app's own window only. Every post first checks that this window is in front and that the
+/// pointer's target lies over it; otherwise the test ends without sending.</summary>
+[Collection("Desktop"), Trait("Category", "Desktop")]
+public sealed class ActuationDesktopTests(ITestOutputHelper output)
+{
+    private sealed class NotInFront : Exception;
+
+    /// <summary>Checks where the pointer would land. The foreground is checked again in Post, before every single batch of events.</summary>
+    private sealed class Guarded(TestWindow w, IAgentInput inner) : IAgentInput
+    {
+        private void Check(PointD? at = null)
+        {
+            var front = Win.Foreground;
+            if (Win.Pid(front) != w.Pid) throw new NotInFront();
+            if (at is { } p && Win.Pid(Win.Root(PInvoke.WindowFromPoint(new((int)p.X, (int)p.Y)))) != w.Pid) throw new NotInFront();
+        }
+        public PointD MouseLocation => inner.MouseLocation;
+        public Task MoveAsync(PointD to, TimeSpan duration, CancellationToken cancel) { Check(to); return inner.MoveAsync(to, duration, cancel); }
+        public Task ClickAsync(PointD at, MouseButton button, int count, KeyModifiers modifiers, CancellationToken cancel) { Check(at); return inner.ClickAsync(at, button, count, modifiers, cancel); }
+        public Task DragAsync(PointD from, PointD to, TimeSpan duration, CancellationToken cancel) { Check(from); Check(to); return inner.DragAsync(from, to, duration, cancel); }
+        public Task ScrollAsync(PointD? at, int dx, int dy, CancellationToken cancel) { Check(at ?? MouseLocation); return inner.ScrollAsync(at, dx, dy, cancel); }
+        public bool WillPaste(string text) => inner.WillPaste(text);
+        public Task TypeAsync(string text, Func<Task> validate, Action? entered, CancellationToken cancel) { Check(); return inner.TypeAsync(text, async () => { await validate(); Check(); }, entered, cancel); }
+        public Task PressAsync(IReadOnlyList<KeyCombo> combos, CancellationToken cancel) { Check(); return inner.PressAsync(combos, cancel); }
+        public IReadOnlyList<string> UnknownKeys(IEnumerable<KeyCombo> combos) => inner.UnknownKeys(combos);
+    }
+
+    private sealed class Live : IDisposable
+    {
+        public readonly TestWindow Window;
+        public readonly ForegroundTracker Tracker = new();
+        public readonly PerceptionEngine Engine;
+        public readonly UiaAccess Access;
+        public readonly ActionExecutor Executor;
+        public readonly FakeDelegate Delegate = new();
+        public readonly FakeClipboard Clipboard = new();
+        public Live(string mode = "form")
+        {
+            Window = new(mode);
+            var settings = new AppSettings();
+            Engine = new(settings, Tracker) { WindowForTesting = Window.Handle };
+            Access = new(Tracker);
+            Executor = new(Engine, new FakeOverlay(), settings, Access, new Guarded(Window, new InputController(Clipboard, Access.PasteProbeAsync, Post, () => Win.Cursor, k => (PInvoke.GetAsyncKeyState((int)k) & 0x8000) != 0, InputQueue.HandledAsync)), new FakeOpener()) { Delegate = Delegate };
+        }
+        private void Post(Windows.Win32.UI.Input.KeyboardAndMouse.INPUT[] events)
+        {
+            if (Win.Pid(Win.Foreground) != Window.Pid) throw new NotInFront();
+            InputController.Send(events);
+        }
+        public async Task<UIElementInfo> Find(string label) { await Engine.ObserveAsync(false); return Engine.LastObservation!.Elements.First(e => e.Label == label && e.Role != "AXStaticText"); }
+        public async Task<Target> On(string label) => new Target.Element((await Find(label)).Id);
+        public async Task<bool> Run(params AgentAction[] actions)
+        {
+            if (!Window.BringToFront()) return false;
+            foreach (var a in actions) Executor.Enqueue(a);
+            await Executor.DrainAsync();
+            return true;
+        }
+        public void Dispose() { Access.Dispose(); Engine.Dispose(); Tracker.Dispose(); Window.Dispose(); }
+    }
+
+    /// <summary>The app handles queued input a little after it was sent.</summary>
+    private async Task Eventually<T>(T expected, Func<T> read)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!Equals(expected, read()) && clock.ElapsedMilliseconds < 1000) await Task.Delay(5);
+        output.WriteLine($"arrived after {clock.ElapsedMilliseconds} ms");
+        Assert.Equal(expected, read());
+    }
+
+    private void With(Func<Live, Task> test, string mode = "form") => Pump.Run(async () =>
+    {
+        using var live = new Live(mode);
+        if (!live.Window.BringToFront()) { output.WriteLine("SKIPPED: the test window did not come to the front"); return; }
+        await test(live);
+        foreach (var f in live.Delegate.Failures) output.WriteLine("failure: " + f);
+    });
+
+    [Fact] public void ReadsFocusPasswordCoverageAndDefaultButton() => With(async live =>
+    {
+        live.Window.Ask("focus name");
+        var clock = Stopwatch.StartNew();
+        var name = await live.Access.FocusedFieldAsync();
+        output.WriteLine($"focused field {clock.ElapsedMilliseconds} ms");
+        Assert.Equal(("AXTextField", FieldSecurity.NotSecure, false), (name.Role, name.Security, name.IsPassword));
+        Assert.Contains("Full name", name.Labels);
+        live.Window.Ask("focus secret");
+        var secret = await live.Access.FocusedFieldAsync();
+        Assert.True(secret.IsPassword);
+        Assert.False(secret.IsSameElement(name));
+
+        var save = await live.Find("Save");
+        var native = live.Engine.Resolve(save.Id)!.NativeElement!;
+        clock.Restart();
+        Assert.Equal(new LiveIdentity("AXButton", "Save", true), await live.Access.IdentityAsync(native));
+        var frame = await live.Access.FrameAsync(native);
+        Assert.Equal(FrameState.Known, frame.State);
+        var center = new PointD(frame.Frame.MidX, frame.Frame.MidY);
+        Assert.Equal(CoverageKind.Clear, (await live.Access.CoverageAsync(center, native)).Kind);
+        Assert.Equal("Save", (await live.Access.HitAsync(center))!.Info.Label);
+        output.WriteLine($"identity, frame, coverage and hit {clock.ElapsedMilliseconds} ms");
+
+        clock.Restart();
+        var capture = await live.Access.CaptureAsync(new(ConsentOperation.Click, "click", true) { Element = native, ElementId = save.Id });
+        output.WriteLine($"consent capture {clock.ElapsedMilliseconds} ms");
+        Assert.NotNull(capture.Snapshot);
+
+        live.Window.Ask("dialog");
+        await Task.Delay(600);
+        Assert.NotEqual(CoverageKind.Clear, (await live.Access.CoverageAsync(center, native)).Kind);
+        var key = await live.Access.KeyTargetAsync("return");
+        Assert.Equal("Delete", key?.DefaultButton?.Label);
+        Assert.Contains("report.docx", await live.Access.DialogTextAsync((await live.Access.FocusedFieldAsync()).Element!.Native!));
+    });
+
+    [Fact] public void TypesClicksAndScrollsForReal() => With(async live =>
+    {
+        var w = live.Window;
+        const string text = "Zażółć gęślą jaźń 👍🏽 @#{}[] end";
+        if (!await live.Run(new AgentAction.Set(await live.On("Full name"), "old"), new AgentAction.Set(await live.On("Full name"), text))) return;
+        await Eventually(text, () => w.Text());
+        await live.Run(new AgentAction.Click(await live.On("Notes")), new AgentAction.Type("first\nsecond"));
+        await Eventually("first\r\nsecond", () => w.Text("notes"));
+        await live.Run(new AgentAction.Click(await live.On("Save")));
+        await Eventually(true, () => w.Ask("log").Contains("saved"));
+        await live.Run(new AgentAction.Click(await live.On("Save"), MouseButton.Left, 2), new AgentAction.Click(await live.On("Save"), MouseButton.Right));
+        await Eventually(true, () => w.Ask("log").Contains("double"));
+        await Eventually(true, () => w.Ask("log").Contains("right"));
+        // Ctrl+A, Ctrl+C-free: select all and delete.
+        await live.Run(new AgentAction.Click(await live.On("Full name")), new AgentAction.Key([new(KeyModifiers.Control, "a"), new(0, "delete")]));
+        await Eventually("", () => w.Text());
+        await live.Run(new AgentAction.Click(await live.On("Full name")), new AgentAction.Scroll(await live.On("Save"), 0, 6));
+        await Task.Delay(200);
+        Assert.True(int.Parse(w.Ask("scroll")) > 0, w.Ask("log"));
+        Assert.Empty(live.Delegate.Failures);
+    });
+
+    [Fact] public void NeverTypesIntoThePasswordField() => With(async live =>
+    {
+        await live.Run(new AgentAction.Click(await live.On("Password")), new AgentAction.Type("synthetic"));
+        live.Executor.TakeFeedback();
+        await live.Run(new AgentAction.Set(await live.On("Password"), "synthetic"));
+        live.Executor.TakeFeedback();
+        await live.Run(new AgentAction.Set(await live.On("Full name"), "user\tsynthetic"));
+        await Eventually("user", () => live.Window.Text());
+        await Eventually("", () => live.Window.Text("secret"));
+        Assert.Equal(3, live.Delegate.Failures.Count);
+        Assert.All(live.Delegate.Failures, f => Assert.StartsWith(ConsentGuard.StopMessage(ConsentStopReason.Password), f));
+        live.Delegate.Failures.Clear();
+    });
+
+    [Fact] public void ReturnOnADeleteDialogAsksAndANoPressesNothing() => With(async live =>
+    {
+        live.Window.Ask("dialog");
+        await Task.Delay(600);
+        var dialog = Win.TopLevel(h => Win.Pid(h) == live.Window.Pid && Win.Title(h) == "Delete file?").First();
+        live.Engine.WindowForTesting = dialog;
+        await live.Engine.ObserveAsync(false);
+        if (Win.Foreground != dialog) { output.WriteLine("SKIPPED: the dialog is not in front"); return; }
+        live.Delegate.OnPrompt = _ => false;
+        live.Executor.Enqueue(new AgentAction.Key([new(0, "return")]));
+        await live.Executor.DrainAsync();
+        Assert.Contains("report.docx", Assert.Single(live.Delegate.Prompts));
+        Assert.DoesNotContain("deleted", live.Window.Ask("log"));
+        live.Executor.TakeFeedback();
+        live.Delegate.OnPrompt = _ => true;
+        live.Executor.Enqueue(new AgentAction.Click(new Target.Element(live.Engine.LastObservation!.Elements.First(e => e.Label == "Delete").Id)));
+        await live.Executor.DrainAsync();
+        Assert.Equal(2, live.Delegate.Prompts.Count);
+        await Eventually(true, () => live.Window.Ask("log").Contains("deleted"));
+    });
+
+    [Fact] public void TheMonitorTellsTheAgentsInputFromTheUsers() => With(async live =>
+    {
+        using var monitor = new UserActivityMonitor { AgentActive = true };
+        int takeovers = 0;
+        monitor.OnUserTakeover = () => takeovers++;
+        monitor.Start();
+        await Task.Delay(100);
+        await live.Run(new AgentAction.Click(await live.On("Full name")), new AgentAction.Type("abc"));
+        await Task.Delay(100);
+        output.WriteLine($"takeovers {takeovers}"); // Not asserted as zero: the person at this PC may be using it.
+        await Eventually("abc", () => live.Window.Text());
+    });
+
+    /// <summary>Accessibility reads between chunks once turned a queued character into another one (see InputQueue).</summary>
+    [Fact] public void ReadingTheFocusBetweenChunksDoesNotGarbleText() => With(async live =>
+    {
+        var text = string.Concat(Enumerable.Range(0, 100).Select(i => (char)(0x100 + i)));
+        for (int i = 0; i < int.Parse(Environment.GetEnvironmentVariable("TEXTS") ?? "10"); i++)
+        {
+            var set = new AgentAction.Set(await live.On("Full name"), text);
+            var clock = Stopwatch.StartNew();
+            await live.Run(set);
+            output.WriteLine($"set {clock.ElapsedMilliseconds} ms");
+            await Eventually(text, () => live.Window.Text());
+        }
+    });
+
+    [Fact] public void WorksInAWebPage() => With(async live =>
+    {
+        const string text = "Zażółć gęślą jaźń 👍🏽 @#{}[] end";
+        if (!await live.Run(new AgentAction.Set(await live.On("Search"), text), new AgentAction.Set(await live.On("Comment"), "a\nb"))) return;
+        await Task.Delay(200);
+        Assert.Empty(live.Delegate.Failures);
+        Assert.Equal(text, (await live.Find("Search")).Value);
+        Assert.Contains("b", (await live.Find("Comment")).Value);
+        Assert.Empty(live.Delegate.Failures);
+        await live.Run(new AgentAction.Set(await live.On("Card"), "synthetic"));
+        Assert.StartsWith(ConsentGuard.StopMessage(ConsentStopReason.Password), Assert.Single(live.Delegate.Failures));
+        live.Executor.TakeFeedback();
+        // The page names an amount but nobody who gets it, so the payment can't be verified and isn't even asked about.
+        live.Delegate.Failures.Clear();
+        await live.Run(new AgentAction.Click(await live.On("Pay")));
+        Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Unverifiable)], live.Delegate.Failures);
+        Assert.Empty(live.Delegate.Prompts);
+        live.Delegate.Failures.Clear();
+    }, "web");
+
+    /// <summary>The launcher's last step, with nothing but the test app.</summary>
+    [Fact] public async Task TheLauncherStartsAndActivatesApps()
+    {
+        var (first, second) = (new TestWindow(), new TestWindow());
+        using var _ = first;
+        using var __ = second;
+        if (!second.BringToFront()) { output.WriteLine("SKIPPED: the test window did not come to the front"); return; }
+        List<RunningApp> running = [new(AppIdentity.Of(first.Pid)!, first.Handle, ["test app"])];
+        List<InstalledApp> installed = [new("Test app", TestWindow.Exe, ["test app"], TestWindow.Exe, true)];
+        static Task No(string prompt) => throw new InvalidOperationException(prompt);
+        var clock = Stopwatch.StartNew();
+        var result = await new AppLauncher(() => installed, () => running, AppLauncher.StartAsync).OpenAsync("test app", No, default);
+        output.WriteLine($"activate {clock.ElapsedMilliseconds} ms: {result}");
+        Assert.Equal(first.IsFront, result.NotInFront is null);
+        Assert.True(first.IsFront);
+
+        first.Dispose();
+        second.Dispose();
+        running.Clear();
+        clock.Restart();
+        result = await new AppLauncher(() => installed, () => running, AppLauncher.StartAsync).OpenAsync("test app", No, default);
+        output.WriteLine($"start {clock.ElapsedMilliseconds} ms: {result}");
+        using var started = Process.GetProcessById(result.Pid!.Value);
+        Assert.Equal("Hyperglide.Platform.TestApp", started.ProcessName);
+        Assert.Equal(started.Id == Win.Pid(Win.Foreground), result.NotInFront is null); // The report is honest either way.
+        Assert.True(started.WaitForExit(15000));
+    }
+}

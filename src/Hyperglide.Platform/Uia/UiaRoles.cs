@@ -13,6 +13,7 @@ internal static class UiaRoles
         var aria = t.AriaRole.Split(' ', 2)[0].ToLowerInvariant();
         if (aria is "dialog" or "alertdialog" || t.IsDialog) return (t.ControlType == UIA_ControlTypeIds.UIA_WindowControlTypeId && aria.Length == 0 ? "AXDialog" : "AXGroup", "AXDialog");
         if (aria == "switch") return ("AXSwitch", "AXSwitch");
+        if (t.AutomationId == "SystemMenuBar") return ("AXSplitter", null); // The title bar's window menu, not the app's.
         switch (t.ControlType)
         {
             case UIA_ControlTypeIds.UIA_TextControlTypeId or UIA_ControlTypeIds.UIA_CustomControlTypeId when t.ClassName == "TermControl": return ("AXTextArea", null);

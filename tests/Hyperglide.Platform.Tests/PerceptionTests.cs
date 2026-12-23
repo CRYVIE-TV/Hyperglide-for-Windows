@@ -1,0 +1,140 @@
+using System.IO;
+using System.Windows.Media.Imaging;
+using Interop.UIAutomationClient;
+namespace Hyperglide.Platform.Tests;
+
+public sealed class PerceptionTests
+{
+    [Fact] public void ControlTypesBecomeRoles()
+    {
+        (UiaTraits, string, string?)[] cases =
+        [
+            (new(UIA_ControlTypeIds.UIA_ButtonControlTypeId), "AXButton", null), (new(UIA_ControlTypeIds.UIA_ButtonControlTypeId, Toggle: true), "AXCheckBox", "AXToggle"), (new(UIA_ControlTypeIds.UIA_ButtonControlTypeId, "switch", Toggle: true), "AXSwitch", "AXSwitch"),
+            (new(UIA_ControlTypeIds.UIA_ButtonControlTypeId, AutomationId: "Close"), "AXButton", "AXCloseButton"), (new(UIA_ControlTypeIds.UIA_ButtonControlTypeId, Expandable: true), "AXPopUpButton", null),
+            (new(UIA_ControlTypeIds.UIA_EditControlTypeId, Height: 24), "AXTextField", null), (new(UIA_ControlTypeIds.UIA_EditControlTypeId, Height: 200), "AXTextArea", null), (new(UIA_ControlTypeIds.UIA_EditControlTypeId, Password: true, Height: 200), "AXSecureTextField", null),
+            (new(UIA_ControlTypeIds.UIA_EditControlTypeId, "searchbox"), "AXTextField", "AXSearchField"), (new(UIA_ControlTypeIds.UIA_ComboBoxControlTypeId, Value: true), "AXComboBox", null), (new(UIA_ControlTypeIds.UIA_ComboBoxControlTypeId, Value: true, ReadOnly: true), "AXPopUpButton", null),
+            (new(UIA_ControlTypeIds.UIA_DocumentControlTypeId, ReadOnly: true, Web: true), "AXWebArea", null), (new(UIA_ControlTypeIds.UIA_DocumentControlTypeId), "AXTextArea", null), (new(UIA_ControlTypeIds.UIA_CustomControlTypeId, ClassName: "TermControl"), "AXTextArea", null),
+            (new(UIA_ControlTypeIds.UIA_WindowControlTypeId, IsDialog: true), "AXDialog", "AXDialog"), (new(UIA_ControlTypeIds.UIA_GroupControlTypeId, "alertdialog"), "AXGroup", "AXDialog"), (new(UIA_ControlTypeIds.UIA_GroupControlTypeId), "AXGroup", null),
+            (new(UIA_ControlTypeIds.UIA_GroupControlTypeId, Invoke: true, Focusable: true, Named: true), "AXButton", null), (new(UIA_ControlTypeIds.UIA_TextControlTypeId, "heading"), "AXHeading", null),
+        ];
+        foreach (var (traits, role, subrole) in cases) Assert.Equal((role, subrole), UiaRoles.Map(traits));
+    }
+
+    private static int keys;
+    private static UiNode N(string role, string name, double x, double y, double w, double h, params UiNode[] children) => new() { Role = role, Name = name, Frame = new(x, y, w, h), Key = $"k{keys++}", Children = () => children };
+    private static readonly RectD Screen = new(0, 0, 1000, 800);
+    private static List<UIElementInfo> Walk(out bool truncated, params WalkRoot[] roots)
+    {
+        var walk = new ElementWalk(Screen, Screen, () => false);
+        var result = walk.Run(roots).Select(e => e.Info).ToList();
+        truncated = walk.Truncated;
+        return result;
+    }
+    private static List<UIElementInfo> Walk(params UiNode[] children) => Walk(out _, new WalkRoot(N("AXWindow", "Main", 0, 0, 1000, 800, children), RootKind.Window));
+
+    [Fact] public void ElementsComeInReadingOrderWithoutRepeats()
+    {
+        var list = Walk(N("AXButton", "Second", 300, 104, 80, 30, N("AXStaticText", "Second", 300, 104, 80, 30)), N("AXButton", "First", 100, 100, 80, 30), N("AXButton", "", 100, 10, 80, 30, N("AXStaticText", "From child", 100, 10, 80, 30)),
+            N("AXStaticText", "•", 5, 5, 10, 10));
+        Assert.Equal(["From child", "First", "Second"], list.Select(e => e.Label));
+        Assert.Equal([1, 2, 3], list.Select(e => e.Id));
+    }
+
+    [Fact] public void WhatIsScrolledAwayIsLeftOutAndTheRestIsCut()
+    {
+        var list = Walk(N("AXScrollArea", "", 0, 0, 500, 300, N("AXButton", "Half", 0, 280, 100, 40), N("AXButton", "Gone", 0, 400, 100, 40)), N("AXButton", "Off screen", 1200, 0, 100, 40));
+        var half = Assert.Single(list);
+        Assert.Equal(new RectD(0, 280, 100, 20), half.Frame);
+    }
+
+    [Fact] public void APasswordIsNeverAValue()
+    {
+        var field = Walk(N("AXSecureTextField", "Password", 0, 0, 100, 30) with { Value = "hunter2" }).Single();
+        Assert.True(field.IsSecure);
+        Assert.Null(field.Value);
+    }
+
+    [Fact] public void ADialogKeepsItsTextAndComesFirst()
+    {
+        var main = new WalkRoot(N("AXWindow", "Main", 0, 0, 1000, 800, [.. Enumerable.Range(0, 400).Select(i => N("AXButton", $"B{i}", i % 20 * 50, i / 20 * 40, 40, 30))]), RootKind.Window);
+        var dialog = new WalkRoot(N("AXWindow", "Delete?", 300, 300, 300, 200, N("AXStaticText", "This deletes report.docx", 310, 310, 200, 20), N("AXButton", "Delete", 320, 400, 80, 30)), RootKind.Dialog, ElementLayer.Dialog);
+        var list = Walk(out bool truncated, main, dialog);
+        Assert.True(truncated);
+        Assert.True(list.Count <= 220);
+        var delete = list.Single(e => e.Label == "Delete");
+        Assert.Equal(ElementLayer.Dialog, delete.Layer);
+        Assert.Contains("report.docx", delete.Dialog);
+        Assert.True(delete.Id < list.First(e => e.Label.StartsWith('B')).Id);
+    }
+
+    [Fact] public void AnOpenListIsAMenuAndAMenuBarABar()
+    {
+        var list = Walk(out _, new WalkRoot(N("AXWindow", "Main", 0, 0, 1000, 800, N("AXMenu", "", 0, 0, 1000, 20, N("AXMenuItem", "File", 0, 0, 50, 20))), RootKind.Window), new WalkRoot(N("AXList", "", 100, 100, 100, 200, N("AXRow", "Green", 100, 100, 100, 20)), RootKind.Popup, ElementLayer.Menu));
+        Assert.True(list.Single(e => e.Label == "File").IsMenuBarItem);
+        Assert.Equal(("AXMenuItem", ElementLayer.Menu), (list.Single(e => e.Label == "Green").Role, list.Single(e => e.Label == "Green").Layer!.Value));
+    }
+
+    [Fact] public void AnAppThatStopsAnsweringEndsTheWalk()
+    {
+        int asked = 0;
+        UiNode Hung(int i) => N("AXGroup", "", 0, i * 10, 100, 10) with { Children = () => { asked++; throw new UiaTimeoutException(new()); } };
+        var list = Walk(out bool truncated, new WalkRoot(N("AXWindow", "Main", 0, 0, 1000, 800, [N("AXButton", "OK", 0, 700, 50, 30), .. Enumerable.Range(0, 20).Select(Hung)]), RootKind.Window));
+        Assert.True(truncated);
+        Assert.Equal(3, asked);
+        Assert.Equal("OK", Assert.Single(list).Label);
+    }
+
+    [Fact] public void LabelsAreCleanAndCutBetweenCharacters()
+    {
+        Assert.Equal("Save as", Roles.Clean("  \uE74E Save\r\n\tas\u200B "));
+        Assert.Equal(161, Roles.Clean(new('x', 500)).Length);
+        Assert.Equal("ab", Roles.Cut("ab👍🏽", 4));
+        Assert.Equal("abc", Roles.Cut("abc", 3));
+    }
+
+    // ---- Pictures
+
+    [Fact] public unsafe void ScalingAveragesAndCrops()
+    {
+        var pixels = new byte[4 * 4 * 4];
+        for (int i = 0; i < 16; i++) pixels[i * 4 + 2] = (byte)(i % 2 * 200); // Red stripes.
+        fixed (byte* p = pixels)
+        {
+            var half = Picture.Scale(p, 16, 4, 4, new(0, 0, 4, 4), 2, 2);
+            Assert.All(Enumerable.Range(0, 4), i => Assert.Equal((0, 0, 100, 255), (half.Bgra[i * 4], half.Bgra[i * 4 + 1], half.Bgra[i * 4 + 2], half.Bgra[i * 4 + 3])));
+            Assert.Equal(200, Picture.Scale(p, 16, 4, 4, new(1, 0, 1, 1), 1, 1).Bgra[2]);
+        }
+    }
+
+    [Fact] public void ACropMustLieInsideAndEncodesAsJpeg()
+    {
+        var picture = new Picture(40, 30, [.. Enumerable.Repeat((byte)255, 40 * 30 * 4)]);
+        Assert.Null(picture.Crop(30, 0, 11, 10));
+        Assert.Null(picture.Crop(-1, 0, 5, 5));
+        var jpeg = picture.Crop(10, 5, 20, 25)!.Encode();
+        Assert.Equal([0xFF, 0xD8], jpeg[..2]);
+        var frame = BitmapFrame.Create(new MemoryStream(jpeg));
+        Assert.Equal((20, 25), (frame.PixelWidth, frame.PixelHeight));
+    }
+
+    [Theory, InlineData(1.0), InlineData(2.5)] public void HdrWhiteStaysWhiteAndHighlightsClip(double white)
+    {
+        var tones = DisplayColor.ToneTable(white);
+        byte At(double v) => tones[BitConverter.HalfToUInt16Bits((Half)(v * white))];
+        Assert.Equal((0, 255, 255), (At(0), At(1), At(4)));
+        Assert.InRange(At(0.2159), 127, 129); // sRGB middle gray.
+        Assert.Equal(0, tones[BitConverter.HalfToUInt16Bits(Half.NaN)]);
+        Assert.Equal(0, tones[BitConverter.HalfToUInt16Bits((Half)(-0.5))]);
+    }
+
+    [Fact] public void CoordinatesReachEveryPixelOfAVirtualDesktopWithNegativeOrigin()
+    {
+        foreach (var desktop in new[] { new RectD(-2560, -300, 6400, 2160), new RectD(0, 0, 1920, 1080), new RectD(-1080, 0, 3000, 1921) })
+            for (int i = 0; i < desktop.Width; i += 7)
+            {
+                var p = new PointD(desktop.X + i + 0.4, desktop.Y + i % desktop.Height);
+                var (x, y) = InputController.Absolute(p, desktop);
+                Assert.Equal((i, (int)(i % desktop.Height)), ((int)(x * desktop.Width / 65536), (int)(y * desktop.Height / 65536))); // Windows' own formula.
+            }
+    }
+}

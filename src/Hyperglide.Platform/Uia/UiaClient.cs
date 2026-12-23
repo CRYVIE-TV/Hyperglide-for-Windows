@@ -61,6 +61,11 @@ internal sealed class UiaClient
     public IUIAutomationElement? Focused() => Try(() => Automation.GetFocusedElement());
     public IUIAutomationElement? At(PointD p) => Try(() => Automation.ElementFromPoint(new() { x = (int)Math.Floor(p.X), y = (int)Math.Floor(p.Y) }));
     public IUIAutomationElement? Parent(IUIAutomationElement e) => Try(() => Automation.ControlViewWalker.GetParentElement(e));
+    /// <summary>The parent in the control view, read whole; null at the desktop.</summary>
+    public UiNode? ParentNode(IUIAutomationElement e) => Try(() => Automation.ControlViewWalker.GetParentElementBuildCache(e, one)) is { } p ? Node(p, null, false) : null;
+    /// <summary>Every descendant of one of these control types, on screen or not.</summary>
+    public List<UiNode> Find(IUIAutomationElement e, params int[] controlTypes) =>
+        Children(Try(() => e.FindAllBuildCache(TreeScope.TreeScope_Descendants, controlTypes.Select(t => Automation.CreatePropertyCondition(P.UIA_ControlTypePropertyId, t)).Aggregate(Automation.CreateOrCondition), one)), null, false);
     public static string Key(IUIAutomationElement e) => Try(() => e.GetRuntimeId() is int[] id ? string.Join('.', id) : null) ?? "";
     public bool Same(IUIAutomationElement a, IUIAutomationElement b) => Try<object>(() => Automation.CompareElements(a, b) != 0) is true;
 
@@ -93,21 +98,21 @@ internal sealed class UiaClient
             readOnly == true, expand is not (null or 3), Is(P.UIA_IsInvokePatternAvailablePropertyId), Is(P.UIA_IsKeyboardFocusablePropertyId),
             Get(P.UIA_HeadingLevelPropertyId) is int level && level > HeadingNone, Is(P.UIA_IsDialogPropertyId), name.Length > 0, r.Height, framework is "Chrome" or "Gecko" or "Edge" or "InternetExplorer"));
 
-        string? value = null;
+        string? value = null, full = null;
         int? length = null;
         bool selected = Is(P.UIA_SelectionItemIsSelectedPropertyId);
         if (!password && Roles.WithValue.Contains(role))
         {
             if (role is "AXCheckBox" or "AXSwitch") value = (toggle ?? (selected ? 1 : 0)).ToString();
             else if (role == "AXRadioButton") value = selected ? "1" : "0";
-            else if (readOnly is not null && Get(P.UIA_ValueValuePropertyId) is string s) (value, length) = (Roles.Cut(s, Roles.ValueLimit), s.Length);
+            else if (readOnly is not null && Get(P.UIA_ValueValuePropertyId) is string s) (value, full, length) = (Roles.Cut(s, Roles.ValueLimit), s, s.Length);
             else if (Get(P.UIA_RangeValueValuePropertyId) is double d && double.IsFinite(d) && role is "AXSlider" or "AXIncrementor") value = Math.Round(d, 4).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
         else if (!password && role == "AXStaticText" && name.Length == 0) value = Get(P.UIA_ValueValuePropertyId) as string;
 
         return new()
         {
-            Role = role, Subrole = subrole, Name = name, Help = Text(P.UIA_HelpTextPropertyId), Value = value, ValueLength = length, Frame = r, Enabled = Get(P.UIA_IsEnabledPropertyId) is not false,
+            Role = role, Subrole = subrole, Name = name, Help = Text(P.UIA_HelpTextPropertyId), Value = value, FullValue = full ?? value, ValueLength = length, AutomationId = Text(P.UIA_AutomationIdPropertyId), ClassName = Text(P.UIA_ClassNamePropertyId), Framework = framework ?? "", Frame = r, Enabled = Get(P.UIA_IsEnabledPropertyId) is not false,
             Focused = Is(P.UIA_HasKeyboardFocusPropertyId), Selected = selected && role is not ("AXRadioButton" or "AXCheckBox" or "AXSwitch"), ReadOnly = readOnly == true, Expanded = expand is 1 or 2,
             Key = Get(P.UIA_RuntimeIdPropertyId) is int[] id ? string.Join('.', id) : "", Native = e,
             Children = Cached(() => cachedChildren ? Children(e.GetCachedChildren(), framework, true)

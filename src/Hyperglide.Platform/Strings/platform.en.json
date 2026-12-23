@@ -1,0 +1,7 @@
+{
+  "platform.input.blocked": "Windows blocked the input. The app in front may run as administrator, or a secure screen is showing.",
+  "platform.secret.too_long": "This key is too long to save.",
+  "platform.secret.read_failed": "Couldn't read the key from Windows Credential Manager: {0}",
+  "platform.secret.write_failed": "Couldn't save the key in Windows Credential Manager: {0}",
+  "platform.secret.delete_failed": "Couldn't delete the key from Windows Credential Manager: {0}"
+}

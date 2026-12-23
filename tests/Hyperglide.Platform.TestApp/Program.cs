@@ -22,12 +22,19 @@ static class Program
     static void Main(string[] args)
     {
         var app = new Application();
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly; // Hardware rendering sometimes shows blank windows on the PC this was written on.
         window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("web") ? Web() : args.Contains("color") ? Color() : Form() };
         window.SourceInitialized += (_, _) => Say("handle " + new WindowInteropHelper(window).Handle);
         window.PreviewKeyDown += (_, e) => Log.Add("key " + (e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key));
         window.MouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
         window.PreviewMouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
-        new Thread(() => { while (Console.In.ReadLine() is { } line) window.Dispatcher.Invoke(() => Say(Answer(line))); window.Dispatcher.Invoke(app.Shutdown); }) { IsBackground = true }.Start();
+        if (!Console.IsInputRedirected) // Started by the launcher test: nobody will close it.
+        {
+            var end = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+            end.Tick += (_, _) => app.Shutdown();
+            end.Start();
+        }
+        else new Thread(() => { while (Console.In.ReadLine() is { } line) window.Dispatcher.Invoke(() => Say(Answer(line))); window.Dispatcher.Invoke(app.Shutdown); }) { IsBackground = true }.Start();
         app.Run(window);
     }
 
@@ -38,7 +45,8 @@ static class Program
         var (command, rest) = line.Split(' ', 2) is [var c, var r] ? (c, r) : (line, "");
         switch (command)
         {
-            case "front": window.Activate(); return "ok";
+            case "minimize": window.WindowState = WindowState.Minimized; return "ok";
+            case "restore": window.WindowState = WindowState.Normal; window.Activate(); return "ok";
             case "text": return Convert.ToBase64String(Encoding.UTF8.GetBytes((rest == "secret" ? Secret.Password : rest == "notes" ? Notes.Text : Name.Text)));
             case "clear": Name.Clear(); Notes.Clear(); Secret.Clear(); Log.Clear(); return "ok";
             case "focus": (rest == "secret" ? (UIElement)Secret : rest == "notes" ? Notes : Name).Focus(); return "ok";

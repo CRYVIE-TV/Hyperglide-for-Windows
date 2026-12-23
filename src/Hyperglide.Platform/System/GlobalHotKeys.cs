@@ -111,7 +111,7 @@ public sealed class GlobalHotKeys : IGlobalHotKeys
         if (held.Remove(Id(role))) Raise(role, false);
     }
 
-    private bool Invoke(Func<bool> job)
+    internal bool Invoke(Func<bool> job)
     {
         var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         jobs.Enqueue(() => { try { done.SetResult(job()); } catch (Exception e) { done.SetException(e); } });

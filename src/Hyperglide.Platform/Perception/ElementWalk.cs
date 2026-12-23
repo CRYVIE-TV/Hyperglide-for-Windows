@@ -68,6 +68,9 @@ internal sealed class ElementWalk(RectD display, RectD screens, Func<bool> outOf
         var node = item.Node;
         var role = node.Role;
         if (role == "AXRow" && item.InMenu) role = "AXMenuItem"; // An option of an open drop-down list.
+        if (role == "AXStaticText" && node.Name.Length == 0 && string.IsNullOrEmpty(node.Value)) role = "AXGroup"; // A classic "Static" window can host a whole web view.
+        // Many toolkits call their menu bar a menu; an open menu stands upright.
+        if (role == "AXMenu" && !item.InMenu && node.Frame.Width > 4 * node.Frame.Height) role = "AXMenuBar";
         if (role == "AXMenuItem" && item.InMenuBar) role = "AXMenuBarItem";
 
         // What lies outside its viewport is scrolled away. Containers without a size are still walked.

@@ -1,10 +1,11 @@
+using Windows.Win32.UI.Accessibility;
 namespace Hyperglide.Platform;
 
 /// <summary>The window the agent works in: the one in front, or the last other one while Hyperglide itself is in front.</summary>
 public sealed class ForegroundTracker : IDisposable
 {
     private readonly WINEVENTPROC callback; // Kept alive for Windows.
-    private readonly Windows.Win32.UI.Accessibility.HWINEVENTHOOK hook;
+    private readonly SafeHandle hook;
     private HWND last;
     internal event Action<nint>? Activated;
 
@@ -12,7 +13,7 @@ public sealed class ForegroundTracker : IDisposable
     public ForegroundTracker()
     {
         callback = (_, _, h, _, _, _, _) => Note(h);
-        hook = PInvoke.SetWinEventHook(PInvoke.EVENT_SYSTEM_FOREGROUND, PInvoke.EVENT_SYSTEM_FOREGROUND, default, callback, 0, 0, PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
+        hook = PInvoke.SetWinEventHook(PInvoke.EVENT_SYSTEM_FOREGROUND, PInvoke.EVENT_SYSTEM_FOREGROUND, null, callback, 0, 0, PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
         Note(Win.Foreground);
     }
 
@@ -50,5 +51,5 @@ public sealed class ForegroundTracker : IDisposable
         return popup != h && Win.IsShown(popup) && PInvoke.IsWindowEnabled(popup) ? popup : h;
     }
 
-    public void Dispose() => PInvoke.UnhookWinEvent(hook);
+    public void Dispose() => hook.Dispose();
 }

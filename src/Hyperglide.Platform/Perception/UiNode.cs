@@ -9,7 +9,12 @@ internal sealed record UiNode
     public string Help { get; init; } = "";
     /// <summary>Null for password fields.</summary>
     public string? Value { get; init; }
+    /// <summary>The value before it was cut.</summary>
+    public string? FullValue { get; init; }
     public int? ValueLength { get; init; }
+    public string AutomationId { get; init; } = "";
+    public string ClassName { get; init; } = "";
+    public string Framework { get; init; } = "";
     public RectD Frame { get; init; }
     public bool Enabled { get; init; } = true;
     public bool Focused { get; init; }

@@ -1,0 +1,7 @@
+{
+  "platform.input.blocked": "System Windows zablokował wpisywanie. Aplikacja na wierzchu może działać jako administrator albo widoczny jest ekran zabezpieczeń.",
+  "platform.secret.too_long": "Ten klucz jest za długi, by go zapisać.",
+  "platform.secret.read_failed": "Nie udało się odczytać klucza z Menedżera poświadczeń Windows: {0}",
+  "platform.secret.write_failed": "Nie udało się zapisać klucza w Menedżerze poświadczeń Windows: {0}",
+  "platform.secret.delete_failed": "Nie udało się usunąć klucza z Menedżera poświadczeń Windows: {0}"
+}

@@ -9,5 +9,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Hyperglide.Platform\Hyperglide.Platform.csproj" />
+    <ProjectReference Include="..\Hyperglide.Platform.TestApp\Hyperglide.Platform.TestApp.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
