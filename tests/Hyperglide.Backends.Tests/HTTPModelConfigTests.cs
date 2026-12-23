@@ -117,7 +117,7 @@ public sealed class HTTPModelConfigTests
         Assert.Null(Body(C(ModelPreset.Ollama) with { DisableThinking = false })["think"]);
         foreach (var (p, model, effort, limit) in new (ModelPreset, string?, string?, int)[]
         {
-            (ModelPreset.Openai, null, "low", 8192), (ModelPreset.Groq, null, "low", 8192), (ModelPreset.Gemini, null, "low", 8192),
+            (ModelPreset.Openai, null, "low", 8192), (ModelPreset.Groq, null, "low", 8192), (ModelPreset.Gemini, null, "minimal", 8192), (ModelPreset.Gemini, "gemini-3.8-flash", "low", 8192),
             (ModelPreset.Gemini, "gemini-2.5-flash", "none", 1024), (ModelPreset.Lmstudio, "qwen3-8b", null, 1024),
         })
         {
@@ -373,6 +373,25 @@ public sealed class HTTPModelConfigTests
     }
 
     [Fact]
+    public void GoogleSaysWhichLimitWasReached()
+    {
+        static string Limit(string quota, string more = "") => $$$"""[{"error":{"code":429,"message":"You exceeded your current quota.{{{more}}}","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaId":"{{{quota}}}"}]},{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"34.07s"}]}}]""";
+        string Say(string body, int status = 429) => Message(HTTPModelErrors.Failure(status, body), C(ModelPreset.Gemini, "gemini-helium"));
+        Assert.Contains("Try again in 35 s", Say(Limit("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")));
+        Assert.Contains("Today’s Google limit for gemini-helium", Say(Limit("GenerateRequestsPerDayPerProjectPerModel-FreeTier")));
+        Assert.Contains("Today’s Google limit", Say("""{"error":{"code":"quota_exceeded","message":"Daily quota exceeded."}}"""));
+        Assert.Contains("for free", Say(Limit("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-helium")));
+        Assert.Contains("rate limiting requests (429)", Say("""{"error":{"code":429,"message":"Slow down","status":"RESOURCE_EXHAUSTED"}}"""));
+        Assert.Contains("can't pay for gemini-helium", Say("""{"error":{"code":402,"message":"Your prepay balance is depleted.","status":"FAILED_PRECONDITION"}}""", 402));
+        Assert.Contains("verification", Say("""{"error":{"code":403,"message":"Your project requires verification.","status":"PERMISSION_DENIED"}}""", 403));
+        // Another provider's words stay its own.
+        Assert.DoesNotContain("Google", Message(HTTPModelErrors.Failure(429, """{"error":{"code":"quota_exceeded","message":"x"}}"""), C(ModelPreset.Openai)));
+        // Winter and summer, midnight in California.
+        Assert.Equal(DateTimeOffset.Parse("2026-12-24T08:00Z"), GoogleQuota.NextDay(DateTimeOffset.Parse("2026-12-23T23:30+01:00")));
+        Assert.Equal(DateTimeOffset.Parse("2026-07-01T07:00Z"), GoogleQuota.NextDay(DateTimeOffset.Parse("2026-07-01T06:59Z")));
+    }
+
+    [Fact]
     public void RejectedFeatures()
     {
         static HTTPModelFeature? R(string message, HTTPModelConfig c, int status = 400, params HTTPModelFeature[] off) => Api(status, "invalid_request_error", message).RejectedFeature(Plan(c, off));
@@ -419,7 +438,7 @@ public sealed class HTTPModelConfigTests
     public void Ladder()
     {
         Assert.Equal(["minimal", "low", "minimal", null, null, null], new[] { "none", "minimal", "NONE", "low", "medium", null }.Select(ReasoningEffortLadder.Next));
-        foreach (var (model, start) in new[] { ("gemini-3.8-flash", "low"), ("gemini-3.10-flash", "low"), ("gemini-3.5-flash-lite", "minimal"), ("gemini-4-hydrogen", "low"), ("models/gemini-4.1-pro", "low"), ("gemini-2.5-flash", "none"), ("gemini-3-pro", "none") })
+        foreach (var (model, start) in new[] { ("gemini-3.8-flash", "low"), ("gemini-3.10-flash", "low"), ("gemini-3.5-flash-lite", "minimal"), ("gemini-4-hydrogen", "low"), ("gemini-helium", "minimal"), ("models/gemini-helium", "minimal"), ("gemma-4-31b-it", "none"), ("models/gemini-4.1-pro", "low"), ("gemini-2.5-flash", "none"), ("gemini-3-pro", "none") })
             Assert.Equal(start, ReasoningEffortLadder.Start(model, "none", ModelPreset.Gemini.BaseURL));
         Assert.Equal("none", ReasoningEffortLadder.Start("gemini-3.8-flash", "none", new("https://openrouter.ai/api/v1")));
         Assert.Null(ReasoningEffortLadder.Start("gemini-3.8-flash", null, ModelPreset.Gemini.BaseURL));

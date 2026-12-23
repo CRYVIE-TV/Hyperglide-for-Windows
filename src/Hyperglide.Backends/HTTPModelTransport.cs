@@ -83,7 +83,7 @@ public static class HTTPModelTransport
                 }
                 continue;
             }
-            if (retry.RetryDelay(error.Failure, attempt.RetryAfter, retries, clock.Elapsed, plan.Config.IsLoopbackHost) is not { } delay) throw error;
+            if (retry.RetryDelay(error.Failure, attempt.RetryAfter ?? (error.Failure is HTTPModelFailure.Api { Quota: { IsDaily: false, IsNotFree: false } quota } ? quota.RetryAfter : null), retries, clock.Elapsed, plan.Config.IsLoopbackHost) is not { } delay) throw error;
             retries++;
             BackendLog.Info($"Retrying {plan.Config.ProviderName} after a transient failure (attempt {retries + 1}, wait {delay.TotalMilliseconds:0} ms)");
             if (delay > TimeSpan.Zero) await (sleep ?? Task.Delay)(delay, cancel).ConfigureAwait(false);

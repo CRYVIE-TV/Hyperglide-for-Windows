@@ -14,7 +14,11 @@ public abstract record HTTPModelFailure
 {
     /// <summary>The server reported an error: HTTP status (null inside a stream), the API's error type, its message and a
     /// provider error code (MiniMax base_resp).</summary>
-    public sealed record Api(int? Status, string? Type, string? Message, int? Code) : HTTPModelFailure;
+    public sealed record Api(int? Status, string? Type, string? Message, int? Code) : HTTPModelFailure
+    {
+        /// <summary>Only from Google.</summary>
+        public GoogleQuota? Quota { get; init; }
+    }
     public sealed record Transport(TransportError Error, string? Detail = null) : HTTPModelFailure;
     /// <summary>The stream ended before the reply was complete.</summary>
     public sealed record Truncated : HTTPModelFailure;
@@ -128,7 +132,7 @@ public static partial class HTTPModelErrors
     {
         var type = o.Str("type");
         if (o.Obj("error") is { } error)
-            return new HTTPModelFailure.Api(status, ErrorType(error), error.Get("message").Text() ?? o.Str("message"), error.Get("code").Int());
+            return new HTTPModelFailure.Api(status, ErrorType(error), error.Get("message").Text() ?? o.Str("message"), error.Get("code").Int()) { Quota = GoogleQuota.Of(error) };
         if (o.Str("error") is { } text) return new HTTPModelFailure.Api(status, type == "error" ? null : type, text, null);
         if (o.Obj("base_resp") is { } b && b.Get("status_code").Int() is { } code and not 0)
             return new HTTPModelFailure.Api(status, null, b.Get("status_msg").Text(), code);
@@ -204,10 +208,14 @@ public static partial class HTTPModelErrors
         return status switch
         {
             401 => L10n.Format("http.error.401", provider),
-            403 => L10n.Format("http.error.403", provider, model),
+            // Google names the reason: a project to be verified, a bill, a leaked key.
+            403 => L10n.Format("http.error.403", provider, model) + (IsGemini(config) && a.Message is { } why && why != a.Type ? details : ""),
             402 => L10n.Format("http.error.402", provider, model, details),
             404 => L10n.Format("http.error.404", provider, model, details),
             413 => L10n.Format("http.error.413", provider, details),
+            429 when IsGemini(config) && a.Quota is { IsNotFree: true } => L10n.Format("http.error.gemini_not_free", model),
+            429 when IsGemini(config) && a.Quota is { IsDaily: true } => L10n.Format("http.error.gemini_day", model, GoogleQuota.NextDay(DateTimeOffset.Now).ToLocalTime().ToString("t", L10n.Culture)),
+            429 when a.Quota?.RetryAfter is { } wait => L10n.Format("http.error.429_wait", provider, Math.Ceiling(wait.TotalSeconds).ToString(L10n.Culture)),
             429 => L10n.Format("http.error.429", provider, details),
             529 => L10n.Format("http.error.529", provider),
             503 => L10n.Format("http.error.503", provider),
@@ -219,6 +227,8 @@ public static partial class HTTPModelErrors
         };
     }
 
+    private static bool IsGemini(HTTPModelConfig c) => HTTPModelConfig.NormalizedHost(c.BaseURL) == ReasoningEffortLadder.GeminiHost;
+
     /// <summary>The HTTP status that best describes an error, using the error type for in-stream errors.</summary>
     internal static int? EffectiveStatus(int? status, string? type, int? code)
     {
@@ -226,12 +236,12 @@ public static partial class HTTPModelErrors
         if (status is 401 or 403) return status;
         switch (type)
         {
-            case "authentication_error" or "invalid_api_key" or "UNAUTHENTICATED": return 401;
-            case "permission_error" or "PERMISSION_DENIED": return 403;
-            case "billing_error" or "insufficient_quota": return 402;
+            case "authentication_error" or "authentication" or "invalid_api_key" or "UNAUTHENTICATED": return 401;
+            case "permission_error" or "permission_denied" or "PERMISSION_DENIED": return 403;
+            case "billing_error" or "payment_required" or "insufficient_quota": return 402;
             case "not_found_error": return 404;
             case "request_too_large": return 413;
-            case "rate_limit_error" or "rate_limit_exceeded" or "RESOURCE_EXHAUSTED": return 429;
+            case "rate_limit_error" or "rate_limit_exceeded" or "quota_exceeded" or "too_many_requests" or "RESOURCE_EXHAUSTED": return 429;
             case "timeout_error": return 504;
             case "api_error" or "INTERNAL": return status ?? 500;
             case "invalid_request_error" or "INVALID_ARGUMENT" or "FAILED_PRECONDITION" or "context_length_exceeded": return status ?? 400;

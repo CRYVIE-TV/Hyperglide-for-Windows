@@ -261,7 +261,7 @@ public sealed record ModelPreset
     public static readonly ModelPreset Gemini = new()
     {
         Id = "gemini", Title = "Google Gemini", Backend = ModelBackend.OpenAI, BaseURL = new("https://generativelanguage.googleapis.com/v1beta/openai"),
-        DefaultModel = "gemini-3.8-flash", Models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"],
+        DefaultModel = "gemini-helium", Models = ["gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"],
         NeedsAPIKey = true, KeyHelpURL = new("https://aistudio.google.com/apikey"), ReasoningEffort = "none",
     };
     public static readonly ModelPreset Groq = new()
@@ -379,8 +379,9 @@ public static class ReasoningEffortLadder
     /// <summary>For Gemini with "none" configured, the lowest level the model accepts, so the first request isn't rejected.</summary>
     public static string? Start(string model, string? configured, Uri baseURL)
     {
-        if (!string.Equals(configured, "none", StringComparison.OrdinalIgnoreCase) || HTTPModelConfig.NormalizedHost(baseURL) != GeminiHost
-            || GeminiVersion(model) is not var (major, minor)) return configured;
+        if (!string.Equals(configured, "none", StringComparison.OrdinalIgnoreCase) || HTTPModelConfig.NormalizedHost(baseURL) != GeminiHost) return configured;
+        // Names without a number (gemini-helium) are newer than those with one, and none of them can go without thinking.
+        if (GeminiVersion(model) is not var (major, minor)) return model.Contains("gemini-", StringComparison.OrdinalIgnoreCase) ? "minimal" : configured;
         return major >= 4 ? "low"
             : major == 3 && model.Contains("flash", StringComparison.OrdinalIgnoreCase) ? (minor >= 8 ? "low" : "minimal")
             : configured;

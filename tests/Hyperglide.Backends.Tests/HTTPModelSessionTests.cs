@@ -275,6 +275,44 @@ public sealed class HTTPModelSessionTests : IDisposable
         Assert.DoesNotContain(server.Requests, r => r.Url.Host == "collector.example");
     });
 
+    // ---- Gemini
+
+    private static string GeminiChunk(string text, string more = "") => "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":" + System.Text.Json.JsonSerializer.Serialize(text) + more + "},\"index\":0}],\"model\":\"gemini-helium\",\"object\":\"chat.completion.chunk\"}\n\n";
+
+    [Fact]
+    public void GeminiStreamsCommandsAndSeesTheScreen() => Run(async () =>
+    {
+        config = ModelPreset.Gemini.MakeConfig(null, Key, "SYSTEM PROMPT");
+        // As Google sends it: a signature of its thinking beside the text, and the usage with the last piece.
+        server.Enqueue(SSE(GeminiChunk("click #3\n") + GeminiChunk("done", ",\"extra_content\":{\"google\":{\"thought_signature\":\"AbC=\"}}")
+            + "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"index\":0}],\"usage\":{\"prompt_tokens\":1200,\"completion_tokens\":7,\"total_tokens\":1300}}\n\ndata: [DONE]\n\n"));
+        var r = await Turn("open", Jpeg1);
+        Assert.Equal((false, "click #3\ndone", 1200, 7), (r.IsError, r.Text, r.InputTokens, r.OutputTokens));
+        Assert.Equal("click #3\ndone", Deltas);
+        var sent = Assert.Single(server.Chats);
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", sent.Url.AbsoluteUri); // Never the key in an address.
+        Assert.Equal("Bearer " + Key, sent["Authorization"]);
+        Assert.Equal(("gemini-helium", true, "minimal"), ((string)sent.Json["model"]!, (bool)sent.Json["stream"]!, (string)sent.Json["reasoning_effort"]!));
+        Assert.Contains("data:image/jpeg;base64," + B64(Jpeg1), sent.Body);
+        Assert.DoesNotContain(Key, sent.Body);
+    });
+
+    [Fact]
+    public void GeminiWaitsForAShortLimitAndReportsALongOne() => Run(async () =>
+    {
+        config = ModelPreset.Gemini.MakeConfig(null, Key);
+        Retries();
+        static StubResponse Limited(string delay, string quota) => JSON(429, "[{\"error\":{\"code\":429,\"message\":\"Quota exceeded.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"quotaId\":\"" + quota + "\"}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"" + delay + "\"}]}}]");
+        server.Enqueue(Limited("1.5s", "GenerateRequestsPerMinutePerProjectPerModel"));
+        Assert.False((await Turn()).IsError);
+        Assert.Equal([TimeSpan.FromSeconds(1.5)], waits);
+        Assert.Contains("Try again in 41 s", await Failing(Limited("41s", "GenerateRequestsPerMinutePerProjectPerModel")));
+        Assert.Contains("Today’s Google limit", await Failing(Limited("1s", "GenerateRequestsPerDayPerProjectPerModel"))); // A second won't help.
+        Assert.Single(waits);
+        Assert.Contains("gemini-helium", await Failing(JSON(404, """[{"error":{"code":404,"message":"models/gemini-helium is not found","status":"NOT_FOUND"}}]""")));
+        Assert.Contains("rejected the API key", await Failing(JSON(400, """[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}]""")));
+    });
+
     // ---- The effort ladder and retries
 
     [Fact]

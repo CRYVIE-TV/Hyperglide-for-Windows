@@ -7,6 +7,7 @@
 - Picking another microphone in Windows or SteelSeries Sonar is now pointed out when Hyperglide is set to a certain one, with a button to follow Windows. Switching or losing a microphone no longer ends what you were saying.
 - Echo suppression also hears Sonar's separate outputs.
 - A window that keeps failing is closed instead of filling the log.
+- Google Gemini: Helium is the new default model, Neon and Carbon can be chosen, and messages tell a short limit from the day’s, a model that isn’t free and an empty balance apart.
 
 ## 0.14.0 - 2026-12-23
 
