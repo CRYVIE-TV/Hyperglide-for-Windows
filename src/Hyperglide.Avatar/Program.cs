@@ -59,7 +59,7 @@ internal static partial class Program
 /// <summary>Sphere, window and messages together.</summary>
 internal sealed class Sphere : IDisposable
 {
-    private const double PointerEvery = 1 / 30.0, ScreensEvery = 2, DodgeSeconds = 6, HandsOff = 2;
+    private const double PointerEvery = 1 / 60.0, ScreensEvery = 2, DodgeSeconds = 6, HandsOff = 2;
     private readonly Overlay overlay;
     private readonly Caption caption;
     private readonly Orb orb = new();
@@ -111,8 +111,8 @@ internal sealed class Sphere : IDisposable
         const int near = 40;
         if (x > left - near && x < left + width + near && y > top - near && y < top + height + near) { dodgeUntil = now + DodgeSeconds; Place(); }
         var (atX, atY) = Corner(now < dodgeUntil);
-        double reach = Math.Max(1, (s.Right - s.Left) * 0.5);
-        orb.LookAt((float)((x - atX - width / 2.0) / reach), (float)((atY + height / 2.0 - y) / reach), now);
+        var (awayX, awayY) = Overlay.FromMiddle(x, y, new(atX, atY, width, height));
+        orb.LookAt(awayX, awayY, width, now);
     }
 
     private void Place()
@@ -139,6 +139,11 @@ internal sealed class Sphere : IDisposable
     }
     private RectD told;
     private double drawnAt;
+    private void FollowPointer()
+    {
+        var (x, y) = overlay.Pointer;
+        orb.Follow(x, y, overlay.Size.Width);
+    }
     private PointD drawnWhere;
 
     private void Moved(int x, int y)
@@ -162,13 +167,13 @@ internal sealed class Sphere : IDisposable
             // Also when he speaks or listens meanwhile, what is clicked may be clicked for the user.
             orb.Hovered = overlay.WatchPointer(!busy && now >= handsOffUntil && orb.Mood is not (AvatarMood.Working or AvatarMood.Thinking), click);
             nextCtrl = now + PointerEvery;
-            var (x, y) = overlay.Pointer;
-            orb.Follow(x, y, overlay.Size.Width);
+            FollowPointer();
             if (orb.FramesPerSecond(now) > rate) (rate, nextFrame) = (60, now); // The mouse set off: not only with the next slow picture.
         }
         if (now >= nextScreens) { if (dodgeUntil != 0 && now >= dodgeUntil) dodgeUntil = 0; Place(); nextScreens = now + ScreensEvery; } // The taskbar or the screens may have changed.
         if (now >= nextFrame)
         {
+            FollowPointer(); // Where it is now, not where it was when last looked.
             var (width, height) = overlay.Size;
             var at = overlay.Frame.Center;
             double passed = Math.Max(now - drawnAt, 0.001);

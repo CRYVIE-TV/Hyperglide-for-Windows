@@ -11,7 +11,7 @@ internal struct OrbValues
     public float SpinA, SpinB, Open, Order;
     public float LookX, LookY, Wave, Dim;
     public float Work, SpinC, Hover, Flash;
-    public float LeanX, LeanY, Unused1, Unused2;
+    public float LeanX, LeanY, EyeX, EyeY;
 }
 
 /// <summary>Turns a state, a sound and a point on the screen into a sphere that moves. It is a sphere from the first moment and in every
@@ -53,17 +53,34 @@ internal sealed class Orb
         soundBegan = Math.Abs(began - soundBegan) > 0.12 ? began : soundBegan + (began - soundBegan) * 0.35;
     }
     public void Hush() => shape = null;
-    /// <summary>Where on the screen something happens, seen from him: −1…1.</summary>
-    public void LookAt(float x, float y, double now) => (pointX, pointY, pointSince) = (Math.Clamp(x, -1, 1), Math.Clamp(y, -1, 1), now);
+    /// <summary>Where on the screen he does something himself, in pixels from his middle, y upwards.</summary>
+    public void LookAt(double x, double y, int side, double now) => ((pointX, pointY), pointSince) = (Gaze(x, y, side), now);
 
     /// <summary>Where the mouse is, in pixels from his middle, y upwards. He keeps his eye on it.</summary>
     public void Follow(double x, double y, int side) => (mouseX, mouseY) = Gaze(x, y, side);
-    /// <summary>How far he looks aside, −1…1: much for a little near him, and a little more all the way across every screen.</summary>
+    /// <summary>His eye's way from the middle in halves of his side: up to Exact his pupil is right under the mouse, and it never goes
+    /// beyond Reach, where the eyeball is turned as far as an iris can be and still be seen.</summary>
+    internal const double Exact = 0.30, Reach = 0.38;
+    /// <summary>How the shader sees him: from Far, a little wide; the pupil lies PupilAt from the eyeball's middle.</summary>
+    private const double Far = 3.4, Wide = 1.04, PupilAt = 0.50;
+    /// <summary>The way the eyeball has to face for its pupil to be seen there, perspective included.</summary>
+    internal static (float X, float Y) Turned(double lookX, double lookY)
+    {
+        double x = 0, y = 0, z = PupilAt;
+        for (int i = 0; i < 6; i++) (x, y, z) = (lookX * Reach * Wide * (Far - z) / Far, lookY * Reach * Wide * (Far - z) / Far, Math.Sqrt(Math.Max(0.01, PupilAt * PupilAt - x * x - y * y)));
+        return ((float)(x / PupilAt), (float)(y / PupilAt));
+    }
+    /// <summary>Where his eye goes, in shares of Reach: under the mouse while that is near, else towards it, in exactly its direction.</summary>
     internal static (float X, float Y) Gaze(double x, double y, int side)
     {
-        double away = Math.Sqrt(x * x + y * y);
-        return away < 1 ? (0, 0) : ((float)(x / (away + 0.6 * side)), (float)(y / (away + 0.6 * side)));
+        double away = Math.Sqrt(x * x + y * y) / (side / 2.0);
+        if (away < 1e-6) return (0, 0);
+        const double rest = Reach - Exact;
+        double goes = away <= Exact ? away : Exact + rest * (away - Exact) / (away - Exact + rest); // Without a kink where it slows down.
+        double share = goes / Reach / (away * side / 2.0);
+        return ((float)(x * share), (float)(y * share));
     }
+    private bool LooksAtOwnClick(double now) => Mood is AvatarMood.Thinking or AvatarMood.Working && now - pointSince < LooksAtPoint;
     /// <summary>The mouse is where a click would be taken.</summary>
     public bool Hovered { get; set; }
     public void Click(double now) => clickedAt = now;
@@ -74,7 +91,7 @@ internal sealed class Orb
         (dragX, dragY) = ((float)(x / (speed + 3)), (float)(y / (speed + 3)));
     }
     /// <summary>What he does for the user comes before the mouse.</summary>
-    private (float X, float Y) LooksTo(double now) => Mood is AvatarMood.Thinking or AvatarMood.Working && now - pointSince < LooksAtPoint ? (pointX, pointY) : Calm ? (0, 0) : (mouseX, mouseY);
+    private (float X, float Y) LooksTo(double now) => LooksAtOwnClick(now) ? (pointX, pointY) : Calm ? (0, 0) : (mouseX, mouseY);
     /// <summary>His eye is still on its way, or he answers the mouse in another way.</summary>
     private bool IsMoving(double now)
     {
@@ -130,8 +147,11 @@ internal sealed class Orb
             (at, speed) = ((float)(to + (off + push) * rest), (float)((speed - stiff * push) * rest));
         }
         var (toX, toY) = LooksTo(now);
-        Spring(ref v.LookX, ref speedX, toX);
-        Spring(ref v.LookY, ref speedY, toY);
+        // The mouse he follows closely: a twentieth of a second behind it. To his own clicks he turns at leisure.
+        double closely = LooksAtOwnClick(now) ? 14 : 45;
+        Spring(ref v.LookX, ref speedX, toX, closely);
+        Spring(ref v.LookY, ref speedY, toY, closely);
+        (v.EyeX, v.EyeY) = Turned(v.LookX, v.LookY);
         Spring(ref v.Hover, ref hoverSpeed, Hovered ? 1 : 0, 18);
         Spring(ref v.LeanX, ref leanSpeedX, Calm ? 0 : dragX, 9);
         Spring(ref v.LeanY, ref leanSpeedY, Calm ? 0 : dragY, 9);

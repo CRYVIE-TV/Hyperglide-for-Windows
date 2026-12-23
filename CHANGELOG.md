@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.0
+
+- The sphere has a real eye: an iris with a pupil, glowing rings and depth, on an eyeball that turns as a whole.
+- It looks exactly at the mouse: the pupil is right under a near one and turned in the exact direction of a far one, on every screen, about a tenth of a second behind a jump instead of a third.
+
 ## 0.17.0
 
 - The sphere’s eye follows the mouse across all screens. Before, it only looked at what Jarvis clicked himself, and its bright middle never moved.

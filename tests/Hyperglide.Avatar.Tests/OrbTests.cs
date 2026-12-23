@@ -98,28 +98,74 @@ public class OrbTests
         var orb = new Orb();
         orb.SetMood(AvatarMood.Working, 0);
         Run(orb, 0, 2);
-        orb.LookAt(-1, 0.5f, 2);
+        orb.LookAt(-2000, 1000, 300, 2);
         var there = Run(orb, 2, 3);
-        Assert.True(there.LookX < -0.95 && there.LookY > 0.45);
+        Assert.True(there.LookX < -0.85 && there.LookY > 0.40);
         Assert.True(Math.Abs(Run(orb, 3, 6).LookX) < 0.05);
     }
 
     [Fact]
-    public void His_eye_follows_the_mouse_across_the_whole_screen()
+    public void His_eye_is_under_a_near_mouse_and_points_exactly_to_a_far_one()
     {
-        var near = Orb.Gaze(200, 0, 300); var far = Orb.Gaze(-2300, 0, 300); var corner = Orb.Gaze(-2300, 1200, 300);
-        Assert.True(near.X is > 0.4f and < 0.7f && far.X is < -0.9f and > -1 && corner.Y > 0.4f);
-        Assert.True(Orb.Gaze(-1200, 0, 300).X > far.X); // Also far away it still makes a difference.
+        foreach (int side in new[] { 220, 300, 450, 600 }) // Also at 150 and 200 %.
+            for (int angle = 0; angle < 360; angle += 15)
+                foreach (double away in new[] { 0.02, 0.1, 0.15, 0.3, 0.5, 1, 4, 12.0 }) // In his own widths.
+                {
+                    double x = Math.Cos(angle * Math.PI / 180) * away * side, y = Math.Sin(angle * Math.PI / 180) * away * side;
+                    var (lookX, lookY) = Orb.Gaze(x, y, side);
+                    double eyeX = lookX * Orb.Reach * side / 2, eyeY = lookY * Orb.Reach * side / 2, goes = Math.Sqrt(eyeX * eyeX + eyeY * eyeY);
+                    if (away * 2 <= Orb.Exact) Assert.True(Math.Abs(eyeX - x) + Math.Abs(eyeY - y) < 0.01, $"{side} {angle} {away}");
+                    Assert.True(Math.Abs(eyeX * y - eyeY * x) / (goes * away * side) < 0.0001 && eyeX * x + eyeY * y > 0, "direction"); // Every screen, every corner.
+                    Assert.True(goes <= Orb.Reach * side / 2);
+                }
         Assert.Equal((0, 0), Orb.Gaze(0, 0, 300));
-        foreach (var mood in new[] { AvatarMood.Waiting, AvatarMood.Listening, AvatarMood.Speaking, AvatarMood.Working })
+        double before = 0;
+        for (double d = 1; d < 4000; d++) // Farther is never less far, and nowhere a jump.
         {
-            var orb = new Orb { Stays = true };
-            orb.SetMood(mood, 0);
-            Run(orb, 0, 2);
-            orb.Follow(-2300, 1200, 300);
-            var v = Run(orb, 2, 3);
-            Assert.True(Math.Abs(v.LookX - corner.X) < 0.01 && Math.Abs(v.LookY - corner.Y) < 0.01, mood.ToString());
+            double now = Orb.Gaze(d, 0, 300).X;
+            Assert.True(now >= before && now - before < 1.01 / (Orb.Reach * 150));
+            before = now;
         }
+    }
+
+    [Theory]
+    [InlineData(AvatarMood.Waiting)] [InlineData(AvatarMood.Listening)] [InlineData(AvatarMood.Speaking)] [InlineData(AvatarMood.Working)] [InlineData(AvatarMood.Asking)]
+    public void In_every_state_he_follows(AvatarMood mood)
+    {
+        var orb = new Orb { Stays = true };
+        orb.SetMood(mood, 0);
+        Run(orb, 0, 2);
+        orb.Follow(-2300, 1200, 300);
+        var wanted = Orb.Gaze(-2300, 1200, 300);
+        var v = Run(orb, 2, 2.5);
+        Assert.True(Math.Abs(v.LookX - wanted.X) < 0.005 && Math.Abs(v.LookY - wanted.Y) < 0.005);
+    }
+
+    [Fact]
+    public void He_is_hardly_behind_a_mouse_that_moves()
+    {
+        var orb = new Orb { Stays = true };
+        Run(orb, 0, 2);
+        orb.Follow(3000, 0, 300);
+        Assert.True(Run(orb, 2, 2.1 + 1 / 120.0).LookX > 0.88 * Orb.Gaze(3000, 0, 300).X); // A jump: there in a tenth of a second.
+        orb = new Orb { Stays = true };
+        Run(orb, 0, 2);
+        const double speed = 120; // Pixels a second across him, slowly enough to compare.
+        OrbValues v = default;
+        for (double t = 2; t < 2.6; t += 1 / 60.0) { orb.Follow(-36 + speed * (t - 2), 0, 300); v = orb.Step(t, 300, 300); }
+        double eye = v.LookX * Orb.Reach * 150, mouse = -36 + speed * (2.5833 - 2);
+        Assert.True(Math.Abs(mouse - eye) < speed * 0.055, $"{mouse} {eye}");
+    }
+
+    [Theory]
+    [InlineData(2398, 1278, 0, 0)]        // On him.
+    [InlineData(0, 0, -2398, 1278)]             // The other corner of the main screen.
+    [InlineData(3999, -667, 1601, 1945)]  // An upright second screen on the right that begins above the first.
+    [InlineData(-1920, 1500, -4318, -222)]
+    public void The_mouse_is_reckoned_from_his_middle_on_every_screen(int x, int y, double right, double up)
+    {
+        var (toRight, upwards) = Overlay.FromMiddle(x, y, new(2248, 1128, 300, 300));
+        Assert.True(Math.Abs(toRight - right) <= 0.5 && Math.Abs(upwards - up) <= 0.5);
     }
 
     [Fact]
@@ -134,7 +180,7 @@ public class OrbTests
         for (double t = 2; t < 2.8; t += 1 / 60.0)
         {
             float next = orb.Step(t, 300, 300).LookX, moved = next - at;
-            Assert.True(moved >= -0.0001 && moved < 0.10 && Math.Abs(moved - step) < 0.045 && next <= most + 0.001, $"{t}: {at} {next}");
+            Assert.True(moved >= -0.0001 && moved < 0.30 && Math.Abs(moved - step) < 0.22 && next <= most + 0.001, $"{t}: {at} {next}");
             (at, step) = (next, moved);
         }
         Assert.True(at > most - 0.01);
@@ -149,7 +195,7 @@ public class OrbTests
         orb.SetMood(AvatarMood.Working, 0);
         orb.Follow(5000, 0, 300);
         Run(orb, 0, 2);
-        orb.LookAt(-1, 0, 2);
+        orb.LookAt(-2000, 0, 300, 2);
         Assert.True(Run(orb, 2, 3).LookX < -0.95);
         Assert.True(Run(orb, 3, 6).LookX > 0.9);
         var calm = new Orb { Stays = true, Calm = true };
@@ -235,25 +281,44 @@ public class OrbTests
     }
 
     [Fact]
-    public void His_bright_middle_really_moves()
+    public void The_eyeball_faces_the_mouse_so_that_its_pupil_is_seen_at_the_right_place()
+    {
+        foreach (var (lookX, lookY) in new[] { (0.0, 0.0), (0.5, 0), (-1, 0), (0, 1), (0.7, -0.7), (-0.3, 0.6) })
+        {
+            var (x, y) = Orb.Turned(lookX, lookY);
+            double z = Math.Sqrt(1 - x * x - y * y), depth = 3.4 - 0.5 * z; // Seen through the shader's perspective.
+            Assert.True(Math.Abs(0.5 * x / depth * 3.4 / 1.04 - lookX * Orb.Reach) < 0.001 && Math.Abs(0.5 * y / depth * 3.4 / 1.04 - lookY * Orb.Reach) < 0.001);
+        }
+        var side = Orb.Turned(1, 0);
+        Assert.True(side.X is > 0.6f and < 0.8f); // Clearly turned, 37 to 53 degrees, and the iris still seen.
+    }
+
+    [Theory]
+    [InlineData(300)] [InlineData(450)] [InlineData(220)]
+    public void In_the_picture_his_pupil_is_where_it_should_be(int side)
     {
         using var renderer = new Renderer(software: true);
-        (double X, double Y) Middle(double x, double y)
+        double scale = side / 300.0;
+        foreach (var (x, y) in new (double, double)[] { (0, 0), (20, 0), (-45, 0), (0, 45), (0, -30), (30, 30), (-30, -30), (200, 0), (-200, 150), (2300, -600), (-1500, 1200), (0, -900) })
         {
             var orb = new Orb { Stays = true };
-            orb.Follow(x, y, 200);
-            for (double t = 0; t < 2; t += 1 / 60.0) orb.Step(t, 200, 200);
-            var picture = renderer.Picture(orb.Step(2, 200, 200));
-            double sum = 0, sx = 0, sy = 0;
-            for (int i = 0; i < picture.Length; i += 4)
-            {
-                double w = Math.Pow(picture[i] / 255.0, 3); // Blue is only in the hottest light.
-                (sum, sx, sy) = (sum + w, sx + w * (i / 4 % 200 - 99.5), sy + w * (99.5 - i / 4 / 200));
-            }
-            return (sx / sum, sy / sum);
+            orb.Follow(x * scale, y * scale, side);
+            for (double t = 0; t < 1.5; t += 1 / 60.0) orb.Step(t, side, side);
+            var picture = renderer.Picture(orb.Step(1.5, side, side));
+            // The brightest spot anywhere in the picture, a few pixels wide: rings are thinner than that.
+            int r = side / 60;
+            double brightest = -1, seenX = 0, seenY = 0;
+            for (int row = r; row < side - r; row++)
+                for (int column = r; column < side - r; column++)
+                {
+                    double spot = 0;
+                    for (int dy = -r; dy <= r; dy++) for (int dx = -r; dx <= r; dx++) spot += picture[((row + dy) * side + column + dx) * 4];
+                    if (spot > brightest) (brightest, seenX, seenY) = (spot, column + 0.5 - side / 2.0, side / 2.0 - row - 0.5);
+                }
+            var look = Orb.Gaze(x * scale, y * scale, side);
+            double offX = seenX - look.X * Orb.Reach * side / 2, offY = seenY - look.Y * Orb.Reach * side / 2;
+            Assert.True(Math.Sqrt(offX * offX + offY * offY) < 3 * scale, $"mouse {x},{y}: off by {offX:0.0},{offY:0.0}");
         }
-        var left = Middle(-3000, 0); var right = Middle(3000, 0); var up = Middle(0, 3000); var down = Middle(0, -3000);
-        Assert.True(left.X < -6 && right.X > 6 && up.Y > 6 && down.Y < -6, $"{left} {right} {up} {down}");
     }
 
     [Fact]
