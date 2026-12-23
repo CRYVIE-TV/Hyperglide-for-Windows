@@ -16,7 +16,7 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
     private Run? run;
     private Timer? again;
     private int failures;
-    private bool wanted, disposed;
+    private bool wanted, disposed, givenUp;
     private AvatarMessage? look, mood;
 
     private sealed record Run(Process Process, Channel<string> Lines, long Began);
@@ -33,16 +33,19 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
         WorkingDirectory = AppContext.BaseDirectory, ArgumentList = { "--sphere" },
     });
 
+    /// <summary>The user switched him on: failures before don't count.</summary>
+    public void TryAnew() { lock (gate) (failures, givenUp) = (0, false); }
+
+    /// <summary>Also said when a game begins or ends, so one that was given up stays so.</summary>
     public void Want(bool on)
     {
         lock (gate)
         {
             if (disposed || on == wanted) return;
             wanted = on;
-            failures = 0;
             again?.Dispose();
             again = null;
-            if (on) Start(); else End();
+            if (!on) End(); else if (!givenUp) Start();
         }
     }
 
@@ -61,7 +64,12 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
     {
         Process process;
         try { process = Process.Start(program()) ?? throw new Win32Exception(31); }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException) { Over(null, e.Message); return; }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException) 
+        {
+            Over(null, e.Message);
+            _ = Task.Run(() => Failed?.Invoke("can't start: " + e.Message)); // Not under the lock.
+            return;
+        }
         // Should he hang, the oldest lines go: only the newest matter.
         var lines = Channel.CreateBounded<string>(new BoundedChannelOptions(MostWaiting) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
         var now = run = new(process, lines, Environment.TickCount64);
@@ -116,7 +124,7 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
     {
         if (!wanted || disposed) return;
         if (ended is not null && Environment.TickCount64 - ended.Began > Steady.TotalMilliseconds) failures = 0;
-        if (failures >= pauses.Count) return;
+        if (failures >= pauses.Count) { givenUp = true; return; }
         again?.Dispose();
         again = new(_ => { lock (gate) if (wanted && !disposed && run is null) Start(); }, null, pauses[failures++], Timeout.InfiniteTimeSpan);
     }
@@ -126,6 +134,7 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
     {
         if (run is not { } now) return;
         run = null;
+        if (Environment.TickCount64 - now.Began > Steady.TotalMilliseconds) failures = 0;
         now.Lines.Writer.TryComplete();
         _ = Task.Run(async () =>
         {

@@ -61,7 +61,7 @@ internal static class Program
                     case RepeatedErrors.Verdict.Log: AppLog.Error("Unhandled", e.Exception); break;
                     case RepeatedErrors.Verdict.Break:
                         AppLog.Write("Unhandled, again and again: " + e.Exception.Message);
-                        running?.WindowFails();
+                        running?.KeepsFailing(e.Exception);
                         break;
                 }
             };

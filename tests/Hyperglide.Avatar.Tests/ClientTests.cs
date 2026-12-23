@@ -91,7 +91,12 @@ public class SphereProcessTests
         await Task.Delay(300);
         Assert.Equal(3, starts);
         sphere.Want(false);
-        sphere.Want(true); // Switched on again it is tried anew.
+        sphere.Want(true); // After a game he stays given up.
+        await Task.Delay(300);
+        Assert.Equal(3, starts);
+        sphere.Want(false);
+        sphere.TryAnew(); // Switched on by the user he is tried anew.
+        sphere.Want(true);
         await Until(() => starts > 3);
     }
 
@@ -99,9 +104,11 @@ public class SphereProcessTests
     public async Task Without_the_program_nothing_happens()
     {
         using var sphere = new SphereProcess(() => new(@"C:\nowhere\none.exe") { UseShellExecute = false }, [TimeSpan.Zero]);
+        int told = 0;
+        sphere.Failed += _ => Interlocked.Increment(ref told);
         sphere.Want(true);
         sphere.Send(new() { Kind = "mood", Mood = AvatarMood.Speaking });
-        await Task.Delay(100);
+        await Until(() => told == 2); // The log says why he isn't there.
         Assert.False(sphere.IsRunning);
     }
 }

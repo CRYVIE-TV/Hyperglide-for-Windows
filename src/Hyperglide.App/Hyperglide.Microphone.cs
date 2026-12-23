@@ -1,5 +1,6 @@
 using System.Windows.Threading;
 using Hyperglide.Settings;
+using Hyperglide.Settings.UI;
 namespace Hyperglide.App;
 
 // Which microphone listens, and a window that can't be drawn.
@@ -32,12 +33,15 @@ internal sealed partial class Hyperglide
     {
         microphoneHint?.Stop();
         microphoneProblem = text is null ? null : (text, L10n.Tr("settings.voice.mic_follow"));
-        if (!showsHint) SetHint(null);
+        if (!showsHint) ShowNoSetupHint(); // Not SetHint: a check of the setup may be under way, and its answer still counts.
         if (text is null) return;
         microphoneHint = new(DispatcherPriority.Background, ui) { Interval = MicrophoneHintShown };
         microphoneHint.Tick += (_, _) => ShowMicrophoneHint(null);
         microphoneHint.Start();
     }
+
+    /// <summary>Whatever is picked in Settings is meant.</summary>
+    private void MicrophonePicked() { if (microphoneProblem is not null) ShowMicrophoneHint(null); }
 
     private void FollowWindowsMicrophone()
     {
@@ -45,9 +49,10 @@ internal sealed partial class Hyperglide
         ShowMicrophoneHint(null);
     }
 
-    /// <summary>A window fails again each time it is drawn: it goes, so that everything else goes on.</summary>
-    public void WindowFails()
+    /// <summary>A window fails again each time it is drawn: it goes, so that everything else goes on. A mistake elsewhere closes nothing.</summary>
+    public void KeepsFailing(Exception e)
     {
+        if (!LayoutFailure.IsOne(e)) return;
         bool settingsOpen = settingsWindow.Drop(), setupOpen = onboarding.Drop();
         if (settingsOpen || setupOpen) panel.ShowLocalMessage(L10n.Tr("app.window_failed"), true);
         else panel.Hide();

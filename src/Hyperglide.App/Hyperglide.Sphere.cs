@@ -19,14 +19,13 @@ internal sealed partial class Hyperglide
     private DispatcherTimer? sphereTimer;
     private (AvatarMood Mood, string? Caption)? sphereShown;
     private int sphereLooks, soundNumber;
-    private bool gameRuns, looksForGames;
+    private bool gameRuns, looksForGames, sphereMoves;
     private DateTimeOffset? taskFailedAt, taskDoneAt;
 
     private void WireSphere()
     {
-        sphere.Received += m => { if (m.Kind == "moved") ui.BeginInvoke(() => (settings.SphereX, settings.SphereY, settings.SphereScreen) = (m.X, m.Y, m.Screen ?? "")); };
+        sphere.Received += m => { if (m.Kind == "moved") ui.BeginInvoke(() => SphereMoved(m)); };
         sphere.Failed += why => AppLog.Write("sphere: " + why);
-        speaker.Sounding += shape => sphere.Send(new() { Kind = "sound", Sound = Interlocked.Increment(ref soundNumber), Shape = shape.Steps });
         speaker.Heard += at => sphere.Send(new() { Kind = "clock", Sound = Volatile.Read(ref soundNumber), At = Math.Round(at, 3) });
         speaker.Hushed += () => sphere.Send(new() { Kind = "hush" });
         AgentPointer.WillMove += SpherePoint;
@@ -36,8 +35,21 @@ internal sealed partial class Hyperglide
         SphereSwitched();
     }
 
+    private void SphereSounds(SoundShape shape) => sphere.Send(new() { Kind = "sound", Sound = Interlocked.Increment(ref soundNumber), Shape = shape.Steps });
+
+    /// <summary>He was dragged. Told once, when all three are known: half a place would make him jump.</summary>
+    private void SphereMoved(AvatarMessage m)
+    {
+        sphereMoves = true;
+        try { (settings.SphereX, settings.SphereY, settings.SphereScreen) = (m.X, m.Y, m.Screen ?? ""); }
+        finally { sphereMoves = false; }
+        SphereLooks();
+    }
+
     private void SphereSwitched()
     {
+        speaker.Sounding -= SphereSounds; // The voice is measured only for a sphere.
+        if (settings.ShowSphere) { speaker.Sounding += SphereSounds; sphere.TryAnew(); }
         SphereLooks();
         sphereTimer!.IsEnabled = settings.ShowSphere;
         sphereLooks = 0;

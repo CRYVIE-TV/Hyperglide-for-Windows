@@ -338,10 +338,10 @@ public sealed class OnboardingWindow(SettingsServices services) : IOnboardingWin
     public event Action? Finished;
     public bool IsOpen => window is not null;
     private bool failed;
-    /// <summary>It can't be drawn: closed without asking. False when it wasn't open.</summary>
+    /// <summary>It can't be drawn: closed without asking. False when it wasn't open or is fine.</summary>
     public bool Drop()
     {
-        if (window is not { } w) return false;
+        if (window is not { } w || !LayoutFailure.In(w)) return false;
         failed = true;
         w.Content = null;
         w.Close();
