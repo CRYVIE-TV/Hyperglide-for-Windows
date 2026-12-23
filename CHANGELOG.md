@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The sphere’s eye follows the mouse across all screens. Before, it only looked at what Jarvis clicked himself, and its bright middle never moved.
+
 ## 0.16.0
 
 - Two modes to choose from in Settings › Behavior › How Hyperglide looks. Bar: along the top of the screen, as before. Avatar: Jarvis as a sphere with the same panel beside him for text, answers, approvals and the choice of a model, and nothing along the top.

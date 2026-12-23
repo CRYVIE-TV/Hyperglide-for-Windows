@@ -105,6 +105,82 @@ public class OrbTests
     }
 
     [Fact]
+    public void His_eye_follows_the_mouse_across_the_whole_screen()
+    {
+        var near = Orb.Gaze(200, 0, 300); var far = Orb.Gaze(-2300, 0, 300); var corner = Orb.Gaze(-2300, 1200, 300);
+        Assert.True(near.X is > 0.4f and < 0.7f && far.X is < -0.9f and > -1 && corner.Y > 0.4f);
+        Assert.True(Orb.Gaze(-1200, 0, 300).X > far.X); // Also far away it still makes a difference.
+        Assert.Equal((0, 0), Orb.Gaze(0, 0, 300));
+        foreach (var mood in new[] { AvatarMood.Waiting, AvatarMood.Listening, AvatarMood.Speaking, AvatarMood.Working })
+        {
+            var orb = new Orb { Stays = true };
+            orb.SetMood(mood, 0);
+            Run(orb, 0, 2);
+            orb.Follow(-2300, 1200, 300);
+            var v = Run(orb, 2, 3);
+            Assert.True(Math.Abs(v.LookX - corner.X) < 0.01 && Math.Abs(v.LookY - corner.Y) < 0.01, mood.ToString());
+        }
+    }
+
+    [Fact]
+    public void However_the_mouse_jumps_he_moves_softly_and_then_rests()
+    {
+        var orb = new Orb { Stays = true };
+        Run(orb, 0, 2);
+        Assert.Equal(15, orb.FramesPerSecond(2));
+        orb.Follow(2000, 0, 300);
+        Assert.Equal(60, orb.FramesPerSecond(2));
+        float at = 0, step = 0, most = Orb.Gaze(2000, 0, 300).X;
+        for (double t = 2; t < 2.8; t += 1 / 60.0)
+        {
+            float next = orb.Step(t, 300, 300).LookX, moved = next - at;
+            Assert.True(moved >= -0.0001 && moved < 0.10 && Math.Abs(moved - step) < 0.045 && next <= most + 0.001, $"{t}: {at} {next}");
+            (at, step) = (next, moved);
+        }
+        Assert.True(at > most - 0.01);
+        Run(orb, 2.8, 3.5);
+        Assert.Equal(15, orb.FramesPerSecond(3.5)); // The mouse stands still: nothing more is drawn than before.
+    }
+
+    [Fact]
+    public void His_own_click_comes_before_the_mouse_and_calm_he_does_not_follow()
+    {
+        var orb = new Orb();
+        orb.SetMood(AvatarMood.Working, 0);
+        orb.Follow(5000, 0, 300);
+        Run(orb, 0, 2);
+        orb.LookAt(-1, 0, 2);
+        Assert.True(Run(orb, 2, 3).LookX < -0.95);
+        Assert.True(Run(orb, 3, 6).LookX > 0.9);
+        var calm = new Orb { Stays = true, Calm = true };
+        calm.Follow(5000, 0, 300);
+        Assert.Equal(0, Run(calm, 0, 2).LookX);
+        Assert.Equal(1, calm.FramesPerSecond(2));
+    }
+
+    [Fact]
+    public void His_bright_middle_really_moves()
+    {
+        using var renderer = new Renderer(software: true);
+        (double X, double Y) Middle(double x, double y)
+        {
+            var orb = new Orb { Stays = true };
+            orb.Follow(x, y, 200);
+            for (double t = 0; t < 2; t += 1 / 60.0) orb.Step(t, 200, 200);
+            var picture = renderer.Picture(orb.Step(2, 200, 200));
+            double sum = 0, sx = 0, sy = 0;
+            for (int i = 0; i < picture.Length; i += 4)
+            {
+                double w = Math.Pow(picture[i] / 255.0, 3); // Blue is only in the hottest light.
+                (sum, sx, sy) = (sum + w, sx + w * (i / 4 % 200 - 99.5), sy + w * (99.5 - i / 4 / 200));
+            }
+            return (sx / sum, sy / sum);
+        }
+        var left = Middle(-3000, 0); var right = Middle(3000, 0); var up = Middle(0, 3000); var down = Middle(0, -3000);
+        Assert.True(left.X < -6 && right.X > 6 && up.Y > 6 && down.Y < -6, $"{left} {right} {up} {down}");
+    }
+
+    [Fact]
     public void Waiting_for_an_answer_or_calm_nothing_turns()
     {
         foreach (var orb in new[] { new Orb(), new Orb { Calm = true } })

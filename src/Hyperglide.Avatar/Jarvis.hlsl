@@ -104,10 +104,14 @@ float4 sample_(float2 at)
     float grown = 1 - pow(1 - Presence, 3);
     uv /= max(0.02, grown);
     float3 o = float3(0, 0, Far), d = normalize(float3(uv * 1.04, -Far));
-    // He turns towards what he works on.
+    // His eye, the core, moves towards what he looks at; the inner shell goes half the way with it.
+    float3 eye = float3(LookX * 0.24, LookY * 0.24, 0.06 * length(float2(LookX, LookY)));
+    float3 eyeFrom = o - eye, eyeWay = d;
+    // He turns towards it.
     float3 look = normalize(float3(LookX * 0.9, LookY * 0.9, 0.75));
     o.xz = mul(turn(-LookX * 0.5), o.xz); d.xz = mul(turn(-LookX * 0.5), d.xz);
     o.yz = mul(turn(LookY * 0.4), o.yz); d.yz = mul(turn(LookY * 0.4), d.yz);
+    eye.xz = mul(turn(-LookX * 0.5), eye.xz); eye.yz = mul(turn(LookY * 0.4), eye.yz);
 
     float away = length(cross(o, d));           // How near the ray comes to the middle.
     float beat = 0.012 * sin(Time * 1.5) * (1 - Still);
@@ -121,8 +125,8 @@ float4 sample_(float2 at)
         float a = shell(o, d, outer, side, float2(0.35, 0.22) * tidy, 17, 3, SpinA, 0.85, 0.62, pixel, n);
         // Where he looks it is brighter.
         light += a * (0.80 + 0.9 * Level + Work * 2.2 * pow(saturate(dot(n, look)), 10));
-        light += 0.85 * shell(o, d, inner, side, float2(-0.75, 0.5) * tidy, 11, 9, -SpinB, 0.4, 0.72, pixel, n);
-        hot += 0.9 * shell(o, d, core * 1.25, side, float2(1.2, -0.4) * tidy, 7, 21, SpinB * 1.7, 0.6, 0.85, pixel, n);
+        light += 0.85 * shell(o - eye * 0.45, d, inner, side, float2(-0.75, 0.5) * tidy, 11, 9, -SpinB, 0.4, 0.72, pixel, n);
+        hot += 0.9 * shell(o - eye, d, core * 1.25, side, float2(1.2, -0.4) * tidy, 7, 21, SpinB * 1.7, 0.6, 0.85, pixel, n);
     }
     float spread = 0.05 * Open;
     light += ring(o, d, 0.60 + spread, float2(0.30 + 0.25 * sin(SpinC * 0.31) * tidy, 0.42 * tidy), SpinC, 3, 0.18, pixel) * (0.55 + 0.45 * Work);
@@ -130,11 +134,12 @@ float4 sample_(float2 at)
     light += ring(o, d, 0.86 + spread * 0.4, float2(Pi / 2 - 0.001, 0), SpinC * 0.35, 4, 0.55, pixel) * (0.30 + 0.5 * Order + 0.25 * Open);
 
     // The core: light with threads in it.
-    float3 c = o + d * -dot(o, d);
+    float3 c = eyeFrom + eyeWay * -dot(eyeFrom, eyeWay);
+    float fromEye = length(c);
     float threads = 0;
     float3 w = c / core * 2.2 + float3(0, Time * 0.25 * (1 - Still), 0);
     [unroll] for (int k = 0; k < 4; k++) { w += 0.55 * sin(w.yzx * 1.9 + float3(1, 2, 3) * k + Time * 0.5 * (1 - Still)); threads += abs(0.07 / (0.12 + abs(sin(w.x + w.z)))); }
-    float centre = exp(-pow(away / core, 2) * 2.4);
+    float centre = exp(-pow(fromEye / core, 2) * 2.4);
     hot += centre * (0.42 + 0.16 * threads + 0.9 * Level);
 
     // The voice runs outwards; when he is done, a single ring does.

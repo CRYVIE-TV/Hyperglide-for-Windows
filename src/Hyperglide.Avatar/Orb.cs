@@ -22,7 +22,7 @@ internal sealed class Orb
     /// <summary>Longest step, for a program that stood still.</summary>
     private const double LongestStep = 0.1;
     private double last = double.NaN, moodSince, activeUntil = double.NegativeInfinity, pointSince = double.NegativeInfinity, clock;
-    private float pointX, pointY;
+    private float pointX, pointY, mouseX, mouseY, speedX, speedY;
     private SoundShape? shape;
     private double soundBegan;
     private OrbValues v = new() { Red = 1, Green = 0.50f, Blue = 0.14f, Opacity = 1 };
@@ -54,6 +54,23 @@ internal sealed class Orb
     /// <summary>Where on the screen something happens, seen from him: −1…1.</summary>
     public void LookAt(float x, float y, double now) => (pointX, pointY, pointSince) = (Math.Clamp(x, -1, 1), Math.Clamp(y, -1, 1), now);
 
+    /// <summary>Where the mouse is, in pixels from his middle, y upwards. He keeps his eye on it.</summary>
+    public void Follow(double x, double y, int side) => (mouseX, mouseY) = Gaze(x, y, side);
+    /// <summary>How far he looks aside, −1…1: much for a little near him, and a little more all the way across every screen.</summary>
+    internal static (float X, float Y) Gaze(double x, double y, int side)
+    {
+        double away = Math.Sqrt(x * x + y * y);
+        return away < 1 ? (0, 0) : ((float)(x / (away + 0.6 * side)), (float)(y / (away + 0.6 * side)));
+    }
+    /// <summary>What he does for the user comes before the mouse.</summary>
+    private (float X, float Y) LooksTo(double now) => Mood is AvatarMood.Thinking or AvatarMood.Working && now - pointSince < LooksAtPoint ? (pointX, pointY) : Calm ? (0, 0) : (mouseX, mouseY);
+    /// <summary>His eye is still on its way.</summary>
+    private bool IsGlancing(double now)
+    {
+        var (x, y) = LooksTo(now);
+        return Math.Abs(x - v.LookX) + Math.Abs(y - v.LookY) > 0.004 || Math.Abs(speedX) + Math.Abs(speedY) > 0.02;
+    }
+
     private bool IsWanted(double now) => Visible && (Mood != AvatarMood.Waiting || now < activeUntil || Stays);
 
     /// <summary>Pictures a second that are worth drawing now; 0: nothing shows.</summary>
@@ -61,7 +78,7 @@ internal sealed class Orb
     {
         bool wanted = IsWanted(now);
         if (!wanted && v.Presence <= 0) return 0;
-        if (v.Presence != (wanted ? 1 : 0) || IsSounding(now) || now - moodSince < 1.2) return 60;
+        if (v.Presence != (wanted ? 1 : 0) || IsSounding(now) || now - moodSince < 1.2 || IsGlancing(now)) return 60;
         if (Calm) return Mood == AvatarMood.Waiting ? 1 : 10;
         return Mood == AvatarMood.Waiting ? 15 : 30;
     }
@@ -93,9 +110,16 @@ internal sealed class Orb
         (v.Low, v.High) = (Glide(v.Low, low, 0.05), Glide(v.High, high, 0.05));
 
         // ---- What he does
-        bool busy = Mood is AvatarMood.Thinking or AvatarMood.Working;
-        bool looksThere = busy && now - pointSince < LooksAtPoint;
-        (v.LookX, v.LookY) = (Glide(v.LookX, looksThere ? pointX : 0, 0.14), Glide(v.LookY, looksThere ? pointY : 0, 0.14));
+        // Like a spring that never swings over: it sets off and arrives softly, however the mouse jumps.
+        void Spring(ref float at, ref float speed, float to)
+        {
+            const double Stiff = 13;
+            double off = at - to, rest = Math.Exp(-Stiff * passed), push = (speed + Stiff * off) * passed;
+            (at, speed) = ((float)(to + (off + push) * rest), (float)((speed - Stiff * push) * rest));
+        }
+        var (toX, toY) = LooksTo(now);
+        Spring(ref v.LookX, ref speedX, toX);
+        Spring(ref v.LookY, ref speedY, toY);
         v.Open = Glide(v.Open, Mood == AvatarMood.Listening ? 1 : 0, 0.16);
         v.Order = Glide(v.Order, Mood == AvatarMood.Asking ? 1 : 0, 0.18);
         v.Work = Glide(v.Work, Mood == AvatarMood.Working ? 1 : Mood == AvatarMood.Thinking ? 0.55f : 0, 0.2);

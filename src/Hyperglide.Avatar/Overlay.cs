@@ -153,6 +153,8 @@ internal sealed unsafe partial class Overlay : IDisposable
         var r = Frame;
         OnMoved?.Invoke((int)r.MidX, (int)r.MidY);
     }
+    /// <summary>The mouse, in pixels from his middle, y upwards.</summary>
+    public (double X, double Y) Pointer { get { GetCursorPos(out var at); var r = Frame; return (at.X - r.MidX, r.MidY - at.Y); } }
     /// <summary>Where the window is now.</summary>
     public RectD Frame { get { GetWindowRect(window, out var r); return new(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top); } }
 

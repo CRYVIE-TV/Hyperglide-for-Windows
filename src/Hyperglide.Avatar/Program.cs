@@ -59,7 +59,7 @@ internal static partial class Program
 /// <summary>Sphere, window and messages together.</summary>
 internal sealed class Sphere : IDisposable
 {
-    private const double CtrlEvery = 0.08, ClickEvery = 0.03, ScreensEvery = 2, DodgeSeconds = 6, HandsOff = 2;
+    private const double PointerEvery = 1 / 30.0, ScreensEvery = 2, DodgeSeconds = 6, HandsOff = 2;
     private readonly Overlay overlay;
     private readonly Caption caption;
     private readonly Orb orb = new();
@@ -159,7 +159,10 @@ internal sealed class Sphere : IDisposable
             bool click = look.Click ?? false;
             // Also when he speaks or listens meanwhile, what is clicked may be clicked for the user.
             overlay.WatchPointer(!busy && now >= handsOffUntil && orb.Mood is not (AvatarMood.Working or AvatarMood.Thinking), click);
-            nextCtrl = now + (click ? ClickEvery : CtrlEvery);
+            nextCtrl = now + PointerEvery;
+            var (x, y) = overlay.Pointer;
+            orb.Follow(x, y, overlay.Size.Width);
+            if (orb.FramesPerSecond(now) > rate) (rate, nextFrame) = (60, now); // The mouse set off: not only with the next slow picture.
         }
         if (now >= nextScreens) { if (dodgeUntil != 0 && now >= dodgeUntil) dodgeUntil = 0; Place(); nextScreens = now + ScreensEvery; } // The taskbar or the screens may have changed.
         if (now >= nextFrame)
