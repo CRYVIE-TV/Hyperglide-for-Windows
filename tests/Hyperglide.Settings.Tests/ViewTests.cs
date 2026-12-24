@@ -464,6 +464,7 @@ public partial class ViewTests
         Assert.Null(Licenses.Read("nothing"));
         Assert.Contains("Glide contributors", Licenses.Read("LICENSE"));
         var v = new SettingsView(b.Services, SettingsSection.About);
+        Lay(v, 640); Assert.Contains("unofficial Windows port", Texts(v)); CheckShown(v, 640, "about");
         await Click(v, "about.licenses");
         Assert.Contains("MIT License", Get<TextBox>(v, "licenses.text").Text);
         await Click(v, "licenses.close");

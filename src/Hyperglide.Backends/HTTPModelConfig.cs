@@ -250,7 +250,7 @@ public sealed record ModelPreset
         Models = ["deepseek/deepseek-v4.1-flash", "moonshotai/kimi-k3", "openai/gpt-5.4-mini", "anthropic/claude-haiku-5.5"],
         NeedsAPIKey = true, KeyHelpURL = new("https://openrouter.ai/settings/keys"), ApiKeyHeader = APIKeyHeader.Bearer,
         TextOnlyModels = ["deepseek/deepseek-v4.1-flash"], ModelsURL = new("https://openrouter.ai/api/v1/models"),
-        ExtraHeaders = [new("HTTP-Referer", "https://github.com/Szewowsky/hyperglide"), new("X-Title", "Hyperglide")],
+        ExtraHeaders = [new("HTTP-Referer", "https://github.com/CRYVIE-TV/Hyperglide-for-Windows"), new("X-Title", "Hyperglide for Windows")],
     };
     public static readonly ModelPreset Openai = new()
     {

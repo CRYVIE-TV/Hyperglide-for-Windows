@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Settings › About says that this is an unofficial port.
+- Requests to OpenRouter name this project and its address, no longer the original one.
+
 ## 0.22.0
 
 - Planned calls: “call me at 22:15”, “tomorrow at half past eight”, “on Friday at 8 pm”. Any number of them, up to a week ahead, kept over a restart. He confirms the day and the time. Without a day the next such time is meant, on a 24-hour clock.

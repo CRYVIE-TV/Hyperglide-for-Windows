@@ -66,7 +66,8 @@ public sealed class HTTPModelConfigTests
         Assert.False(Request(new(ModelBackend.OpenAI, new("https://api.anthropic.com/v1/"), "m", Key)).Headers.ContainsKey("Authorization"));
         var c = C(ModelPreset.Openrouter);
         var o = Request(c with { ExtraHeaders = [.. c.ExtraHeaders, new("Authorization", "Bearer other"), new("content-type", "text/plain"), new("X-Custom", "1")] });
-        Assert.Equal(("Bearer " + Key, "application/json", "1", "Hyperglide"), (o.Headers["Authorization"], o.Headers["Content-Type"], o.Headers["X-Custom"], o.Headers["X-Title"]));
+        Assert.Equal(("Bearer " + Key, "application/json", "1", "Hyperglide for Windows"), (o.Headers["Authorization"], o.Headers["Content-Type"], o.Headers["X-Custom"], o.Headers["X-Title"]));
+        Assert.Equal("https://github.com/CRYVIE-TV/Hyperglide-for-Windows", o.Headers["HTTP-Referer"]); // This port, not the original project.
         Assert.False(Request(C(ModelPreset.Lmstudio, key: "")).Headers.ContainsKey("Authorization"));
     }
 
