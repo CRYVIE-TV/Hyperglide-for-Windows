@@ -25,6 +25,7 @@ internal sealed partial class Hyperglide : ILocalCommandHost
         if (commands.IsBusy && command is null && panel.HoldDraftWhileCheckingModel(input))
         {
             CancelVoiceForBlockedAI();
+            promise.Drop(); // It isn't started: the words in the field no longer say anything of a call.
             return;
         }
         // A choice of model meets a clip still running and is refused; anything else ends the clip quietly.
@@ -38,7 +39,7 @@ internal sealed partial class Hyperglide : ILocalCommandHost
         if (!running.IsCompleted) panel.ClearVoiceTranscribing();
         LocalCommandResult result;
         try { result = await running; }
-        catch (OperationCanceledException) { return; }
+        catch (OperationCanceledException) { if (!agent.Phase.IsBusy) promise.Drop(); return; }
         catch (Exception e)
         {
             AppLog.Error("Command", e);
@@ -46,6 +47,7 @@ internal sealed partial class Hyperglide : ILocalCommandHost
         }
         if (disposed) return;
         if (result.Outcome == LocalCommandOutcome.NotACommand) { ToAgent(input, from); return; }
+        if (!agent.Phase.IsBusy) { promise.Began(); promise.Said(result.Message ?? ""); }
         if (!agent.Phase.IsBusy) TaskOver(result.Outcome == LocalCommandOutcome.Failed); // "Call me when it's done" holds for a quick command too.
         if (result.Message is { } told) desk.Say("jarvis", told);
         if (result.Message is null) return;

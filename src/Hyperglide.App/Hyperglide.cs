@@ -92,9 +92,9 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         fanout = new AgentUIFanout(panel, speaker, () => clips.IsRecording || studio.IsActive
             || (settings.JarvisMode && speech.IsListening && !manualVoiceStarting && !ptt.IsListeningOrStarting ? speech.IsMidUtterance : IsVoiceActive), () => settings.JarvisMode)
         {
-            OnAsked = text => { memory!.Heard(text); NoteTask(text); }, OnReplied = text => { memory!.Said(text); desk.Say("jarvis", text); },
+            OnAsked = text => { memory!.Heard(text); NoteTask(text); }, OnReplied = text => { memory!.Said(text); promise.Said(text); desk.Say("jarvis", text); },
             OnTaskStarted = TaskStarted, OnNeedsAISetup = AISetupRequired,
-            OnConnectionChanged = () => { overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
+            OnConnectionChanged = () => { promise.Drop(); overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
         };
 
         // Readable only by this Windows account.
@@ -279,7 +279,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         bool busy = agent.Phase.IsBusy;
         commands.Cancel();
         if (settings.JarvisMode) fanout.Hush();
-        if (!busy) return;
+        if (!busy) { promise.Drop(); return; }
         taskStopped = true;
         panel.NoteStopRequested();
         agent.Stop();

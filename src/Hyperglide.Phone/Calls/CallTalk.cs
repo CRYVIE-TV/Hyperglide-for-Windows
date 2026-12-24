@@ -36,6 +36,9 @@ public sealed class CallTalk(Func<string?> code, Func<DateTimeOffset>? clock = n
 
     public static bool IsCode(string text) => text.Length is >= 4 and <= 8 && text.All(char.IsAsciiDigit);
 
+    /// <summary>What the next call is to bring: told once, and only when nothing has to be entered first or it was.</summary>
+    public string Result { get; set; } = "";
+
     /// <param name="spoken">Why he calls, in general terms; empty when the user rang him.</param>
     public void Begin(CallLine next, string spoken)
     {
@@ -51,7 +54,12 @@ public sealed class CallTalk(Func<string?> code, Func<DateTimeOffset>? clock = n
     }
     public void End() => (line, keys) = (null, "");
 
-    private void Introduce() { if (question is null) Say("listening"); else ReadQuestion(); }
+    private void Introduce()
+    {
+        if (Result.Length > 0) Read(Result);
+        Result = "";
+        if (question is null) Say("listening"); else ReadQuestion();
+    }
 
     public void Ask(string text)
     {

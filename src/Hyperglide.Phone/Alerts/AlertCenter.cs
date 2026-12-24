@@ -11,6 +11,10 @@ public enum AlertWay { Call, Notify }
 public sealed record Alert(string Key, AlertWay Way, string Spoken, string Title, string Body, string Story)
 {
     public string Words => $"Good day, sir. This is Jarvis. {Spoken} {Closing} Goodbye.";
+    /// <summary>How the task went, short and already without what may not be said on an open line. Told only to whoever may be told.</summary>
+    public string Result { get; init; } = "";
+    /// <summary>For a call in which he only speaks. English: that is the one voice it has.</summary>
+    public string WordsWith(string result) => result.Length == 0 ? Words : $"Good day, sir. This is Jarvis. {Spoken} {result} Goodbye.";
     public string Closing { get; init; } = "The details are on my page.";
     /// <summary>Told at once also to someone at the PC. Quiet hours and limits stay.</summary>
     public bool IsAnywhere { get; init; }
@@ -36,6 +40,9 @@ public sealed class AlertSources
     public Func<bool> HasTalked { get; init; } = () => false;
     /// <summary>False when no notification could be sent.</summary>
     public required Func<string, string, Task<bool>> Notify { get; init; }
+    /// <summary>He is on the phone already: a planned call waits until he isn't.</summary>
+    public Func<bool> IsLineBusy { get; init; } = () => false;
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Local;
     public Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
 }
 
@@ -43,7 +50,7 @@ public sealed class AlertSources
 /// everything is. UI thread.</summary>
 public sealed class AlertCenter(AppSettings settings, AlertSources sources) : IDisposable
 {
-    public static readonly TimeSpan AwayAfter = TimeSpan.FromMinutes(10), LongestFilm = TimeSpan.FromHours(3), RetryAfter = TimeSpan.FromMinutes(3), SameAgain = TimeSpan.FromMinutes(10), Held = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan AwayAfter = TimeSpan.FromMinutes(10), LongestFilm = TimeSpan.FromHours(3), RetryAfter = TimeSpan.FromMinutes(3), LatestCall = TimeSpan.FromHours(1), SameAgain = TimeSpan.FromMinutes(10), Held = TimeSpan.FromMinutes(30);
     public const int CallsAnHour = 3, CallsADay = 8;
     private readonly List<DateTimeOffset> calls = [];
     private readonly Dictionary<string, DateTimeOffset> told = [];
@@ -52,15 +59,22 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
     private readonly SemaphoreSlim line = new(1, 1);
     private readonly CancellationTokenSource stop = new();
     private DateTimeOffset answeredAt = DateTimeOffset.MinValue;
+    /// <summary>The latest call the user asked for: a newer one takes the place of the one before, so its second try is never made.</summary>
+    private Alert? asked;
     private int rang;
 
     public bool IsAway { get; private set; }
+    /// <summary>A call the user asked for is on its way, or waits for its second try.</summary>
+    public bool IsCalling => asked is not null;
     /// <summary>The user is back: what happened meanwhile, and how many calls went unanswered or not.</summary>
     public Action<IReadOnlyList<Alert>, int>? OnReturned { get; set; }
     /// <summary>A call the user asked for couldn't be made.</summary>
     public Action<CallResult>? OnCallFailed { get; set; }
     /// <summary>Someone at the PC, and the phone got nothing.</summary>
     public Action<Alert>? OnUnheard { get; set; }
+
+    /// <summary>Calls whose time went by more than an hour ago, with the PC or the program off: nobody is rung in the middle of something else.</summary>
+    public Action<IReadOnlyList<DateTimeOffset>>? OnMissed { get; set; }
 
     /// <summary>Every few seconds.</summary>
     public void Tick()
@@ -84,19 +98,64 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
             held.Remove(item);
             if (!seen && IsAway && item.Alert.StillMatters()) Go(item.Alert);
         }
-        if (DateTimeOffset.TryParse(settings.PlannedCallAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var planned) && planned <= now)
-        {
-            settings.PlannedCallAt = "";
-            if (now - planned < TimeSpan.FromHours(1)) Raise(Asked("You asked me to call you at this time.")); // Longer ago the PC was off.
-        }
+        CallAsPlanned(now);
     }
 
+    // ---- Planned calls. Kept in the settings, so they outlive the program.
+
+    /// <summary>The next one first.</summary>
+    public IReadOnlyList<DateTimeOffset> Planned => [.. settings.PlannedCallAt.Split(';', StringSplitOptions.RemoveEmptyEntries)
+        .Select(p => DateTimeOffset.TryParse(p, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : (DateTimeOffset?)null).OfType<DateTimeOffset>().Order()];
+    private void Keep(IEnumerable<DateTimeOffset> planned) => settings.PlannedCallAt = string.Join(';', planned.Order().Select(p => p.ToString("O", CultureInfo.InvariantCulture)));
+
+    private void CallAsPlanned(DateTimeOffset now)
+    {
+        if (settings.PlannedCallAt.Length == 0) return;
+        var all = Planned;
+        var due = all.Where(p => p <= now).ToList();
+        if (due.Count == 0 || sources.IsLineBusy()) return;
+        Keep(all.Skip(due.Count)); // First: whatever happens, none comes twice.
+        var missed = due.Where(p => now - p >= LatestCall).ToList();
+        if (missed.Count < due.Count)
+            Raise(Asked(now - due[^1] < TimeSpan.FromMinutes(2) ? "You asked me to call you at this time." : $"You asked me to call you {PlannedTime.Said(due[^1], now, sources.Zone)}. I am sorry to be late."));
+        if (missed.Count == 0) return;
+        OnMissed?.Invoke(missed);
+        _ = sources.Notify(L10n.Tr("phone.alert.missed.title"), L10n.Format("phone.call.missed", string.Join("; ", missed.Select(Written))));
+    }
+    public string Written(DateTimeOffset at) => PlannedTime.Written(at, sources.Now(), sources.Zone);
+    public string Said(DateTimeOffset at) => PlannedTime.Said(at, sources.Now(), sources.Zone);
+
+    /// <summary>Gives when it will be; null when that time is over.</summary>
+    public DateTimeOffset? PlanCall(ClockTime time) => time.Next(sources.Now(), sources.Zone) is { } at ? PlanCall(at) : null;
+    public DateTimeOffset PlanCall(TimeSpan after) => PlanCall(sources.Now() + after);
+    private DateTimeOffset PlanCall(DateTimeOffset at)
+    {
+        var all = Planned;
+        if (!all.Any(p => (p - at).Duration() < TimeSpan.FromMinutes(1))) Keep(all.Append(at));
+        return at;
+    }
+
+    /// <summary>The planned calls a request to cancel names: by time or by place in the list. Several only when the words fit several.</summary>
+    public IReadOnlyList<DateTimeOffset> Named(CallRequest request)
+    {
+        var all = Planned;
+        if (request.At is { } at) return [.. all.Where(p => at.Names(p, sources.Now(), sources.Zone))];
+        return request.Number > 0 ? [.. all.Skip(request.Number - 1).Take(1)] : all;
+    }
+    public void Unplan(DateTimeOffset at) => Keep(Planned.Where(p => p != at));
+
     public static Alert Asked(string spoken) => new("asked", AlertWay.Call, spoken, L10n.Tr("phone.alert.asked.title"), L10n.Tr("phone.alert.open"), "") { IsAsked = true };
-    public void PlanCall(TimeSpan after) => settings.PlannedCallAt = (sources.Now() + after).ToString("O", CultureInfo.InvariantCulture);
+    /// <summary>The user wants no call after all. False: none was planned or waiting for its second try.</summary>
+    public bool CancelAsked()
+    {
+        bool was = asked is not null || settings.PlannedCallAt.Length > 0;
+        (asked, settings.PlannedCallAt) = (null, "");
+        return was;
+    }
 
     public void Raise(Alert alert)
     {
-        if (alert.IsAsked) { _ = DeliverAsync(alert); return; }
+        if (alert.IsAsked) { asked = alert; _ = DeliverAsync(alert); return; }
         if (!settings.PhoneAlerts) return;
         // Someone who has just left counts as here for ten minutes: it waits to see.
         if (IsAway || alert.IsAnywhere) Go(alert); else held.Add((alert, sources.Now()));
@@ -121,13 +180,14 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
     {
         if (!sources.MayCall()) return false;
         if (alert.IsAsked) return true;
+        if (settings.CallOnlyWhenAsked) return false;
         var now = sources.Now();
         calls.RemoveAll(c => now - c > TimeSpan.FromDays(1));
         return alert.Way == AlertWay.Call && !IsQuiet(now) && !sources.IsPhoneOpen() && now - answeredAt > TimeSpan.FromMinutes(5)
             && calls.Count < CallsADay && calls.Count(c => now - c < TimeSpan.FromHours(1)) < CallsAnHour;
     }
     /// <summary>Back at the PC, or no longer true: nothing more is sent.</summary>
-    private bool IsOver(Alert alert) => stop.IsCancellationRequested || !alert.StillMatters() || !alert.IsAsked && !alert.IsAnywhere && !IsAway;
+    private bool IsOver(Alert alert) => stop.IsCancellationRequested || !alert.StillMatters() || alert.IsAsked && !ReferenceEquals(alert, asked) || !alert.IsAsked && !alert.IsAnywhere && !IsAway;
 
     private async Task DeliverAsync(Alert alert)
     {
@@ -157,6 +217,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
             if (alert.IsAnywhere && !sent && result != CallResult.Answered && !IsAway && !stop.IsCancellationRequested) OnUnheard?.Invoke(alert);
         }
         catch (OperationCanceledException) { }
+        finally { if (ReferenceEquals(alert, asked)) asked = null; }
     }
 
     public void Dispose() => stop.Cancel();

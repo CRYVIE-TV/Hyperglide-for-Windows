@@ -245,6 +245,21 @@ public sealed class CallTalkTests
     }
 
     [Fact]
+    public void TheResultIsToldOnceAndOnlyToWhoeverMayKnow()
+    {
+        var r = new Rig(); r.Talk.Result = "Done: 3 files."; r.Begin();
+        Assert.Equal("\"Good day, sir. This is Jarvis. Reason.\"; \"Done: 3 files.\"; listening", r.Take());
+        r.Talk.End(); r.Begin(); Assert.DoesNotContain("files", r.Take());
+
+        r = new Rig { First = true }; r.Talk.Result = "Done: 3 files."; r.Begin();
+        r.Talk.Heard(null); r.Type("1111"); Assert.DoesNotContain("files", r.Take());
+        r.Type("2580"); Assert.Equal("\"Done: 3 files.\"; listening", r.Take());
+
+        r = new Rig { First = true, Code = null }; r.Talk.Result = "Done: 3 files."; r.Begin(); r.Type("2580#");
+        Assert.DoesNotContain("files", r.Take());
+    }
+
+    [Fact]
     public void WithoutAReadableCodeNobodyGetsIn()
     {
         var r = new Rig { First = true, Code = null }.Begin();
@@ -278,7 +293,7 @@ public sealed class CallTalkTests
             var log = new List<string>();
             SynchronizationContext.SetSynchronizationContext(null);
             var now = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
-            var center = new AlertCenter(new AppSettings(null) { PhoneAlerts = true, QuietFrom = 0, QuietTo = 6 }, new()
+            var center = new AlertCenter(new AppSettings(null) { PhoneAlerts = true, CallOnlyWhenAsked = false, QuietFrom = 0, QuietTo = 6 }, new()
             {
                 Now = () => now, Idle = () => TimeSpan.FromHours(4), IsDark = () => true, IsFullScreen = () => false, IsPhoneOpen = () => false, MayCall = () => true,
                 Call = a => { log.Add(a.Spoken); return Task.FromResult(CallResult.Answered); }, HasTalked = () => talked, Notify = (_, _) => { log.Add("push"); return Task.FromResult(true); },

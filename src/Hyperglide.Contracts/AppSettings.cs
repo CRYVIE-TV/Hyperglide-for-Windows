@@ -202,8 +202,10 @@ public sealed class AppSettings : INotifyPropertyChanged
     /// <summary>The Linphone account Jarvis calls from, and the user's own. The password is in the credential store.</summary>
     public string JarvisSipName { get => Get(""); set => Put(value); }
     public string UserSipName { get => Get(""); set => Put(value); }
-    /// <summary>While nobody is at the PC: urgent things ring, others are a notification.</summary>
+    /// <summary>While nobody is at the PC: a notification, and urgent things ring unless CallOnlyWhenAsked.</summary>
     public bool PhoneAlerts { get => Get(false); set => Put(value); }
+    /// <summary>Then what he has to tell on his own account is a notification, however urgent.</summary>
+    public bool CallOnlyWhenAsked { get => Get(true); set => Put(value); }
     /// <summary>Hours of the day between which only a call the user asked for rings. The same twice: none.</summary>
     public int QuietFrom { get => Get(22); set => Put(value); }
     public int QuietTo { get => Get(8); set => Put(value); }
@@ -214,7 +216,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool CallCodeFirst { get => Get(false); set => Put(value); }
     /// <summary>What happened meanwhile is also said aloud when the user is back.</summary>
     public bool SpeakSummary { get => Get(true); set => Put(value); }
-    /// <summary>The time of a call the user asked for; empty when there is none.</summary>
+    /// <summary>The times of the calls the user asked for, with semicolons between them; empty when there is none.</summary>
     public string PlannedCallAt { get => Get(""); set => Put(value); }
     /// <summary>The link of an issue on GitHub: a comment by anyone but who opened it rings. And what of it was seen (IssueSeen).</summary>
     public string WatchedIssue { get => Get(""); set => Put(value); }

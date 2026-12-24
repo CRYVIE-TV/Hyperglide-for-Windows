@@ -239,6 +239,7 @@ internal sealed partial class Hyperglide : IModelStartState
     /// <summary>The agent may not start: nothing typed or said is lost, and nothing is sent again by itself once it is fixed.</summary>
     private void AISetupRequired(string instruction)
     {
+        promise.Drop(); // Nothing was done that could be told of.
         if (agent.Phase.IsBusy) panel.NoteStopRequested(); // Refused after it had begun: it ends as Stopped, never as Done.
         CancelVoiceForBlockedAI();
         var refusal = Refusal;

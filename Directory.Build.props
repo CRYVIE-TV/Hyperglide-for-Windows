@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.20.1</Version>
+    <Version>0.22.0</Version>
     <NeutralLanguage>en</NeutralLanguage>
     <SatelliteResourceLanguages>en;pl</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);CS1591;NU1701</NoWarn>

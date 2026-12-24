@@ -28,7 +28,8 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
     /// <summary>The question put to the user, before OnAsking; and an error.</summary>
     public Action<string>? OnQuestion { get; set; }
     public Action<string>? OnFailed { get; set; }
-    public Action? OnDeclined { get; set; }
+    /// <summary>With how long the question had waited.</summary>
+    public Action<TimeSpan>? OnDeclined { get; set; }
     /// <summary>The user reads along on the phone and isn't here: nothing is said aloud to an empty room.</summary>
     public Func<bool> IsReadOnPhone { get; set; } = () => false;
 
@@ -115,8 +116,9 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
         var answer = panel.AgentConfirmAsync(question);
         OnQuestion?.Invoke(question);
         OnAsking?.Invoke();
+        var asked = System.Diagnostics.Stopwatch.StartNew();
         bool approved = await answer;
-        if (!approved) OnDeclined?.Invoke();
+        if (!approved) OnDeclined?.Invoke(asked.Elapsed);
         if (panel.HasPendingConfirmation) return approved; // A newer question took its place, and is being read.
         if (isJarvis() || IsOnCall()) { DropHeld(); speaker.Stop(); } // The rest of the question is no longer needed.
         OnAnswered?.Invoke();

@@ -216,7 +216,8 @@ public partial class ViewTests
         digits.Password = "2580"; await Ui.Settle(); await Click(v, "phone.call.code.save"); Lay(v, 640);
         Assert.Equal(("2580", ""), (b.Calls.Code, digits.Password)); await Turn(v, "phone.call.code.first"); Assert.True(b.Settings.CallCodeFirst); Lay(v, 640);
         Assert.DoesNotContain("settings.calls.", Texts(v)); CheckShown(v, 640, "talk");
-        await Turn(v, "alerts.on"); Assert.True(b.Settings.PhoneAlerts);
+        await Turn(v, "alerts.on"); Assert.True(b.Settings.PhoneAlerts); Lay(v, 640);
+        Assert.True(b.Settings.CallOnlyWhenAsked); await Turn(v, "alerts.asked"); Assert.False(b.Settings.CallOnlyWhenAsked); Lay(v, 640); CheckShown(v, 640, "asked");
         b.Phone.CanNotify = true; b.Phone.Put(new(PhonePhase.Ready, "dom", true)); await Ui.Settle(); Lay(v, 640);
         Assert.NotNull(Find<Button>(v, "alerts.test")); Assert.DoesNotContain("settings.alerts.", Texts(v)); CheckShown(v, 640, "alerts");
         async Task Issue(string link, string state, string key) // Never a request from here: only what is shown.

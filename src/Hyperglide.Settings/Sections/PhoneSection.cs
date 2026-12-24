@@ -93,6 +93,7 @@ internal sealed class PhoneSection : Section
             l.Row(() => L10n.Tr("settings.alerts.quiet"), Ui.Line(8, l.Combo(Hours, () => Settings.QuietFrom, h => Settings.QuietFrom = h, "alerts.from", 95), Ui.Text("–"), l.Combo(Hours, () => Settings.QuietTo, h => Settings.QuietTo = h, "alerts.to", 95)), () => L10n.Tr("settings.alerts.quiet_detail")),
             l.ToggleRow(() => L10n.Tr("settings.alerts.summary"), () => Settings.SpeakSummary, on => Settings.SpeakSummary = on, "alerts.summary", () => L10n.Tr("settings.alerts.summary_detail")),
             l.Slot(() => (Settings.PhoneAlerts, L10n.Language), i => !Settings.PhoneAlerts ? null : Ui.Stack(
+                i.ToggleRow(() => L10n.Tr("settings.alerts.asked"), () => Settings.CallOnlyWhenAsked, on => Settings.CallOnlyWhenAsked = on, "alerts.asked", () => L10n.Tr("settings.alerts.asked_detail")),
                 i.Row(() => L10n.Tr("settings.alerts.issue"), i.Field(() => Settings.WatchedIssue, v => { Settings.WatchedIssue = v.Trim(); Refresh(); }, "alerts.issue", () => "github.com/…/issues/1", width: 250), () => L10n.Tr("settings.alerts.issue_detail")),
                 i.Slot(() => (Settings.WatchedIssue, Settings.WatchedIssueState), m => Watched() is not { } w ? null : Ui.RowBox(m.Message(() => w.Text, () => w.Tone))))),
             phone is not { } p ? null : l.Row(() => L10n.Tr("settings.alerts.push"),

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.22.0
+
+- Planned calls: “call me at 22:15”, “tomorrow at half past eight”, “on Friday at 8 pm”. Any number of them, up to a week ahead, kept over a restart. He confirms the day and the time. Without a day the next such time is meant, on a 24-hour clock.
+- “List the planned calls” gives them, and “cancel the call at 22:15”, “cancel call number 2” or “cancel all calls” takes them back. When it isn’t clear which one is meant, he asks.
+- A call up to an hour late, because the PC was off or asleep, is still made, with an apology. One that is later isn’t, and he says so on the screen and by a notification; before, it was dropped without a word. A planned call waits while he is on the phone.
+- A time he doesn’t understand is said to be so, instead of leaving you waiting for a call.
+
+## 0.21.0
+
+- “Call me when you’re done” now brings the result: Jarvis rings through Linphone when the task ends and says in a sentence or two how it went. “Call me” rings at once and tells how things stand. The task may be named (“call me when you’re done copying the photos”) or given in the same breath (“find a flight to London and call me with the result”). Passwords, codes and long numbers are left out, and with “code first” nothing of the result is said before the code.
+- New in Settings › Phone, on for everyone: “Call only when I ask”. Decisions, failed tasks, full disks, heat and replies on GitHub now come as a notification. Turn it off to let him ring on his own again.
+- A call goes only to the saved account. Unanswered, it is tried once more after 3 minutes and never again; a newer request takes the place of an older one. “Don’t call me” takes a request back.
+- Fixed: a request to be called could outlive a task that was never started and ring after another one. When a task ended because nobody answered its question, the call that was asked for didn’t come.
+
 ## 0.20.1
 
 A review of the whole program. Fixed:

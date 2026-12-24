@@ -54,6 +54,15 @@ public sealed partial class CallTests
 
     // ---- Whole calls against a stand-in for the service and the phone
 
+    [Fact]
+    public async Task OnlyTheSavedAccountIsEverRung()
+    {
+        await using var s = new Service { OnInvite = (s, m) => s.Reply(m, "302 Moved Temporarily", ("Contact", "<sip:eve@sip.linphone.org>")) };
+        Assert.Equal(CallResult.Refused, await s.Call().RunAsync(new CallLine(), default)); // Sent elsewhere by the service, he doesn't follow.
+        Assert.All(s.Got.Where(m => m.Method == "INVITE"), m => Assert.Equal("INVITE sip:jan@sip.linphone.org SIP/2.0", m.First));
+        Assert.DoesNotContain(s.Got, m => m.First.Contains("eve"));
+    }
+
     private sealed class Service : IAsyncDisposable
     {
         public readonly List<SipMessage> Got = [];

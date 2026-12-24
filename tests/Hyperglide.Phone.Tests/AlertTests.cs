@@ -42,12 +42,52 @@ public sealed class AlertTests
     [InlineData("Pobierz film, a potem zadzwoń, jak będzie gotowe", "Pobierz film")]
     [InlineData("Sort my photos and call me when you're done.", "Sort my photos")]
     [InlineData("Jarvis, zadzwoń do mnie kiedy skończysz", "")]
+    [InlineData("Zadzwoń do mnie po zakończeniu zadania.", "")]
+    [InlineData("Zadzwoń do mnie od razu, jak zadanie się skończy, i powiedz mi, jak poszło", "")]
+    [InlineData("Gdy to zadanie będzie skończone, zadzwoń do mnie z wynikiem", "")]
+    [InlineData("Zadzwoń do mnie i podaj wynik, gdy skończysz", "")]
+    [InlineData("Call me when the task is done and tell me how it went.", "")]
+    [InlineData("Znajdź lot do Londynu i zadzwoń do mnie z wynikiem.", "Znajdź lot do Londynu")]
+    [InlineData("Sprawdź pogodę, a potem zadzwoń do mnie i krótko powiedz, co wyszło", "Sprawdź pogodę")]
+    [InlineData("Find a flight to London and call me with the result", "Find a flight to London")]
+    [InlineData("Napisz raport i zadzwoń, gdy skończysz", "Napisz raport")]
+    [InlineData("Otwórz \"Pobrane\" i zadzwoń do mnie, gdy skończysz", "Otwórz \"Pobrane\"")]
     public void CallMeWhenDone(string text, string rest) => Assert.Equal(new(CallWhen.WhenDone, default, rest), CallRequest.Of(text));
 
     [Theory]
+    [InlineData("Zadzwoń, gdy skończysz kopiować zdjęcia na dysk", "kopiować zdjęcia na dysk")]
+    [InlineData("Zadzwoń do mnie po zakończeniu kopiowania zdjęć i powiedz mi wynik", "kopiowania zdjęć")]
+    [InlineData("Jak skończysz porządkować Pobrane, to zadzwoń do mnie.", "porządkować Pobrane")]
+    [InlineData("Call me when you're done with the photos.", "the photos")]
+    public void ItMayNameTheTask(string text, string named) => Assert.Equal(new(CallWhen.WhenDone, default, "", named), CallRequest.Of(text));
+
+    [Theory]
+    [InlineData("Zadzwoń do mnie i powiedz, jak poszło.")]
+    [InlineData("Zadzwoń do mnie od razu z wynikiem")]
+    [InlineData("Call me and tell me the result")]
+    public void CallMeWithTheResult(string text) => Assert.Equal(new(CallWhen.Now, default, ""), CallRequest.Of(text));
+
+    [Theory]
+    [InlineData("Jednak nie dzwoń")]
+    [InlineData("Napisz do Ani: nie dzwoń do mnie")]
+    [InlineData("Nie dzwoń do mamy")]
+    public void OnlyPlainWordsTakeItBack(string text)
+    {
+        Assert.Null(CallRequest.Of(text));
+        foreach (var plain in new[] { "Nie dzwoń.", "Już nie dzwoń do mnie", "Odwołaj połączenie", "Don't call me anymore", "Cancel the call" }) Assert.Equal(CallWhen.Never, CallRequest.Of(plain)?.When);
+    }
+
+    [Theory]
+    [InlineData("Zadzwoń do Ani, gdy skończysz")]
+    [InlineData("Zadzwoń na numer 000000000")]
+    [InlineData("Zadzwoń do ani@sip.linphone.org")]
+    [InlineData("Call Anna when you're done")]
+    [InlineData("Napisz do Ani: zadzwoń do mnie, gdy skończysz")]
+    [InlineData("Napisz do Ani, żeby sprawdziła cenę i zadzwoń do mnie z wynikiem")]
+    [InlineData("Wpisz \"zadzwoń do mnie, gdy skończysz\"")]
+    [InlineData("Zadzwoń, gdy skończysz kopiować i wyłącz komputer")]
     [InlineData("Zadzwoń do mamy")]
     [InlineData("Możesz zadzwonić do mamy?")]
-    [InlineData("Możesz do mnie zadzwonić jutro?")]
     [InlineData("Zadzwoń na mój telefon stacjonarny")]
     [InlineData("Can you call me a taxi?")]
     [InlineData("Zadzwoń do mnie na Discordzie")]
@@ -55,7 +95,6 @@ public sealed class AlertTests
     [InlineData("Call me a taxi")]
     [InlineData("Napisz do Ani: zadzwoń do mnie jutro")]
     [InlineData("Zadzwoń do mnie za jakiś czas")]
-    [InlineData("Zadzwoń, gdy skończysz kopiować zdjęcia na dysk")]
     [InlineData("Otwórz Notatnik")]
     public void OtherWordsAreTheAssistants(string text) => Assert.Null(CallRequest.Of(text));
 
@@ -64,21 +103,21 @@ public sealed class AlertTests
     private sealed class Rig
     {
         public DateTimeOffset Now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero), Input = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
-        public bool Dark, Film, PhoneOpen, Ready = true, CanPush = true;
+        public bool Dark, Film, PhoneOpen, Busy, Ready = true, CanPush = true;
         public CallResult Result = CallResult.Answered;
         public readonly List<string> Log = [];
         public readonly List<TaskCompletionSource> Waits = [];
-        public readonly AppSettings Settings = new(null) { PhoneAlerts = true, QuietFrom = 0, QuietTo = 6 };
+        public readonly AppSettings Settings = new(null) { PhoneAlerts = true, CallOnlyWhenAsked = false, QuietFrom = 0, QuietTo = 6 };
         public readonly AlertCenter Center;
         public Rig()
         {
             SynchronizationContext.SetSynchronizationContext(null);
             Center = new(Settings, new()
             {
-                Now = () => Now, Idle = () => Now - Input, IsDark = () => Dark, IsFullScreen = () => Film, IsPhoneOpen = () => PhoneOpen, MayCall = () => Ready,
+                Now = () => Now, Idle = () => Now - Input, IsDark = () => Dark, IsFullScreen = () => Film, IsPhoneOpen = () => PhoneOpen, MayCall = () => Ready, IsLineBusy = () => Busy, Zone = TimeZoneInfo.Utc,
                 Call = w => { Log.Add("call"); return Task.FromResult(Result); }, Notify = (t, _) => { Log.Add("push " + t); return Task.FromResult(CanPush); },
                 Wait = (t, _) => { Assert.Equal(AlertCenter.RetryAfter, t); var w = new TaskCompletionSource(); Waits.Add(w); return w.Task; },
-            }) { OnReturned = (s, n) => Log.Add($"back {string.Join(",", s.Select(a => a.Story))} {n}"), OnCallFailed = r => Log.Add("failed " + r), OnUnheard = a => Log.Add("shown " + a.Key) };
+            }) { OnReturned = (s, n) => Log.Add($"back {string.Join(",", s.Select(a => a.Story))} {n}"), OnCallFailed = r => Log.Add("failed " + r), OnMissed = m => Log.Add("missed " + m.Count), OnUnheard = a => Log.Add("shown " + a.Key) };
         }
         public void Pass(double minutes) { Now += TimeSpan.FromMinutes(minutes); Center.Tick(); }
         public void Touch() { Input = Now; Center.Tick(); }
@@ -187,9 +226,95 @@ public sealed class AlertTests
         Assert.Equal("", r.Settings.PlannedCallAt);
         r.Pass(5); Assert.Equal("", r.Take());
         r.Center.PlanCall(TimeSpan.FromMinutes(1)); r.Pass(120); // The PC was off.
-        Assert.Equal("", r.Take());
+        Assert.StartsWith("missed 1; push", r.Take());
         r.Center.Raise(AlertCenter.Asked("x"));
         Assert.EndsWith("failed Declined", r.Take());
+    }
+
+    [Fact]
+    public void OnItsOwnNothingRingsUnlessAllowed()
+    {
+        Assert.True(new AppSettings(null).CallOnlyWhenAsked);
+        var r = new Rig { Dark = true }; r.Settings.CallOnlyWhenAsked = true; r.Pass(1);
+        r.Center.Raise(Rig.A("urgent")); r.Center.Raise(Rig.A("reply") with { IsAnywhere = true });
+        Assert.Equal("push urgent; push reply", r.Take());
+        r.Center.Raise(AlertCenter.Asked("x")); Assert.StartsWith("call; push", r.Take());
+        r.Center.PlanCall(TimeSpan.FromMinutes(5)); r.Pass(6); Assert.StartsWith("call; push", r.Take());
+    }
+
+    [Fact]
+    public void AnAskedCallRingsAtMostTwice()
+    {
+        foreach (var result in Enum.GetValues<CallResult>())
+        {
+            var r = new Rig { Result = result };
+            r.Center.Raise(AlertCenter.Asked("x"));
+            for (int i = 0; i < r.Waits.Count; i++) r.Waits[i].SetResult();
+            r.Pass(60); r.Pass(600);
+            var calls = r.Take().Split("; ").Count(x => x == "call");
+            Assert.Equal(result is CallResult.NoAnswer or CallResult.PhoneOffline or CallResult.Unreachable or CallResult.Refused ? 2 : 1, calls);
+            Assert.False(r.Center.IsCalling);
+        }
+    }
+
+    [Fact]
+    public void ANewerRequestOrNoCallAfterAllEndsTheSecondTry()
+    {
+        var r = new Rig { Result = CallResult.NoAnswer };
+        r.Center.Raise(AlertCenter.Asked("first"));
+        r.Center.Raise(AlertCenter.Asked("second")); Assert.Equal("call; call", r.Take());
+        r.Waits[0].SetResult(); Assert.Equal("", r.Take()); // The first is no longer tried.
+        Assert.True(r.Center.IsCalling);
+        r.Waits[1].SetResult(); Assert.StartsWith("call; push", r.Take());
+
+        r.Center.Raise(AlertCenter.Asked("x")); r.Center.PlanCall(TimeSpan.FromMinutes(5)); r.Take();
+        Assert.True(r.Center.CancelAsked()); r.Waits[^1].SetResult(); r.Pass(10);
+        Assert.Equal("", r.Take()); Assert.False(r.Center.CancelAsked());
+    }
+
+    // ---- The result
+
+    [Fact]
+    public void APromisedCallComesOnceWithTheResult()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var p = new CallPromise(t => t.Replace("hasło 123", "…"), () => now);
+        Alert? End(bool failed = false, bool stopped = false) => p.End(failed, stopped, "t", "b", "s");
+        p.Began(); p.Said("Sorted."); Assert.Null(End()); // Not asked for.
+
+        p.Give(); p.Began(); p.Said("Working."); p.Said("I found 3.5 GB of films,\n sir. hasło 123");
+        var call = End()!;
+        Assert.Equal((true, AlertWay.Call, "I found 3.5 GB of films, sir. …"), (call.IsAsked, call.Way, call.Result));
+        Assert.DoesNotContain("films", call.Spoken + call.Title + call.Body + call.Words); // What a locked line or lock screen shows.
+        Assert.Equal("Good day, sir. This is Jarvis. Your task has ended. Sorted. Goodbye.", call.WordsWith("Sorted."));
+        p.Began(); p.Said("Next."); Assert.Null(End()); // Another task: nobody asked.
+
+        p.Give(); p.Began(); Assert.Equal(("Your task did not work out.", ""), (p.End(true, false, "", "", "")!.Spoken, "")); // Nothing said, nothing from before.
+        p.Give(); Assert.Null(End(stopped: true)); Assert.False(p.IsGiven);
+        p.Give(); Assert.True(p.Drop()); Assert.Null(End()); Assert.False(p.Drop());
+    }
+
+    [Fact]
+    public void AskedForNowItTellsHowThingsStand()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var p = new CallPromise(t => t, () => now);
+        Assert.Equal(("You asked me to call you.", ""), (p.Now(false).Spoken, p.Now(false).Result));
+        p.Began(); p.Said("Sorted."); p.End(false, false, "", "", "");
+        Assert.Equal("Your task has ended. Sorted.", p.Now(false).Result);
+        Assert.Contains("still working", p.Now(true).Spoken); Assert.Equal("", p.Now(true).Result);
+        now += TimeSpan.FromHours(2); Assert.Equal("", p.Now(false).Result);
+        Assert.True(p.Now(false).IsAsked);
+    }
+
+    [Fact]
+    public void ALongResultIsCutAtASentence()
+    {
+        Assert.Equal("a b", CallPromise.Short(" a \n b "));
+        var two = "The first sentence is about 3.5 gigabytes of films. " + new string('x', 300);
+        Assert.Equal("The first sentence is about 3.5 gigabytes of films.", CallPromise.Short(two));
+        foreach (var text in new[] { new string('x', 300), string.Join(' ', Enumerable.Repeat("word", 90)), "3.5" + new string('5', 300), new string('.', 300) })
+            Assert.InRange(CallPromise.Short(text).Length, 20, CallPromise.Longest);
     }
 
     [Fact]
