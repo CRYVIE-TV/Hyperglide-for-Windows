@@ -52,6 +52,7 @@ public sealed class LocalCommands : ILocalCommands, IDisposable
             BindActiveT3 = Shelf.BindActiveT3, BindEntry = Shelf.BindEntry, BindPaste = Shelf.BindPaste, PrepareActiveT3 = Shelf.PrepareActiveT3, Contents = Shelf.InterpretationContentsAsync,
         }, services.Models, null, services.ModelName);
         Recording.OnStatus = router.NoteRecording;
+        router.OnKeepText = said => OnKeepText?.Invoke(said);
     }
 
     public NoteShelf Shelf { get; }
@@ -77,7 +78,6 @@ public sealed class LocalCommands : ILocalCommands, IDisposable
     {
         var settings = host.Settings;
         text = text.Trim();
-        router.OnKeepText = _ => OnKeepText?.Invoke(text); // What the user said, not its expansion.
         var request = settings.RequestFor(text, services.Models?.CanInterpret == true);
         if (request is CommandRequest.Refused { Message: var refusal })
         {
@@ -86,7 +86,7 @@ public sealed class LocalCommands : ILocalCommands, IDisposable
             return Task.FromResult(new LocalCommandResult(LocalCommandOutcome.Failed, refusal));
         }
         var expanded = ((CommandRequest.Text)request).Value;
-        var result = router.RunAsync(expanded, target, settings.IsAssistantShortcut(text), cancel);
+        var result = router.RunAsync(expanded, target, settings.IsAssistantShortcut(text), cancel, text);
         if (expanded == text || !result.IsCompletedSuccessfully || result.Result.Outcome != LocalCommandOutcome.NotACommand) return result;
         // The user's own phrase stands for an instruction the caller doesn't know.
         host.SubmitToAgent(expanded);

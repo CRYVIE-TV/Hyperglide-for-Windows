@@ -27,6 +27,17 @@ public sealed class AppSettingsTests : IDisposable
         Assert.Equal("haiku", new AppSettings(File).Model);
     }
 
+    [Theory]
+    [InlineData("{ broken"), InlineData("null"), InlineData("[]"), InlineData(""), InlineData("{\"Model\":\"a\",\"Model\":\"b\"}")]
+    public void ADamagedFileIsReplacedByItsCopy(string content)
+    {
+        var settings = new AppSettings(File) { Model = "opus" };
+        settings.Flush();
+        System.IO.File.WriteAllText(File, content);
+        Assert.Equal("opus", new AppSettings(File).Model);
+        Assert.Equal(content, System.IO.File.ReadAllText(File + ".damaged"));
+    }
+
     [Fact] public void ADamagedFileIsKeptAside()
     {
         System.IO.File.WriteAllText(File, "{ broken");

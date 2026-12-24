@@ -55,7 +55,7 @@ public sealed class NoteCapture(AppSettings settings, ICommandClipboard clipboar
         await Task.Delay(60, CancellationToken.None); // Apps write their formats one after another.
         uint copied = clipboard.Sequence;
         var items = await clipboard.ReadAsync();
-        clipboard.Write(saved, copied);
+        await clipboard.GiveBackAsync(saved, copied);
         cancel.ThrowIfCancellationRequested();
         return items is null || ClipboardFormats.IsProtected(items) ? null : ClipboardFormats.TextOf(items);
     }

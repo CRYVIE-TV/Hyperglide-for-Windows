@@ -18,7 +18,7 @@ internal sealed partial class Hyperglide
     private void WireWake()
     {
         // The conversation and a held shortcut listen themselves; a clip records.
-        wake.IsMicrophoneTaken = () => speech.IsCapturing || clips.IsRecording || owner.IsRecording;
+        wake.IsMicrophoneTaken = () => speech.IsCapturing || clips.IsRecording || owner.IsRecording || microphone.IsRunning;
         wake.IsAskingAloud = () => fanout.IsHolding;
         wake.IsBusy = () => agent.Phase.IsBusy;
         wake.OnConversing = on =>

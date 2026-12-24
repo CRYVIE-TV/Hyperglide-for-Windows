@@ -26,6 +26,17 @@ public sealed class ConversationMemoryTests : IDisposable
     }
 
     [Fact]
+    public void AFileHeldByAnotherProgramIsNotWrittenOver()
+    {
+        Open().Heard("Znajdź lot do Londynu");
+        var m = Open();
+        using (new FileStream(File, FileMode.Open, FileAccess.Read, FileShare.None)) m.Heard("a potem hotel");
+        m.Heard("i samochód");
+        var recalled = Open().Recall("x")!;
+        foreach (var said in new[] { "Londynu", "hotel", "samochód" }) Assert.Contains(said, recalled);
+    }
+
+    [Fact]
     public void SecretsAreNotKept()
     {
         var m = Open();

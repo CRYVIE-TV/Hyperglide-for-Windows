@@ -254,7 +254,7 @@ internal sealed class BehaviorSection : Section
     private void SetLogin(bool on)
     {
         try { Services.LoginItem.IsEnabled = on; loginProblem = null; }
-        catch (Exception e) when (IsAccess(e)) { loginProblem = L10n.Tr("settings.behavior.login_failed"); }
+        catch (Exception e) when (IsAccess(e) || e is InvalidOperationException) { loginProblem = L10n.Tr("settings.behavior.login_failed"); }
         Refresh();
     }
 

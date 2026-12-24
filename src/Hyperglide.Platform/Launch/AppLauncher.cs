@@ -101,7 +101,7 @@ public sealed partial class AppLauncher : IAppOpener
         throw new LaunchException(close.Count == 0 ? $"no app or website matches \"{query}\"" : $"no app matches \"{query}\"; did you mean {string.Join(", ", close.Select(n => $"\"{n}\""))}?");
     }
 
-    private static string Prompt(string target) => L10n.Format("executor.prompt.open_target", target.TruncatedForDisplay(MaxPromptTarget));
+    private static string Prompt(string target) => L10n.Format("executor.prompt.open_target", target.TruncatedInTheMiddle(MaxPromptTarget));
 
     /// <summary>A web page in a new tab of this browser, for when the address bar of the current tab couldn't be used.</summary>
     public Task<OpenResult> OpenWebPageAsync(Uri url, FrontBrowser browser, CancellationToken cancel) => browser.ExePath is not { } exe ? OpenDocumentAsync(url.AbsoluteUri, url.OriginalString, cancel)
@@ -263,10 +263,11 @@ public sealed partial class AppLauncher : IAppOpener
             cancel.ThrowIfCancellationRequested();
             var front = Win.Root(Win.Foreground);
             // An unexpected but new window in front is what this start brought up: a launcher, a sign-in window, another edition of the app.
-            if (!front.IsNull && Win.IsShown(front) && (Matches(front) || (Win.IsAppWindow(front) && Win.Pid(front) != Win.OwnPid && !before.Contains(front))))
+            // An old window counts only when no new one comes: Explorer also owns the desktop, and shows another folder until the new window is there.
+            bool late = Stopwatch.GetElapsedTime(started).TotalMilliseconds > 600;
+            if (!front.IsNull && Win.IsAppWindow(front) && (late && Matches(front) || Win.Pid(front) != Win.OwnPid && !before.Contains(front)))
                 return AppIdentity.Of((int)Win.AppPid(front)) is { } app ? new(true, app.Pid, app.Name) : new(true, null, null);
             // The newest window of the app that isn't in front yet. An old one only after a moment: the app may be opening another.
-            bool late = Stopwatch.GetElapsedTime(started).TotalMilliseconds > 600;
             var window = Win.TopLevel(h => Win.IsAppWindow(h) && (late || !before.Contains(h)) && Matches(h)).FirstOrDefault();
             if (!window.IsNull)
             {

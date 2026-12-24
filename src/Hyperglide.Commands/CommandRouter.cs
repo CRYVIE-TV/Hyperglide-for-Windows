@@ -41,6 +41,8 @@ internal sealed class CommandRouter(ILocalCommandHost host, CommandActions actio
         public readonly CancellationTokenSource Source = new();
         public CancellationToken Cancel => Source.Token;
         public string Text => text;
+        /// <summary>What goes back into the field: the user's own words, when Text is what they stand for.</summary>
+        public string Said { get; init; } = text;
         public bool KeepsText => keepsText;
         // Interpretation
         public ShelfChannel? Channel;
@@ -71,27 +73,28 @@ internal sealed class CommandRouter(ILocalCommandHost host, CommandActions actio
 
     /// <summary>text is already expanded. target: where the user worked. fromAssistantShortcut: text is the prompt of the user's own shortcut to
     /// the assistant. The command starts before this returns; cancel ends it at once.</summary>
-    public Task<LocalCommandResult> RunAsync(string text, CommandTargetReading? target = null, bool fromAssistantShortcut = false, CancellationToken cancel = default)
+    public Task<LocalCommandResult> RunAsync(string text, CommandTargetReading? target = null, bool fromAssistantShortcut = false, CancellationToken cancel = default, string? said = null)
     {
+        said ??= text;
         SupersedeInterpretation();
         bool agentBusy = host.IsTaskRunning;
         var recognized = LocalCommand.Recognize(text);
         if ((recognized is null || recognized == LocalCommand.UnclearShelf) && !IsBusy && !agentBusy
             && (recognized is not null || !(Settings.InstantCommands && InstantPhrases.Match(text)))
-            && StartInterpretation(text, fromAssistantShortcut, target, cancel) is { } interpreted) return interpreted;
+            && StartInterpretation(text, said, fromAssistantShortcut, target, cancel) is { } interpreted) return interpreted;
         if (recognized is not { } command)
             return Task.FromResult(!IsBusy ? NotACommand : Failed(L10n.Tr(current!.Stage == Stage.Confirming ? "local_cmd.msg.busy_confirming" : "local_cmd.msg.busy_free_text")));
         bool keeps = command is LocalCommand.Voice { Command: VoiceCommand.DraftT3 or VoiceCommand.ClarifyNote or VoiceCommand.ClarifyShelfTransfer or VoiceCommand.ClarifyShelfPaste
             or VoiceCommand.ClarifyPasteSource or VoiceCommand.Note { Command: NoteCommand.Save or NoteCommand.DraftT3 or NoteCommand.Paste } };
         LocalCommandResult Refuse(string message)
         {
-            if (keeps) OnKeepText?.Invoke(text);
+            if (keeps) OnKeepText?.Invoke(said);
             return Failed(message);
         }
         if (command is LocalCommand.Help) return Task.FromResult(Done(L10n.Tr("local_cmd.msg.help")));
         if (IsBusy) return Task.FromResult(Refuse(BusyMessage));
         if (agentBusy && RefusalDuringTask(command) is { } reason) return Task.FromResult(Refuse(reason));
-        return Start(command, text, keeps, Refuse, target, cancel);
+        return Start(command, said, keeps, Refuse, target, cancel);
     }
 
     private string BusyMessage => L10n.Tr(current?.Stage == Stage.Confirming ? "local_cmd.msg.busy_confirming" : "local_cmd.msg.busy");
@@ -240,7 +243,7 @@ internal sealed class CommandRouter(ILocalCommandHost host, CommandActions actio
             catch (Exception e)
             {
                 if (current != attempt) return;
-                if (attempt.KeepsText) OnKeepText?.Invoke(attempt.Text);
+                if (attempt.KeepsText) OnKeepText?.Invoke(attempt.Said);
                 End(attempt, e is OperationCanceledException ? Done(e is Declined d ? d.Message : L10n.Tr("local_change.cancelled")) : Failed(CommandMessages.Describe(e)));
             }
         }
@@ -318,14 +321,14 @@ internal sealed class CommandRouter(ILocalCommandHost host, CommandActions actio
     // ---- Interpretation
 
     /// <summary>Asks the model which Shelf command text means, when every condition holds. Null when one doesn't: nothing was sent or said.</summary>
-    private Task<LocalCommandResult>? StartInterpretation(string text, bool fromAssistantShortcut, CommandTargetReading? target, CancellationToken cancel)
+    private Task<LocalCommandResult>? StartInterpretation(string text, string said, bool fromAssistantShortcut, CommandTargetReading? target, CancellationToken cancel)
     {
         if (models is null || actions.Contents is null || !Settings.ModelInterpretsCommands || CommandFamilyRules.ShelfInterpretation.IsSubsetOf(Settings.DisabledCommands)
             || CommandText.Length(text) > ShelfInterpretationRequest.MaxUtteranceLength || !VoiceGrammar.AssessShelfRequest(text, fromAssistantShortcut).AllowsInterpretation
             || VoiceGrammar.FactsOfShelfRequest(text) is not { } facts || models.Channel() is not { } channel) return null;
         Task<LocalCommandResult> Refuse(string key)
         {
-            OnKeepText?.Invoke(text);
+            OnKeepText?.Invoke(said);
             return Task.FromResult(Failed(L10n.Tr(key)));
         }
         if (Settings.DisabledCommands.Contains(facts.Family)) return Refuse("alias.disabled.message");
@@ -343,7 +346,7 @@ internal sealed class CommandRouter(ILocalCommandHost host, CommandActions actio
             return Refuse("shelf.interpret.notice");
         }
 
-        var attempt = new Attempt(Stage.Interpreting, text, true) { Channel = channel, Family = facts.Family, Deadline = limits.Now() + limits.Total };
+        var attempt = new Attempt(Stage.Interpreting, text, true) { Said = said, Channel = channel, Family = facts.Family, Deadline = limits.Now() + limits.Total };
         attempt.Watch = (_, e) =>
         {
             if (e.PropertyName is nameof(AppSettings.Model) or nameof(AppSettings.AiActivationState) or nameof(AppSettings.ModelInterpretsCommands) or nameof(AppSettings.ProviderBaseUrls))
@@ -389,7 +392,7 @@ internal sealed class CommandRouter(ILocalCommandHost host, CommandActions actio
             current = null;
             StopWatching(attempt);
             attempt.Source.Cancel();
-            attempt.Result.TrySetResult(await RunShelfAsync(answer.Command, answer.Entry, target, paste, answer.Choice, attempt.Text, cancel));
+            attempt.Result.TrySetResult(await RunShelfAsync(answer.Command, answer.Entry, target, paste, answer.Choice, attempt.Said, cancel));
         }
         catch (Exception e) { InterpretationFailed(attempt, (e as ShelfInterpretationException)?.Failure); }
     }
@@ -423,7 +426,7 @@ internal sealed class CommandRouter(ILocalCommandHost host, CommandActions actio
         StopWatching(attempt);
         // It may choose another model, which this attempt no longer listens to.
         var explanation = failure is { } f ? attempt.Channel!.Explain?.Invoke(f) : null;
-        OnKeepText?.Invoke(attempt.Text);
+        OnKeepText?.Invoke(attempt.Said);
         var hint = L10n.Tr(Settings.DisabledCommands.Contains(attempt.Family) ? "alias.disabled.message" : attempt.HasSent ? "shelf.interpret.failed" : "notes.transfer_help");
         End(attempt, Failed(explanation is null ? hint : hint + " " + explanation));
     }

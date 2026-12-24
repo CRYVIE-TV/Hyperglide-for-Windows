@@ -35,7 +35,9 @@ public sealed partial class ConversationMemory(string path, Func<byte[], byte[]>
     [GeneratedRegex(@"(?<=[.!?…])\s+|\n+")] private static partial Regex Sentence();
     [GeneratedRegex(@"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")] private static partial Regex Address();
 
-    private List<Line> Lines => lines ??= Load();
+    /// <summary>Not kept while the file is only held by another program: the next line would then be written over all that is in it.</summary>
+    private List<Line> Lines => lines ?? (Load() is { } read ? lines = read : unsaved);
+    private readonly List<Line> unsaved = [];
     public bool IsEmpty => Lines.Count == 0;
 
     public void Heard(string text) => Add(true, text);
@@ -49,9 +51,11 @@ public sealed partial class ConversationMemory(string path, Func<byte[], byte[]>
         if (text.Length > LongestLine) text = text[..LongestLine] + "…";
         // A request an instant command could not carry out starts again as a task.
         if (user && Lines is [.., { User: true } last] && last.Text == text && now() - last.At < TimeSpan.FromMinutes(1)) return;
-        Lines.Add(new(now(), user, text, service()));
-        Trim(Lines);
-        Save();
+        var all = Lines;
+        if (lines is not null && unsaved.Count > 0) { all.AddRange(unsaved); unsaved.Clear(); }
+        all.Add(new(now(), user, text, service()));
+        Trim(all);
+        if (lines is not null) Save();
     }
 
     private void Trim(List<Line> all)
@@ -82,19 +86,22 @@ public sealed partial class ConversationMemory(string path, Func<byte[], byte[]>
     public void Forget()
     {
         lines = [];
+        unsaved.Clear();
         try { File.Delete(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Save(); }
     }
 
-    private List<Line> Load()
+    /// <summary>Null when the file is there but can't be read now.</summary>
+    private List<Line>? Load()
     {
         try
         {
-            var all = JsonSerializer.Deserialize<List<Line>>(unprotect(File.ReadAllBytes(path))) ?? [];
+            var all = JsonSerializer.Deserialize<List<Line>>(unprotect(FileRetry.Run(() => File.ReadAllBytes(path)))) ?? [];
             Trim(all);
             return all;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or System.Security.Cryptography.CryptographicException or NotSupportedException) { return []; }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or JsonException or System.Security.Cryptography.CryptographicException or NotSupportedException) { return []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private void Save()
@@ -103,7 +110,7 @@ public sealed partial class ConversationMemory(string path, Func<byte[], byte[]>
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var next = path + ".new";
-            File.WriteAllBytes(next, protect(JsonSerializer.SerializeToUtf8Bytes(Lines)));
+            FileRetry.WriteThrough(next, protect(JsonSerializer.SerializeToUtf8Bytes(Lines)));
             File.Move(next, path, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { } // Remembered until the app ends.

@@ -7,12 +7,19 @@ public sealed class PhoneLine
 {
     private const int LongestMessage = 64 * 1024;
     private readonly WebSocket socket;
-    private readonly Func<bool> isOpen;
+    private readonly Func<bool> isOpen, hasEnded;
     private readonly SemaphoreSlim sending = new(1, 1);
     private readonly CancellationTokenSource ended = new();
     private int ending;
 
-    internal PhoneLine(WebSocket socket, Func<bool> isOpen) => (this.socket, this.isOpen) = (socket, isOpen);
+    internal PhoneLine(WebSocket socket, Func<bool> isOpen, Func<bool> hasEnded) => (this.socket, this.isOpen, this.hasEnded) = (socket, isOpen, hasEnded);
+
+    /// <summary>A page left open tells nothing any more once its visit is over. True: it has ended.</summary>
+    internal bool EndIfOver()
+    {
+        if (!IsEnded && hasEnded()) End("pin");
+        return IsEnded;
+    }
 
     public event Action<JsonElement>? Message;
     public event Action<ReadOnlyMemory<byte>>? Sound;
@@ -25,7 +32,7 @@ public sealed class PhoneLine
 
     private async Task<bool> SendAsync(ReadOnlyMemory<byte> bytes, WebSocketMessageType type)
     {
-        if (IsEnded) return false;
+        if (EndIfOver()) return false;
         try
         {
             await sending.WaitAsync(ended.Token);

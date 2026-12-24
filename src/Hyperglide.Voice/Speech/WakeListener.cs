@@ -167,11 +167,42 @@ public sealed class WakeListener : IDisposable
 
     private void Sync()
     {
-        if (!ShouldListen) { Close(); CancelCommand(); return; }
+        if (!ShouldListen)
+        {
+            Close();
+            CancelCommand();
+            // Nothing tells when Windows allows the microphone again.
+            if (!disposed && settings.WakeWord && !isAway && !environment.MicrophoneAllowed()) _ = LookAgain(PermissionWait);
+            return;
+        }
+        if (store.State(settings.VoiceAccuracy).Phase == VoiceModelPhase.Failed) _ = LoadAgain(); else loadAfter = LoadFirst;
         if (held is not null || microphone is not null) return;
         if (!store.IsLoaded(settings.VoiceAccuracy) && store.State(settings.VoiceAccuracy).Phase == VoiceModelPhase.Ready) store.Prepare();
         if (held is null && microphone is null) _ = Open(); // The store may have reported its loading, which came back here.
     }
+
+    private const double PermissionWait = 10, LoadFirst = 30, LoadMost = 300;
+    private bool looksAgain, loadsAgain;
+    private double loadAfter = LoadFirst;
+    private async Task LookAgain(double after)
+    {
+        if (looksAgain) return;
+        looksAgain = true;
+        await environment.Sleep(after);
+        looksAgain = false;
+        Sync();
+    }
+    /// <summary>The model couldn't be loaded, maybe only because so much else was starting.</summary>
+    private async Task LoadAgain()
+    {
+        if (loadsAgain) return;
+        loadsAgain = true;
+        await environment.Sleep(loadAfter);
+        loadsAgain = false;
+        loadAfter = Math.Min(LoadMost, loadAfter * 2);
+        if (ShouldListen && store.State(settings.VoiceAccuracy).Phase == VoiceModelPhase.Failed) store.Prepare();
+    }
+    private bool HasNoModel => store.State(settings.VoiceAccuracy).Phase == VoiceModelPhase.Failed;
 
     private async Task Open()
     {
@@ -388,6 +419,7 @@ public sealed class WakeListener : IDisposable
         finally { Array.Clear(snapshot.Audio); }
         if (mine != turn) return;
         decoding = false;
+        if (text is null && complete && HasNoModel) { Forget(); return; }
         if (text is null) { retryAt = environment.Now() + Retry; return; } // The model is busy or still loading.
         if (!owner) { stranger = true; return; }
         if (rest is null)
@@ -414,6 +446,7 @@ public sealed class WakeListener : IDisposable
         finally { Array.Clear(snapshot.Audio); }
         if (mine != turn) return;
         decoding = false;
+        if (text is null && complete && HasNoModel) { Forget(); return; }
         if (text is null) { retryAt = environment.Now() + Retry; return; }
         if (!owner)
         {

@@ -210,4 +210,8 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(en.Keys.Order(), pl.Keys.Order());
         foreach (var k in en.Keys) Assert.Equal(en[k].Contains("{0}"), pl[k].Contains("{0}"));
     }
+
+    /// <summary>The time in events starts again at 0 after 49.7 days without a restart.</summary>
+    [Theory, InlineData(5000u, 5010, 5.0), InlineData(5000u, 4_294_967_296L + 5010, 4_294_972.296), InlineData(4_294_967_290u, 4_294_967_296L + 10, 4_294_967.29), InlineData(5020u, 5010, 5.02)]
+    public void EventTimesGoOnAfterFortyNineDays(uint time, long now, double seconds) => Assert.Equal(seconds, UserActivityMonitor.Seconds(time, now), 6);
 }

@@ -12,6 +12,17 @@ public sealed class AlertTests
     [InlineData("Jarvis, zadzwoń do mnie, proszę.")]
     [InlineData("Zadzwoń.")]
     [InlineData("Call me now, please.")]
+    [InlineData("Możesz do mnie zadzwonić?")]
+    [InlineData("Jarvis, czy możesz zadzwonić do mnie teraz?")]
+    [InlineData("Mógłbyś do mnie zadzwonić")]
+    [InlineData("Zadzwoń na mój telefon.")]
+    [InlineData("Zadzwoń do mnie na mój numer")]
+    [InlineData("Zadzwoń do mnie na Linphone")]
+    [InlineData("Oddzwoń do mnie")]
+    [InlineData("Chcę, żebyś do mnie zadzwonił.")]
+    [InlineData("Can you call me?")]
+    [InlineData("Give me a call, please.")]
+    [InlineData("Call my phone.")]
     public void CallMe(string text) => Assert.Equal(new(CallWhen.Now, default, ""), CallRequest.Of(text));
 
     [Theory]
@@ -35,6 +46,10 @@ public sealed class AlertTests
 
     [Theory]
     [InlineData("Zadzwoń do mamy")]
+    [InlineData("Możesz zadzwonić do mamy?")]
+    [InlineData("Możesz do mnie zadzwonić jutro?")]
+    [InlineData("Zadzwoń na mój telefon stacjonarny")]
+    [InlineData("Can you call me a taxi?")]
     [InlineData("Zadzwoń do mnie na Discordzie")]
     [InlineData("Call me Tony")]
     [InlineData("Call me a taxi")]

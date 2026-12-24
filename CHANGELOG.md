@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.20.1
+
+A review of the whole program. Fixed:
+
+- Calls: anyone could pass for you when ringing Jarvis by choosing a display name that looks like your address. Only the address itself counts now.
+- Calls: when “code first” was on and the code couldn’t be read, the call was open to whoever answered. It now says so and ends.
+- Calls: after one refused renewal Jarvis couldn’t be rung any more until a restart. A call stopped at once could go on ringing. After a call given up while his voice woke, the next was busy for up to 15 seconds. A phone that changed networks didn’t get the end of the call. Phones that send sound in pieces other than 20 ms were not understood.
+- Approvals: a dangerous command could slip through when a Tab cut it in two or when it was typed in several steps. More ways of fetching and starting programs ask first, so do double-clicks and Return on programs in File Explorer, “Run anyway” of SmartScreen, and buttons that a page draws as plain text. Questions about a long path or address show its end.
+- Phone page: it stops being served when Hyperglide ends or its port is taken, and a page left open hears nothing more once its visit is over.
+- Tasks: cutting in while another AI takes over no longer ends the task, and after “keep going” it still knows the whole of it. Windows paths and inner quotes are typed as written.
+- Voice: the microphone test in Settings is no instruction. The name is listened for again once the microphone is allowed or the model can be loaded. A late error no longer ends newer listening.
+- Files: settings have a second copy, a damaged or locked file no longer costs them, and the conversation memory isn’t written over while another program holds it.
+- The clipboard is given back also when another app holds it for a moment, a command refused while another runs comes back in your own words, and mouse and keys are still noticed after 49.7 days without a restart.
+- Opening an app that is already behind the desktop or a folder no longer counts as done too early, and the sphere comes back when it is switched on again after failing.
+
+## 0.20.0
+
+- Fixed: Jarvis couldn’t be rung from the phone. His account only called out and never signed in to Linphone to be reached. New in Settings › Phone: “Answer when I ring”. He takes calls from your account only, and only encrypted ones; when the phone offers no encryption both know, he is busy for a moment and rings you back. Nothing has to be opened in the firewall. Off until you turn it on.
+- Settings › Phone has a button for an ordinary call besides the test call, and more ways of asking are understood: “can you call me”, “możesz do mnie zadzwonić”, “zadzwoń na mój telefon”.
+- The log tells how calls ended, without names or words.
+
 ## 0.19.0
 
 - New in Settings › Phone: the link of a public GitHub issue you opened. When anyone else comments on it, Jarvis rings your phone, also while you are at the PC. In quiet hours it is only a notification. GitHub is asked every 3 minutes without signing in; the comment’s text is neither read aloud nor given to the AI.

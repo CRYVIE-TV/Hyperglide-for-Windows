@@ -195,7 +195,7 @@ internal sealed class CallSound : IDisposable
     }
 
     /// <summary>How the phone wants its sound, the key of what it sends, and the number under which it sends pressed keys.</summary>
-    internal sealed record Phone(IPEndPoint To, byte[] Key, byte Keys, string Direction);
+    internal sealed record Phone(IPEndPoint To, byte[] Key, byte Keys, string Direction, string KeyTag = "1");
 
     /// <param name="direction">In answer to a change the phone asks for: it may put the call on hold.</param>
     public string Offer(string direction = "sendrecv")
@@ -203,6 +203,24 @@ internal sealed class CallSound : IDisposable
         return string.Join("\r\n", "v=0", $"o=- {id} {++version} IN IP4 {Address.Address}", "s=-", $"c=IN IP4 {Address.Address}", "t=0 0", $"m=audio {Address.Port} RTP/SAVP 0 101",
             "a=rtpmap:0 PCMU/8000", "a=rtpmap:101 telephone-event/8000", "a=fmtp:101 0-15", "a=ptime:20", $"a={direction}",
             $"a=crypto:1 {SrtpKey.Suite} inline:{Convert.ToBase64String(master)}", "");
+    }
+
+    /// <summary>To what the phone offers when it is the one who rings: its own numbers, and whatever isn't sound turned down (RFC 3264).</summary>
+    public string Answer(string offer, Phone phone)
+    {
+        var lines = new List<string> { "v=0", $"o=- {id} {++version} IN IP4 {Address.Address}", "s=-", $"c=IN IP4 {Address.Address}", "t=0 0" };
+        bool taken = false, keys = offer.Contains(" telephone-event/8000", StringComparison.OrdinalIgnoreCase);
+        foreach (var media in offer.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("m=", StringComparison.Ordinal)).Select(l => l.Split(' ')).Where(m => m.Length >= 4))
+        {
+            if (taken || media[0] != "m=audio") { lines.Add($"{media[0]} 0 {media[2]} {media[3]}"); continue; }
+            taken = true;
+            lines.Add($"m=audio {Address.Port} {media[2]} 0{(keys ? " " + phone.Keys : "")}");
+            lines.Add("a=rtpmap:0 PCMU/8000");
+            if (keys) lines.AddRange([$"a=rtpmap:{phone.Keys} telephone-event/8000", $"a=fmtp:{phone.Keys} 0-15"]);
+            lines.AddRange(["a=ptime:20", "a=" + phone.Direction switch { "sendonly" => "recvonly", "recvonly" => "sendonly", var same => same },
+                $"a=crypto:{phone.KeyTag} {SrtpKey.Suite} inline:{Convert.ToBase64String(master)}"]);
+        }
+        return string.Join("\r\n", [.. lines, ""]);
     }
 
     /// <summary>Where the phone wants its sound and the key of what it sends; null when it can't take what was offered.</summary>
@@ -214,14 +232,15 @@ internal sealed class CallSound : IDisposable
         var mine = lines.Skip(audio + 1).TakeWhile(l => !l.StartsWith("m=", StringComparison.Ordinal)).ToList();
         var media = lines[audio].Split(' ');
         var connection = mine.Concat(lines.Take(audio)).FirstOrDefault(l => l.StartsWith("c=IN IP4 ", StringComparison.Ordinal));
-        var key = mine.Where(l => l.StartsWith("a=crypto:", StringComparison.Ordinal) && l.Contains(SrtpKey.Suite, StringComparison.Ordinal)).Select(l => l[(l.IndexOf("inline:", StringComparison.Ordinal) + 7)..].Split('|', ' ')[0]).FirstOrDefault();
+        var crypto = mine.FirstOrDefault(l => l.StartsWith("a=crypto:", StringComparison.Ordinal) && l.Contains($" {SrtpKey.Suite} inline:", StringComparison.Ordinal) && !l.Contains("UNENCRYPTED", StringComparison.Ordinal));
+        var key = crypto?[(crypto.IndexOf("inline:", StringComparison.Ordinal) + 7)..].Split('|', ' ')[0];
         var bytes = new byte[64];
         if (media.Length < 4 || !media[2].StartsWith("RTP/SAVP", StringComparison.Ordinal) || !media.Skip(3).Contains("0") || !ushort.TryParse(media[1], out var port) || port == 0
             || connection is null || !IPAddress.TryParse(connection[9..].Split('/')[0], out var ip) || key is null
             || !Convert.TryFromBase64String(key, bytes, out int length) || length != SrtpKey.Length) return null;
         var keys = mine.FirstOrDefault(l => l.StartsWith("a=rtpmap:", StringComparison.Ordinal) && l.Contains(" telephone-event/8000", StringComparison.OrdinalIgnoreCase))?[9..].Split(' ')[0];
         var direction = mine.Concat(lines.Take(audio)).FirstOrDefault(l => l is "a=sendonly" or "a=recvonly" or "a=inactive" or "a=sendrecv")?[2..] ?? "sendrecv";
-        return new(new(ip, port), bytes[..length], byte.TryParse(keys, out var k) && k < 128 ? k : (byte)101, direction);
+        return new(new(ip, port), bytes[..length], byte.TryParse(keys, out var k) && k < 128 ? k : (byte)101, direction, crypto![9..].Split(' ')[0]);
     }
 
     /// <summary>The phone asked for a change in the middle of the call.</summary>
@@ -283,6 +302,8 @@ internal sealed class CallSound : IDisposable
             var there = answered;
             for (long at = 0; line.Next(frame); at += Samples)
             {
+                // The PC slept: what was missed isn't sent all at once.
+                if (Environment.TickCount64 - start - at / (Rate / 1000) is > 1000 and var late) start += late;
                 while (Environment.TickCount64 - start < at / (Rate / 1000)) await clock.WaitForNextTickAsync(cancel).ConfigureAwait(false);
                 if (Volatile.Read(ref phone) is { } now && now != there) { there = now; Volatile.Write(ref to, now.To); }
                 packet[1] = (byte)(at == 0 ? 0x80 : 0);

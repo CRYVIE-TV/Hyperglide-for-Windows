@@ -125,6 +125,12 @@ public sealed class PhoneAccess(Func<string?> read, Action<string> write, Action
         }
     }
 
+    /// <summary>The same without keeping it open.</summary>
+    public bool HasEnded(string? device, string? session)
+    {
+        lock (gate) return session is null || !Knows(device) || !sessions.TryGetValue(Hash(session), out var s) || IsOver(s);
+    }
+
     public void Unpair()
     {
         lock (gate) Remove();

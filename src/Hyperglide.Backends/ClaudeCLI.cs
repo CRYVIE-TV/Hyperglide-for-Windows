@@ -213,6 +213,9 @@ internal sealed class ClaudeAccountReader
     private readonly ClaudeAccountMark? environmentMark;
     private readonly byte[] key = RandomNumberGenerator.GetBytes(32);
     private (FileMark[] Files, ClaudeAccountMark Account)? last;
+    /// <summary>A file was there but couldn't be read: what follows from that counts only for a moment.</summary>
+    private bool unreadable;
+    private long unreadableUntil;
 
     public ClaudeAccountReader(IReadOnlyDictionary<string, string>? environment = null, string? managedSettings = null)
     {
@@ -231,27 +234,41 @@ internal sealed class ClaudeAccountReader
     {
         if (environmentMark == ClaudeAccountMark.Unknown) return environmentMark;
         var files = settingsFiles.Append(accountFile).Select(f => new FileMark(f)).ToArray();
-        if (last is { } known && known.Files.Zip(files).All(p => p.First.IsSameAs(p.Second))) return known.Account;
+        if (last is { } known && known.Files.Zip(files).All(p => p.First.IsSameAs(p.Second)) && (!unreadable || Environment.TickCount64 < unreadableUntil)) return known.Account;
+        unreadable = false;
         var account = settingsFiles.Any(MayNameCredentials) ? ClaudeAccountMark.Unknown : environmentMark ?? NotedAccount();
         last = (files, account);
+        unreadableUntil = Environment.TickCount64 + 1000;
         return account;
     }
 
     private static bool IsChanging(string name) => ChangingCredentials.Any(c => name.StartsWith(c, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Whether a settings file sets credentials of its own, or can't be understood.</summary>
-    private static bool MayNameCredentials(string file)
+    private bool MayNameCredentials(string file)
     {
         if (new FileMark(file).IsAbsent) return false;
-        if (ReadObject(file) is not { } settings) return true;
+        if (ReadAgain(file) is not { } settings) return true;
         return settings.Get("apiKeyHelper") is not null || settings.Get("env").Keys().Any(k => IsChanging(k) || FixedCredentials.Contains(k, StringComparer.OrdinalIgnoreCase));
     }
 
     private ClaudeAccountMark NotedAccount()
     {
-        var account = ReadObject(accountFile).Get("oauthAccount");
+        var account = ReadAgain(accountFile).Get("oauthAccount");
         return account.NonEmpty("accountUuid") is { } user
             ? new(Convert.ToHexString(HMACSHA256.HashData(key, JsonSerializer.SerializeToUtf8Bytes(new[] { user, account.Str("organizationUuid") ?? "" })))) : ClaudeAccountMark.Unknown;
+    }
+
+    /// <summary>Another Claude Code, a backup or an antivirus may hold the file, or have written half of it.</summary>
+    private JsonElement? ReadAgain(string file)
+    {
+        for (int i = 0; ; i++)
+        {
+            if (ReadObject(file) is { } read) return read;
+            if (new FileMark(file).IsAbsent) return null;
+            if (i == 4) { unreadable = true; return null; }
+            Thread.Sleep(20);
+        }
     }
 
     /// <summary>The JSON object in a file of at most SizeLimit, else null.</summary>

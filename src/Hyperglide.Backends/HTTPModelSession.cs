@@ -443,7 +443,7 @@ public sealed class HTTPModelSession : IModelSession
         history.Add(HTTPChatMessage.Assistant(text));
         // A reply cut off by the output limit mid-line is not a complete message: its last line must not run (`click #1` of
         // `click #12`), so no MessageStop (which would parse it) and a reason saying why. Ollama says "length".
-        bool cutOffMidLine = turn.StopReason is "max_tokens" or "length" && !text.EndsWith('\n');
+        bool cutOffMidLine = turn.StopReason is "max_tokens" or "length" or "refusal" or "model_context_window_exceeded" && !text.EndsWith('\n');
         if (turn.MessageStarted && !cutOffMidLine) outbox.Enqueue(new ModelEvent.MessageStop());
         outbox.Enqueue(new ModelEvent.Assistant(text, false));
         outbox.Enqueue(new ModelEvent.Result(MakeResult(false, "success", text, turn.DurationMs, turn.Usage, cutOffMidLine ? TurnResult.OutputLimitReason : "completed")));

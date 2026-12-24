@@ -109,6 +109,13 @@ public sealed class UserActivityMonitor : IUserActivityMonitoring, IDisposable
     }
     private void Post(Action action) { if (context is null) action(); else context.Post(_ => action(), null); }
 
+    /// <summary>The time of an event, which Windows counts from 0 again after 49.7 days, on the clock that doesn't.</summary>
+    internal static double Seconds(uint time, long? now = null)
+    {
+        long clock = now ?? Environment.TickCount64;
+        return (clock - unchecked((int)((uint)clock - time))) / 1000.0;
+    }
+
     private sealed class Hooks : IDisposable
     {
         private readonly Channel<(UserInput Input, bool Agent)> queue = Channel.CreateUnbounded<(UserInput, bool)>(new() { SingleReader = true, SingleWriter = true });
@@ -162,7 +169,7 @@ public sealed class UserActivityMonitor : IUserActivityMonitoring, IDisposable
                     PInvoke.WM_MOUSEWHEEL or PInvoke.WM_MOUSEHWHEEL => UserInputKind.Wheel,
                     _ => UserInputKind.Button,
                 };
-                queue.Writer.TryWrite((new(kind, new(e->pt.X, e->pt.Y), 0, false, e->time / 1000.0), agent));
+                queue.Writer.TryWrite((new(kind, new(e->pt.X, e->pt.Y), 0, false, Seconds(e->time)), agent));
             }
             return PInvoke.CallNextHookEx(default(HHOOK), code, w, l);
         }
@@ -173,7 +180,7 @@ public sealed class UserActivityMonitor : IUserActivityMonitoring, IDisposable
             {
                 var e = (KBDLLHOOKSTRUCT*)l.Value;
                 if (e->dwExtraInfo != (nuint)SyntheticInput.EventTag)
-                    queue.Writer.TryWrite((new((uint)w.Value is PInvoke.WM_KEYDOWN or PInvoke.WM_SYSKEYDOWN ? UserInputKind.KeyDown : UserInputKind.KeyUp, default, (int)e->vkCode, false, e->time / 1000.0), false));
+                    queue.Writer.TryWrite((new((uint)w.Value is PInvoke.WM_KEYDOWN or PInvoke.WM_SYSKEYDOWN ? UserInputKind.KeyDown : UserInputKind.KeyUp, default, (int)e->vkCode, false, Seconds(e->time)), false));
             }
             return PInvoke.CallNextHookEx(default(HHOOK), code, w, l);
         }

@@ -41,6 +41,8 @@ internal sealed class FakeClipboard : ICommandClipboard
     public uint Sequence { get; private set; } = 7;
     public List<ClipboardItem> Items = [];
     public bool FailsToWrite, Unreadable;
+    /// <summary>For so many tries another app holds it.</summary>
+    public int BusyFor;
     public Action? AfterWrite;
     public int Writes;
     public void Set(params ClipboardItem[] items) { Items = [.. items]; Sequence++; }
@@ -50,6 +52,7 @@ internal sealed class FakeClipboard : ICommandClipboard
     public ClipboardWrite Write(IReadOnlyList<ClipboardItem> items, uint? expected = null)
     {
         if (expected is { } e && e != Sequence) return new(Sequence, false, false);
+        if (BusyFor > 0) { BusyFor--; return new(Sequence, false, false); }
         Writes++;
         Sequence++;
         if (FailsToWrite) { FailsToWrite = false; Items = []; return new(Sequence, true, false); }

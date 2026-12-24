@@ -370,7 +370,10 @@ public enum CallPhase { Idle, Dialing, Ringing, Answered }
 /// <summary>PhoneOffline: the account exists, but no app is signed in to it. Silent: answered, but the two found no common sound.</summary>
 public enum CallResult { Answered, NoAnswer, Declined, Cancelled, WrongAccount, NoSuchPhone, PhoneOffline, Refused, Unreachable, Silent }
 
-/// <summary>Calls the user's phone over Linphone, from an account of Jarvis' own to the user's. UI thread.</summary>
+/// <summary>Whether Jarvis can be rung. WrongAccount: the service turned it down, and it isn't tried again until something changes.</summary>
+public enum CallReception { Off, Connecting, Ready, WrongAccount, Unreachable }
+
+/// <summary>Calls the user's phone over Linphone, from an account of Jarvis' own to the user's, and takes calls the other way. UI thread.</summary>
 public interface IPhoneCalls
 {
     CallPhase Phase { get; }
@@ -388,6 +391,9 @@ public interface IPhoneCalls
     bool HasCode { get; }
     /// <summary>Both names and the password are there.</summary>
     bool IsReady { get; }
+    CallReception Reception { get; }
+    /// <summary>A real call, in which the user talks with him.</summary>
+    Task<CallResult> TalkAsync();
     Task<CallResult> TryAsync();
     void HangUp();
     event Action? Changed;

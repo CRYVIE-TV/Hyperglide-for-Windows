@@ -53,6 +53,7 @@ public sealed class PhoneCenter : IPhoneCenter, IDisposable
     /// <summary>Brings everything in line with the setting and with what Tailscale says now.</summary>
     public async Task CheckAsync()
     {
+        line?.EndIfOver();
         await changing.WaitAsync();
         try
         {
@@ -90,7 +91,7 @@ public sealed class PhoneCenter : IPhoneCenter, IDisposable
         {
             var next = new PhoneServer(access, host, owner, port, l => ui.Post(_ => Take(l), null));
             try { await next.StartAsync(); }
-            catch (Exception e) when (e is IOException or SocketException) { await next.DisposeAsync(); return PhonePhase.PortTaken; }
+            catch (Exception e) when (e is IOException or SocketException) { await next.DisposeAsync(); await tailscale.StopServingAsync(host, port); return PhonePhase.PortTaken; } // Whoever has it must not get the phone's page.
             server = next;
         }
         var served = await tailscale.ServeAsync(host, port);
@@ -184,5 +185,8 @@ public sealed class PhoneCenter : IPhoneCenter, IDisposable
         again.Dispose();
         line?.End();
         if (server is { } old) { server = null; Task.Run(async () => await old.DisposeAsync()).Wait(TimeSpan.FromSeconds(3)); }
+        // Or any program that takes the port later would answer the phone under Hyperglide's address. The next start brings it back.
+        if (phase == PhonePhase.Ready)
+            try { Task.Run(() => tailscale.StopServingAsync(host, port)).Wait(TimeSpan.FromSeconds(3)); } catch (AggregateException) { }
     }
 }

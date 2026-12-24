@@ -549,10 +549,10 @@ public sealed partial class AgentController : IActionExecutorDelegate
         unsentTaskInstruction = instruction;
         returnableInstruction = null;
         lastUnsent = null;
-        words.Clear();
+        // "Keep going" after the step limit is still the task before, also for another model that has to finish it.
+        if (!lastTaskHitStepLimit) { words.Clear(); steps.Clear(); }
         words.Add(instruction);
-        steps.Clear();
-        handoff = Handoff.None;
+        (handoff, switching) = (Handoff.None, null);
         taskConnection = current.Connection;
         if (ShownIsForeignTo(current.Connection))
         {
@@ -596,16 +596,24 @@ public sealed partial class AgentController : IActionExecutorDelegate
         {
             Restart(current);
             ResetConversation();
+            ForgetEarlierTask();
         }
         else
         {
-            if (!wasRunning) ResetConversation();
+            if (!wasRunning) { ResetConversation(); ForgetEarlierTask(); }
             session.Start();
         }
         needsRestart = false;
         launchSettings = current;
         lastTaskHitStepLimit = false;
         keepsFeedback = false; // The same conversation goes on and may hear it; a new one has dropped it.
+    }
+
+    /// <summary>In a new conversation only the newest request counts.</summary>
+    private void ForgetEarlierTask()
+    {
+        if (words.Count > 1) words.RemoveRange(0, words.Count - 1);
+        steps.Clear();
     }
 
     // ---- Unknown effects
@@ -943,7 +951,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
             return;
         }
         var lowered = synthetic.ToLowerInvariant();
-        bool isAuth = result.LooksLikeAuthError || lowered.Has("login") || lowered.Has("log in") || lowered.Has("auth");
+        bool isAuth = result.LooksLikeAuthError || lowered.Has("login") || lowered.Has("log in") || lowered.Has("authentic") || lowered.Has("unauthorized") || lowered.Has("oauth");
         // An API model (MiniMax, …): its own message names the provider and where to fix the key.
         var apiKeyText = new[] { text, synthetic }.FirstOrDefault(t => t.Contains("api key", StringComparison.OrdinalIgnoreCase));
         EndTaskWithError(isAuth ? apiKeyText ?? L10n.Tr("agent.error.claude_auth")

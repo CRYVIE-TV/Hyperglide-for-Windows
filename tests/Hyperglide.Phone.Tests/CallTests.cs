@@ -60,6 +60,8 @@ public sealed partial class CallTests
         public readonly Socket Phone = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         public Func<Service, SipMessage, Task> OnInvite = (_, _) => Task.CompletedTask;
         public int Packets, Genuine;
+        /// <summary>How long the service says nothing at all.</summary>
+        public TimeSpan Slow;
         /// <summary>What the phone sends for its n-th packet: number, time, kind and sound.</summary>
         public Func<int, (ushort, uint, byte, byte[])>? Sends;
         public readonly List<byte> Heard = [];
@@ -100,7 +102,7 @@ public sealed partial class CallTests
                     var client = proof.Split("cnonce=\"")[1].Split('"')[0];
                     var right = SipDigest.Answer(["Digest realm=\"sip.linphone.org\", nonce=\"n1\", qop=\"auth\", algorithm=SHA-256"], "jarvis", Secret, "INVITE", "sip:jan@sip.linphone.org", client);
                     if (proof != right) { await Reply(m, "403 Forbidden"); continue; }
-                    await Reply(m, "100 Trying");
+                    await Task.Delay(Slow); await Reply(m, "100 Trying");
                     _ = OnInvite(this, m);
                 }
                 else if (m.Method is "BYE" or "CANCEL")
@@ -186,6 +188,15 @@ public sealed partial class CallTests
     {
         await using var s = new Service { OnInvite = (s, m) => s.Reply(m, "180 Ringing") };
         Assert.Equal(CallResult.NoAnswer, await s.Call(ring: 0.5).RunAsync(CallLine.Saying(new float[80]), default));
+        Assert.Equal("INVITE ACK INVITE CANCEL ACK", s.Methods);
+    }
+
+    [Fact]
+    public async Task StoppedBeforeTheServiceAnswersItIsStillTakenBack()
+    {
+        await using var s = new Service { Slow = TimeSpan.FromMilliseconds(600), OnInvite = (s, m) => s.Reply(m, "180 Ringing") };
+        using var stop = new CancellationTokenSource(200);
+        Assert.Equal(CallResult.Cancelled, await s.Call().RunAsync(CallLine.Saying(new float[80]), stop.Token));
         Assert.Equal("INVITE ACK INVITE CANCEL ACK", s.Methods);
     }
 

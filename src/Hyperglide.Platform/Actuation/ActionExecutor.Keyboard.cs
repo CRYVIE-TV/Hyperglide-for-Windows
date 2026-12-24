@@ -264,6 +264,10 @@ public sealed partial class ActionExecutor
 
     // ---- Typing
 
+    private const int MostOfLine = 2000;
+    /// <summary>What was typed into an app since the last Return.</summary>
+    private (int? Pid, string? Text) typedLine;
+
     private async Task TypeInputAsync(string text, FocusedField field, bool isBound, int? app, CancellationToken cancel)
     {
         bool pastes = input.WillPaste(text);
@@ -278,6 +282,17 @@ public sealed partial class ActionExecutor
         bool pastes = input.WillPaste(text), isSet = action is AgentAction.Set;
         FocusNote? note = null;
         int index = 0;
+        bool approvedWhole = false;
+        // A Tab cuts a command into parts that look harmless one by one.
+        if (!pastes && approvedSet is null && !settings.ConfirmEveryChange && RiskGate.DangerousShellText(text) is not null && !FocusParts(text).Any(p => RiskGate.DangerousShellText(p) is not null))
+        {
+            var app = access.Front;
+            await VerifyForKeysAsync(await RequestAsync(new(ConsentOperation.Type, "type:" + text, true)
+            {
+                Detail = L10n.Format("risk.consent.type_into", app?.Name ?? L10n.Tr("risk.app_fallback")), Element = field.Element, TypedText = text, TypedTextIsSensitive = field.Security != FieldSecurity.NotSecure, IsKeyAction = true,
+            }, cancel), cancel);
+            approvedWhole = true;
+        }
         foreach (var part in pastes ? [text] : FocusParts(text))
         {
             bool first = index++ == 0;
@@ -297,20 +312,24 @@ public sealed partial class ActionExecutor
             bool isBound = isSet;
             if (body.Length > 0)
             {
-                bool risky = sensitive || sends || RiskGate.DangerousShellText(body) is not null;
+                // With what is already on the line: a command may be typed in several steps.
+                var line = typedLine.Pid == front?.Pid ? typedLine.Text + body : body;
+                bool addsUp = !approvedWhole && typedLine.Pid == front?.Pid && RiskGate.DangerousShellText(line) is not null, risky = sensitive || sends || addsUp || RiskGate.DangerousShellText(body) is not null;
                 if (first && approvedSet is not null && !(sensitive && approvedSet.Snapshot.Operation != ConsentOperation.Password)) await VerifyForKeysAsync(approvedSet, cancel);
                 else if (ShouldConfirm(action, risky))
                 {
                     var approved = await RequestAsync(new(sensitive ? ConsentOperation.Password : sends ? ConsentOperation.Send : ConsentOperation.Type, (pastes ? "paste:" : "type:") + body, risky)
                     {
-                        Detail = L10n.Format("risk.consent.type_into", front?.Name ?? L10n.Tr("risk.app_fallback")), Element = field.Element, TypedText = body, TypedTextIsSensitive = sensitive, IsKeyAction = true,
+                        Detail = L10n.Format("risk.consent.type_into", front?.Name ?? L10n.Tr("risk.app_fallback")), Element = field.Element, TypedText = addsUp ? line : body, TypedTextIsSensitive = sensitive, IsKeyAction = true,
                     }, cancel);
                     isBound = true;
+                    if (addsUp) line = "";
                     await VerifyForKeysAsync(approved, cancel);
                 }
                 else await PrepareKeyboardAsync(cancel);
                 if (isSet && first) await RequireSameFocusAsync(field, cancel);
                 await TypeInputAsync(body, field, isBound, front?.Pid, cancel);
+                typedLine = (front?.Pid, line.Length > MostOfLine ? line[^MostOfLine..] : line);
             }
             if (newline >= 0)
             {
@@ -319,6 +338,7 @@ public sealed partial class ActionExecutor
                 await PrepareKeyboardAsync(cancel);
                 await CheckReturnAsync(sensitive, cancel);
                 await TypeInputAsync("\n", field, isBound, front?.Pid, cancel);
+                typedLine = default;
                 await SettleAsync(KeySettle, cancel);
             }
             // Text went in with the user's yes: that field needs no further question about an earlier Tab.
@@ -395,7 +415,12 @@ public sealed partial class ActionExecutor
         if (operation == ConsentOperation.Delete && await Now(access.FocusedFieldAsync(), cancel) is { Role: { } role })
             operation = RiskGate.RiskyShortcut(combo, front?.AppId, front?.Name, new() { Id = 0, Role = role });
         LiveKeyQuestion? question = null;
-        if (LiveKeyCheck.IsGuarded(combo)) question = LiveKeyCheck.Question(combo.Key, await Now(access.KeyTargetAsync(combo.Key), cancel) ?? throw Unverifiable, app);
+        if (LiveKeyCheck.IsGuarded(combo))
+        {
+            var target = await Now(access.KeyTargetAsync(combo.Key), cancel) ?? throw Unverifiable;
+            question = LiveKeyCheck.Question(combo.Key, target, app);
+            if (combo.IsReturn() && target.Focused is { IsTextInput: false } file && RiskGate.IsProgramFile(front?.AppId, file.Label)) operation ??= ConsentOperation.Open;
+        }
         bool risky = operation is not null || question is not null || kindUnknown, isBound = false;
         if (ShouldConfirm(new AgentAction.Key([combo]), risky))
         {
@@ -412,6 +437,7 @@ public sealed partial class ActionExecutor
         CheckInstantTarget();
         cancel.ThrowIfCancellationRequested();
         await input.PressAsync([combo], cancel);
+        if (combo.IsReturn()) typedLine = default;
         if (entersText && combo.TypesCharacter()) hasSentText = true;
     }
 

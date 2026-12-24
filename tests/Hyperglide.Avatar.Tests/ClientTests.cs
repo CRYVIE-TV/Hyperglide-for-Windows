@@ -117,6 +117,10 @@ public class SphereProcessTests
         Assert.False(sphere.IsFailing); // Still starting.
         await Until(() => sphere.IsFailing && changes == 1);
         await Until(() => !Lives(pid), 5);
+        sphere.TryAnew(); // Still wanted: nobody else would start him.
+        await Until(() => sphere.ProcessId is { } next && next != pid);
+        Assert.True(sphere.IsFailing); // Until he says that he is there.
+        sphere.Want(false);
         sphere.TryAnew();
         Assert.False(sphere.IsFailing);
     }

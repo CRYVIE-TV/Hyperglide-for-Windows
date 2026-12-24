@@ -84,7 +84,7 @@ public static partial class ActionParser
             {
                 if (LooksLikeSentence(first, c, line)) return new ParseResult.Prose(line);
                 bool open = c.Peek() is { Quoted: true, Unterminated: true };
-                if (c.RestAsString() is not { Length: > 0 } text) return Bad("type needs text: type \"hello\"");
+                if (c.TypedText() is not { Length: > 0 } text) return Bad("type needs text: type \"hello\"");
                 return open ? Bad(UnterminatedQuoteReason) : Do(new AgentAction.Type(text));
             }
 
@@ -93,7 +93,7 @@ public static partial class ActionParser
                 if (c.Target() is not { } target) return Bad("set needs a target and text: set #7 \"hello\"");
                 c.Skip("to", "=");
                 bool open = c.Peek() is { Quoted: true, Unterminated: true };
-                var text = c.RestAsString() ?? "";
+                var text = c.TypedText() ?? "";
                 return open ? Bad(UnterminatedQuoteReason) : Do(new AgentAction.Set(target, text));
             }
 
@@ -289,12 +289,21 @@ public static partial class ActionParser
             }
             i++;
             bool closed = false;
+            // A Windows path, written as it is: \n in C:\new is no line break. One right before the closing quote still is Enter.
+            bool isPath = tokens.Count > 0 && tokens[0].Text.TrimEnd(':').ToLowerInvariant() != "say" && i + 3 < line.Length && char.IsAsciiLetter(line[i]) && line[i + 1] == ':' && line[i + 2] == '\\' && line[i + 3] != '\\';
             while (i < line.Length)
             {
                 char c = line[i];
                 if (c == '\\' && i + 1 < line.Length)
                 {
                     char n = line[i + 1];
+                    bool ends = i + 2 < line.Length && (line[i + 2] == close || line[i + 2] == '"');
+                    if (isPath && n != '\\' && !(n is 'n' or 'r' or 't' && ends))
+                    {
+                        s.Append('\\');
+                        i++;
+                        continue;
+                    }
                     s.Append(n switch
                     {
                         'n' => "\n", 't' => "\t", 'r' => "\r", '\\' => "\\", '"' or '”' or '“' => n.ToString(), _ => "\\" + n,
@@ -423,6 +432,14 @@ public static partial class ActionParser
             index = tokens.Count;
             var rest = line[t.Offset..].Trim();
             return rest.Length == 0 ? null : Unescape(StripEnclosingQuotes(rest));
+        }
+
+        /// <summary>The same for text that goes into the user's app: quotes inside it that weren't escaped must not cut it off without a word.</summary>
+        public string? TypedText()
+        {
+            if (Peek() is not { Quoted: true, Unterminated: false } t || Peek(1) is null || line.TrimEnd() is not [.., '"' or '”' or '“' or '»'] whole) return RestAsString();
+            index = tokens.Count;
+            return Unescape(whole[(t.Offset + 1)..^1]);
         }
 
         internal static string StripEnclosingQuotes(string s) =>

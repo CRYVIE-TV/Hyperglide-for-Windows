@@ -29,7 +29,7 @@ internal sealed class SipCall(string account, string password, string callee)
 
     private static string Token(int bytes) => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(bytes));
 
-    private static async Task<(Stream, IPEndPoint)> ConnectAsync(CancellationToken cancel)
+    internal static async Task<(Stream, IPEndPoint)> ConnectAsync(CancellationToken cancel)
     {
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
@@ -108,7 +108,13 @@ internal sealed class SipCall(string account, string password, string callee)
         var given = Task.Delay(RingFor, CancellationToken.None);
         using var userStops = new CancellationTokenSource();
         var stopped = Task.Delay(Timeout.Infinite, cancel);
-        bool provisional = false, giving = false, proven = false, rang = false;
+        bool provisional = false, giving = false, takenBack = false, proven = false, rang = false;
+        async Task TakeBackAsync()
+        {
+            takenBack = true;
+            await Send(Request("CANCEL", uri, branch, sequence, to)).ConfigureAwait(false);
+            given = Task.Delay(TimeSpan.FromSeconds(4), CancellationToken.None);
+        }
         SipMessage? answer = null;
         try
         {
@@ -117,11 +123,11 @@ internal sealed class SipCall(string account, string password, string callee)
                 var first = giving ? await Task.WhenAny(next, given).ConfigureAwait(false) : await Task.WhenAny(next, given, stopped).ConfigureAwait(false);
                 if (first != next)
                 {
-                    if (giving || !provisional) return cancel.IsCancellationRequested ? CallResult.Cancelled : rang ? CallResult.NoAnswer : CallResult.Unreachable;
+                    if (giving) return cancel.IsCancellationRequested ? CallResult.Cancelled : rang ? CallResult.NoAnswer : CallResult.Unreachable;
                     // Taken back; what comes of it is waited for a moment longer.
                     giving = true;
-                    await Send(Request("CANCEL", uri, branch, sequence, to)).ConfigureAwait(false);
-                    given = Task.Delay(TimeSpan.FromSeconds(4), CancellationToken.None);
+                    // Not before the first sign of the service (RFC 3261, 9.1); without waiting for it the phone would ring on with nobody there.
+                    if (provisional) await TakeBackAsync().ConfigureAwait(false); else given = Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
                     continue;
                 }
                 var message = await next.ConfigureAwait(false) ?? throw new IOException();
@@ -131,6 +137,7 @@ internal sealed class SipCall(string account, string password, string callee)
                 if (message.Status < 200)
                 {
                     provisional = true;
+                    if (giving && !takenBack) { await TakeBackAsync().ConfigureAwait(false); continue; }
                     if (message.Status is 180 or 183 && !rang) { rang = true; OnRinging?.Invoke(); }
                     continue;
                 }
@@ -195,6 +202,7 @@ internal sealed class SipCall(string account, string password, string callee)
                         if (message["Call-ID"] == callId && message.Method is "INVITE" or "UPDATE" && message.Body.Length > 0 && CallSound.Read(message.Body) is { } changed)
                         {
                             sound.Change(changed);
+                            if (message["Contact"] is { } moved) target = SipMessage.Address(SipMessage.Split(moved).First());
                             await AnswerAsync(message, sound.Offer(changed.Direction switch { "sendonly" => "recvonly", "recvonly" => "sendonly", var same => same })).ConfigureAwait(false);
                             continue;
                         }

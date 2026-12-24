@@ -376,11 +376,14 @@ public class AudioTests
         {
             var run = check.RunAsync(TimeSpan.FromSeconds(6), levels.Add, default);
             await Ui.Settle();
+            Assert.True(check.IsRunning); // What is said now is no instruction.
             microphone!.Feed(new float[4800]);
             microphone.Feed(Sine(300, 16_000, 1, amplitude));
             await Ui.Settle();
             clock.MoveTo(clock.Now + 6);
-            return await run;
+            var text = await run;
+            Assert.False(check.IsRunning);
+            return text;
         }
         Assert.Equal("ustaw poziom", await Run(0.4f));
         Assert.True(levels.Max() > 0.5f);

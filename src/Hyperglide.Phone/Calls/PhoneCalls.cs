@@ -1,6 +1,6 @@
 namespace Hyperglide.Phone;
 
-/// <summary>Calls the user from Jarvis' own Linphone account. One call at a time. UI thread; what happens elsewhere is brought to it.</summary>
+/// <summary>Calls the user from Jarvis' own Linphone account, and takes the calls the user makes to it. One call at a time. UI thread; what happens elsewhere is brought to it.</summary>
 public sealed class PhoneCalls(AppSettings settings, ISecretStore secrets, Func<string, Task<float[]?>> speak) : IPhoneCalls, IDisposable
 {
     private const string SecretName = "linphone-jarvis", CodeName = "call-code";
@@ -9,6 +9,7 @@ public sealed class PhoneCalls(AppSettings settings, ISecretStore secrets, Func<
     private CancellationTokenSource? calling;
     private Task? running;
     private bool? hasPassword, hasCode;
+    private bool disposed;
 
     public CallPhase Phase { get; private set; }
     public CallResult? Last { get; private set; }
@@ -21,6 +22,8 @@ public sealed class PhoneCalls(AppSettings settings, ISecretStore secrets, Func<
     /// <summary>The call was answered: from here on it is a talk. With why he calls.</summary>
     public Action<CallLine, string>? OnTalk { get; set; }
     public Action? OnTalkEnded { get; set; }
+    /// <summary>What became of calls, without names or words.</summary>
+    public Action<string>? Log { get; set; }
     /// <summary>For tests. With what to call when it rings and when it is answered.</summary>
     internal Func<Action, Action, SipCall>? MakeCall { get; init; }
 
@@ -53,10 +56,16 @@ public sealed class PhoneCalls(AppSettings settings, ISecretStore secrets, Func<
         if (password.Length == 0) secrets.Delete(SecretName);
         else secrets.Write(SecretName, password);
         Last = null;
+        listensFor = null;
+        Listen();
         Changed?.Invoke();
     }
     public bool IsReady => Name(settings.JarvisSipName) is { } from && Name(settings.UserSipName) is { } to && from != to && HasPassword;
 
+    /// <summary>A real call, to talk; when that is off he only says that he was asked to.</summary>
+    public Task<CallResult> TalkAsync() => CallAsync(AlertCenter.Asked(AskedNow).Words, AskedNow);
+    private static readonly TimeSpan VoiceWait = TimeSpan.FromSeconds(30);
+    private const string AskedNow = "You asked me to call you.";
     public Task<CallResult> TryAsync() => CallAsync(TestWords);
 
     /// <param name="words">General ones only: they pass through a service that promises nothing.</param>
@@ -82,7 +91,13 @@ public sealed class PhoneCalls(AppSettings settings, ISecretStore secrets, Func<
         try
         {
             // Made before it rings, so nobody listens to silence; for a talk it wakes the voice up.
-            if (await speak(talks ? reason! : words) is not { } speech) { Detail = "no voice"; result = CallResult.Silent; }
+            float[]? speech = null;
+            string? failure = null;
+            try { speech = await speak(talks ? reason! : words).WaitAsync(VoiceWait, mine.Token); }
+            catch (OperationCanceledException) when (mine.IsCancellationRequested) { return result = CallResult.Cancelled; }
+            catch (Exception e) { failure = e.GetType().Name; } // Whoever wanted to call can still send a notification.
+            if (failure is not null) (Detail, result) = ("voice " + failure, CallResult.Silent);
+            else if (speech is null) { Detail = "no voice"; result = CallResult.Silent; }
             else
             {
                 line = talks ? new() : CallLine.Saying(speech);
@@ -95,6 +110,7 @@ public sealed class PhoneCalls(AppSettings settings, ISecretStore secrets, Func<
         finally
         {
             (calling, running, Last) = (null, null, result);
+            Log?.Invoke($"call out: {result}, {Detail}");
             if (talking) OnTalkEnded?.Invoke();
             mine.Dispose();
             Set(CallPhase.Idle);
@@ -102,13 +118,93 @@ public sealed class PhoneCalls(AppSettings settings, ISecretStore secrets, Func<
         return result;
     }
 
+    // ---- The user rings him
+
+    /// <summary>For tests.</summary>
+    internal Func<SipListener, SipListener>? MakeListener { get; init; }
+    internal TimeSpan ListenAfter { get; init; } = TimeSpan.FromSeconds(2);
+    internal TimeSpan RingBackAfter { get; init; } = TimeSpan.FromSeconds(2);
+    private CancellationTokenSource? listening;
+    private Task listener = Task.CompletedTask;
+    private (string From, string To)? listensFor;
+
+    public CallReception Reception { get; private set; }
+
+    /// <summary>Signs his account in or out, as the settings now say. After every change of them.</summary>
+    public void Listen()
+    {
+        (string, string)? wanted = !disposed && settings.ReceiveCalls && settings.TalkInCalls && IsReady ? (Name(settings.JarvisSipName)!, Name(settings.UserSipName)!) : null;
+        if (wanted == listensFor) return;
+        listensFor = wanted;
+        listening?.Cancel();
+        listening = null;
+        if (wanted is not var (jarvis, user) || Password is not { Length: > 0 } password) { Receive(CallReception.Off); return; }
+        var mine = listening = new();
+        CancellationTokenSource? talk = null;
+        CallLine? onLine = null;
+        void OnUi(Action what) => ui.Post(_ => what(), null);
+        void Over() { if (talk is not null && calling == talk) { calling = null; talk = null; onLine = null; Set(CallPhase.Idle); } }
+        var made = new SipListener(jarvis, password, user)
+        {
+            Log = text => Log?.Invoke(text),
+            OnState = (state, detail) => OnUi(() => { if (listening != mine) return; Log?.Invoke($"calls in: {state} {detail}".TrimEnd()); Receive(state); }),
+            OnCall = gone =>
+            {
+                var answer = new TaskCompletionSource<(CallLine?, CancellationToken, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
+                OnUi(async () =>
+                {
+                    if (calling is not null) { answer.SetResult((null, default, "486 Busy Here")); return; }
+                    if (listening != mine || !CanTalk() || OnTalk is null) { Log?.Invoke("call in: refused, can't talk now"); answer.SetResult((null, default, "480 Temporarily Unavailable")); return; }
+                    var now = calling = talk = new();
+                    (Last, Detail, HeardPhone) = (null, "", false);
+                    Set(CallPhase.Dialing);
+                    // While it rings the voice wakes up, so nobody listens to silence.
+                    bool speaks;
+                    try { speaks = await speak("Good day, sir.").WaitAsync(TimeSpan.FromSeconds(15), gone) is not null; }
+                    catch (Exception e) { Log?.Invoke("call in: voice " + e.GetType().Name); speaks = false; }
+                    if (!speaks || gone.IsCancellationRequested) { Over(); answer.SetResult((null, default, "480 Temporarily Unavailable")); return; }
+                    answer.SetResult((onLine = new(), now.Token, ""));
+                });
+                return answer.Task;
+            },
+            OnAnswered = line => OnUi(() => { if (talk is null || calling != talk || onLine != line) return; Set(CallPhase.Answered); OnTalk!(line, ""); }),
+            OnEnded = (answered, heard) => OnUi(() =>
+            {
+                if (talk is null || calling != talk) return;
+                (Last, Detail, HeardPhone) = (answered ? CallResult.Answered : CallResult.Cancelled, $"sound from the phone: {heard}", heard > 0);
+                Log?.Invoke($"call in: {Last}, {Detail}");
+                if (Phase == CallPhase.Answered) OnTalkEnded?.Invoke();
+                Over();
+            }),
+            OnRingBack = () => OnUi(async () =>
+            {
+                Log?.Invoke("call in: no encryption both know, ringing back");
+                try { await Task.Delay(RingBackAfter, mine.Token); } catch (OperationCanceledException) { return; }
+                await CallAsync(AlertCenter.Asked("You rang me.").Words, "You rang me.");
+            }),
+        };
+        if (MakeListener is not null) made = MakeListener(made);
+        // A name still being typed isn't tried, and the one before has gone first.
+        var before = listener;
+        listener = Task.Run(async () =>
+        {
+            await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(ListenAfter, mine.Token).ConfigureAwait(false);
+            await made.RunAsync(mine.Token).ConfigureAwait(false);
+        });
+        Receive(CallReception.Connecting);
+    }
+    private void Receive(CallReception state) { if (Reception == state) return; Reception = state; Changed?.Invoke(); }
+
     public void HangUp() => calling?.Cancel();
     private void Set(CallPhase phase) { Phase = phase; Changed?.Invoke(); }
 
     /// <summary>The phone mustn't go on ringing after the program has gone.</summary>
     public void Dispose()
     {
+        disposed = true;
         calling?.Cancel();
-        try { running?.Wait(TimeSpan.FromSeconds(3)); } catch (AggregateException) { }
+        listening?.Cancel();
+        try { Task.WaitAll([running ?? Task.CompletedTask, listener], TimeSpan.FromSeconds(3)); } catch (AggregateException) { }
     }
 }

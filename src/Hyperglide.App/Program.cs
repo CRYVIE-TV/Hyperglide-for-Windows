@@ -13,7 +13,10 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        L10n.SetSelection(new AppSettings(AppSettings.DefaultPath).InterfaceLanguage);
+        // A file still held by a backup or an antivirus must not keep the app from starting, or Setup from closing it.
+        if (!args.Contains("--quit"))
+            try { L10n.SetSelection(new AppSettings(AppSettings.DefaultPath).InterfaceLanguage); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppLog.Error("Language", e); }
         AppNotes.LoadCustom();
         if (DebugModes.Requested(args) is { } mode)
         {
@@ -48,6 +51,7 @@ internal static class Program
 
         try
         {
+            quit.Reset(); // From here on it is meant for this instance.
             // For graphics drivers or remote displays that leave WPF windows blank.
             if (args.Contains("--software-rendering")) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -82,7 +86,6 @@ internal static class Program
             app.Exit += (_, _) => running?.Dispose();
             var waiting = ThreadPool.RegisterWaitForSingleObject(show,
                 (_, _) => app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => running?.ShowPanel()), null, Timeout.Infinite, false);
-            quit.Reset();
             var quitting = ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => app.Dispatcher.BeginInvoke(() => app.Shutdown()), null, Timeout.Infinite, true);
             int code = app.Run();
             waiting.Unregister(null);

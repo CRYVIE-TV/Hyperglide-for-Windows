@@ -151,13 +151,16 @@ internal sealed class PlayedSound : IDisposable
     private readonly Lock gate = new();
     private readonly List<WasapiRecorder> recorders = [];
     private bool closed;
+    private const int FirstPause = 2, LongestPause = 60;
+    private int pause = FirstPause;
+    private long opened;
 
     public PlayedSound(EchoFilter echo)
     {
         this.echo = echo;
         client = devices.CreateNotificationClient(false);
         // Off the notification thread, which mustn't wait for a device.
-        client.DefaultDeviceChanged += (_, e) => { if (e.Flow == DataFlow.Render && e.Role == Role.Multimedia) ThreadPool.QueueUserWorkItem(_ => Open()); };
+        client.DefaultDeviceChanged += (_, e) => { if (e.Flow == DataFlow.Render && e.Role == Role.Multimedia) ThreadPool.QueueUserWorkItem(_ => { pause = FirstPause; Open(); }); };
         Open();
     }
 
@@ -176,8 +179,23 @@ internal sealed class PlayedSound : IDisposable
                     // The default output still counts when one of the others can't be read.
                     try { Listen(other, next++); } catch (Exception e) when (IsExpected(e)) { VoiceLog.State("Echo, another output", e.Message); }
             }
-            catch (Exception e) when (IsExpected(e)) { VoiceLog.State("Echo", $"what the PC plays can't be read: 0x{e.HResult:X8} {e.Message}"); Stop(); }
+            catch (Exception e) when (IsExpected(e)) { VoiceLog.State("Echo", $"what the PC plays can't be read: 0x{e.HResult:X8} {e.Message}"); Stop(); OpenLater(null); }
         }
+    }
+    /// <summary>The output is used by one program alone, or its format was changed: Windows tells nobody when it can be heard again.</summary>
+    private async void OpenLater(WasapiRecorder? stopped)
+    {
+        int wait;
+        lock (gate)
+        {
+            if (closed || stopped is not null && !recorders.Contains(stopped)) return;
+            if (stopped is not null && Environment.TickCount64 - opened > 60_000) pause = FirstPause;
+            wait = pause;
+            pause = Math.Min(LongestPause, pause * 2);
+        }
+        await Task.Delay(TimeSpan.FromSeconds(wait)).ConfigureAwait(false);
+        lock (gate) if (closed || (stopped is null ? recorders.Count > 0 : !recorders.Contains(stopped))) return;
+        Open();
     }
     private static bool IsExpected(Exception e) => e is COMException or InvalidOperationException or ArgumentException or NotSupportedException;
 
@@ -193,7 +211,10 @@ internal sealed class PlayedSound : IDisposable
             echo.Played(samples, format.Channels, format.SampleRate, Pcm.TimeOf(time, flags, samples.Length / format.Channels, format.SampleRate), number);
             Array.Clear(samples);
         };
+        // On another thread: closing it waits for the one that tells.
+        made.RecordingStopped += (_, _) => ThreadPool.QueueUserWorkItem(_ => OpenLater(made));
         made.StartRecording();
+        opened = Environment.TickCount64;
     }
 
     private List<MMDevice> Others(MMDevice output)

@@ -44,6 +44,13 @@ internal sealed partial class Hyperglide
             if (hide && MayHideBar) panel.Hide();
         };
         speech.OnLevel = panel.SetVoiceLevel;
+        speech.OnDeliveryError = message =>
+        {
+            hideIfEmpty = false;
+            if (!speech.IsCapturing) panel.SetLiveTranscript(null);
+            panel.ClearVoiceTranscribing();
+            panel.AgentError(message);
+        };
         speech.OnError = message =>
         {
             voiceGate.Claim();

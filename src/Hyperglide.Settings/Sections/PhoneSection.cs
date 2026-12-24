@@ -73,9 +73,14 @@ internal sealed class PhoneSection : Section
                 : c.HasPassword ? Ui.RowBox(Ui.Actions(i.Button(() => L10n.Tr("settings.calls.forget"), () => Save(c, ""), id: "phone.sip.forget"))) : null),
             l.ToggleRow(() => L10n.Tr("settings.calls.talk"), () => Settings.TalkInCalls, on => { Settings.TalkInCalls = on; Refresh(); }, "phone.call.talk", () => L10n.Tr("settings.calls.talk_detail")),
             l.Slot(() => (Settings.TalkInCalls, L10n.Language), i => !Settings.TalkInCalls ? null : Code(i, c)),
+            l.Slot(() => (Settings.TalkInCalls, L10n.Language), i => !Settings.TalkInCalls ? null : Ui.Stack(
+                i.ToggleRow(() => L10n.Tr("settings.calls.receive"), () => Settings.ReceiveCalls, on => { Settings.ReceiveCalls = on; Refresh(); }, "phone.call.receive", () => L10n.Tr("settings.calls.receive_detail")),
+                i.Slot(() => (Settings.ReceiveCalls, c.IsReady, c.Reception, L10n.Language), r => !Settings.ReceiveCalls || !c.IsReady || c.Reception == CallReception.Off ? null
+                    : Ui.RowBox(r.Message(() => L10n.Tr("settings.calls.reception." + c.Reception.ToString().ToLowerInvariant()), () => c.Reception switch { CallReception.Ready => Tone.Positive, CallReception.Connecting => Tone.Neutral, _ => Tone.Warning }))),
+                i.Row(() => L10n.Tr("settings.calls.now"), i.Button(() => L10n.Tr("settings.calls.call"), () => _ = c.TalkAsync(), Look.Accent, () => c.IsReady && c.Phase == CallPhase.Idle, "phone.call.now"), () => L10n.Tr("settings.calls.now_detail")))),
             l.Row(() => L10n.Tr("settings.calls.test"),
                 l.Slot(() => (c.Phase == CallPhase.Idle, L10n.Language), i => c.Phase == CallPhase.Idle
-                    ? i.Button(() => L10n.Tr("settings.calls.call"), () => _ = c.TryAsync(), Look.Accent, () => c.IsReady, "phone.call") : i.Button(() => L10n.Tr("settings.phone.hangup"), c.HangUp, id: "phone.call.stop")),
+                    ? i.Button(() => L10n.Tr("settings.calls.try"), () => _ = c.TryAsync(), Look.Normal, () => c.IsReady, "phone.call") : i.Button(() => L10n.Tr("settings.phone.hangup"), c.HangUp, id: "phone.call.stop")),
                 () => L10n.Tr("settings.calls.test_detail")),
             l.Slot(() => (c.Phase, c.Last, c.Detail, saveError, L10n.Language), i => Outcome(c).Text.Length == 0 ? null : Ui.RowBox(i.Message(() => Outcome(c).Text, () => Outcome(c).Tone))));
     }

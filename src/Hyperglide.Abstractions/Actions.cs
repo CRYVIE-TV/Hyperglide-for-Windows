@@ -108,6 +108,13 @@ public abstract record AgentAction
 
 public static class DisplayText
 {
+    /// <summary>For a path or an address in a question: its end says what kind of file it is.</summary>
+    public static string TruncatedInTheMiddle(this string s, int max)
+    {
+        var info = new System.Globalization.StringInfo(s);
+        int length = info.LengthInTextElements, end = max * 2 / 3;
+        return length <= max ? s : info.SubstringByTextElements(0, max - 1 - end) + "…" + info.SubstringByTextElements(length - end);
+    }
     public static string TruncatedForDisplay(this string s, int max)
     {
         var flat = s.Replace("\r\n", "\n").Replace("\n", " ⏎ ");

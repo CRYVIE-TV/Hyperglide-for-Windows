@@ -57,6 +57,8 @@ internal sealed partial class Hyperglide
         calls.CanTalk = () => settings.TalkInCalls && VoiceLanguages.For(settings) is not null && voiceModels.IsInstalled(settings.VoiceAccuracy);
         calls.OnTalk = TalkInCall;
         calls.OnTalkEnded = CallEnded;
+        calls.Log = AppLog.Write;
+        calls.Listen();
         agent.OnInstruction = () => callTalk.IsOn ? TurnMessage.OnThePhone : null;
         fanout.IsOnCall = () => callTalk.IsOn;
         away.Away += () => { isDark = true; SphereLooks(); };
@@ -68,6 +70,7 @@ internal sealed partial class Hyperglide
             desk.Ask(question);
             callTalk.Ask(question);
             bool answered = false;
+            questionOver?.Invoke(); // A newer question took its place.
             questionOver = () => answered = true;
             alerts.Raise(new("question" + DateTime.Now.Ticks, AlertWay.Call, "I need your decision before I can go on.", L10n.Tr("phone.alert.question.title"), L10n.Tr("phone.alert.open"), L10n.Tr("phone.alert.question.story")) { StillMatters = () => !answered });
         };

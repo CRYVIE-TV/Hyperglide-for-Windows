@@ -457,7 +457,7 @@ public sealed partial class OpenCodeSession : IModelSession
         if (turn.Text.Length == 0) { Fail(turn, L10n.Format("http.error.empty_default", "OpenCode")); return; }
         active = null;
         var text = turn.Text.ToString();
-        bool cutOffMidLine = turn.Usage.Finish == "length" && !text.EndsWith('\n');
+        bool cutOffMidLine = turn.Usage.Finish is "length" or "content-filter" && !text.EndsWith('\n');
         if (turn.MessageStarted && !cutOffMidLine) outbox.Enqueue(new ModelEvent.MessageStop());
         outbox.Enqueue(new ModelEvent.Assistant(text, false));
         outbox.Enqueue(new ModelEvent.Result(MakeResult(turn, "success", text, cutOffMidLine ? TurnResult.OutputLimitReason : "completed")));

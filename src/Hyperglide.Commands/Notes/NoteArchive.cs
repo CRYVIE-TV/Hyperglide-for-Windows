@@ -82,7 +82,7 @@ public sealed class NoteArchive(string? root = null, Action<string>? recycle = n
             if (image is not null || note.HasImage && !File.Exists(ImagePath(note.Id))) throw new NoteException(NoteError.MissingImage);
             pending?.Invalidate();
             var temporary = Path.Combine(destination, "note.json.tmp");
-            File.WriteAllBytes(temporary, json);
+            FileRetry.WriteThrough(temporary, json);
             Move(() => File.Move(temporary, Path.Combine(destination, "note.json"), true));
             return true;
         }
@@ -92,7 +92,7 @@ public sealed class NoteArchive(string? root = null, Action<string>? recycle = n
         Directory.CreateDirectory(staging);
         try
         {
-            File.WriteAllBytes(Path.Combine(staging, "note.json"), json);
+            FileRetry.WriteThrough(Path.Combine(staging, "note.json"), json);
             if (image is not null) File.WriteAllBytes(Path.Combine(staging, "image.jpg"), image);
             pending?.Invalidate();
             Move(() => Directory.Move(staging, destination));

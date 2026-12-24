@@ -298,4 +298,14 @@ public sealed class ClaudeAccountReaderTests : IDisposable
         using (var f = File.OpenWrite(folder[".claude.json"])) f.SetLength(ClaudeAccountReader.SizeLimit + 1);
         Assert.Equal(ClaudeAccountMark.Unknown, Reader().Read());
     }
+
+    [Fact]
+    public async Task AFileHeldForAMomentIsReadAgain()
+    {
+        SignIn("user-1");
+        var reader = Reader();
+        using (new FileStream(folder[".claude.json"], FileMode.Open, FileAccess.Read, FileShare.None)) Assert.Equal(ClaudeAccountMark.Unknown, reader.Read());
+        await Task.Delay(1100);
+        Assert.NotEqual(ClaudeAccountMark.Unknown, reader.Read());
+    }
 }

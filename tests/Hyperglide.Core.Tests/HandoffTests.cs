@@ -115,6 +115,41 @@ public class HandoffTests
         Assert.Equal(AgentPhase.Idle, l.Agent.Phase);
     });
 
+    [Fact]
+    public void CuttingInAsksForTheOtherModelOnlyOnce() => Run(async l =>
+    {
+        TaskCompletionSource<string?> gate = new();
+        int asked = 0;
+        l.Agent.OnUsageLimit = _ => asked++ == 0 ? gate.Task : Task.FromResult<string?>("nothing left to switch to");
+        await l.Task("pierwsze");
+        HitLimit(l.Session);
+        await Task.Delay(20);
+        l.Agent.Submit("i drugie", InputSource.Typed);
+        await Task.Delay(20);
+        gate.SetResult(null);
+        await Until(() => l.Session.Sent.Count == 2);
+        Assert.Equal(1, asked);
+        Assert.Empty(l.UI.Errors);
+        Assert.Contains("<user>pierwsze</user>\n<user>i drugie</user>", l.Session.Last);
+    });
+
+    [Fact]
+    public void AfterKeepGoingTheOtherModelKnowsTheWholeTask() => Run(async l =>
+    {
+        l.Agent.OnUsageLimit = _ => Task.FromResult<string?>(null);
+        l.Settings = l.Settings with { MaxStepsPerTask = 1 };
+        await l.Task("Napisz do Ani");
+        await l.Step("click #3\n");
+        await l.Finish("click #3\n");
+        l.Settings = l.Settings with { MaxStepsPerTask = 20 };
+        await l.Task("keep going");
+        int sent = l.Session.Sent.Count;
+        HitLimit(l.Session);
+        await Until(() => l.Session.Sent.Count > sent);
+        Assert.Contains("<user>Napisz do Ani</user>\n<user>keep going</user>", l.Session.Last);
+        Assert.Contains("- " + new Click(new Target.Element(3)).ShortDescription(), l.Session.Last);
+    });
+
     [Theory]
     [InlineData("You've hit your limit · resets 3pm (Europe/Warsaw)", true), InlineData("You've hit your session limit", true), InlineData("Claude AI usage limit reached|1734998400", true), InlineData("You're out of extra usage", true)]
     [InlineData("API Error: 529 Overloaded", false), InlineData("The output limit was hit", false), InlineData(null, false)]

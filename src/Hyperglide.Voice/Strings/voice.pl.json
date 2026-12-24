@@ -29,6 +29,7 @@
  "voice.jarvis.switched": "Claude has reached its limit, sir. I am carrying on with {0}.",
  "voice.jarvis.call.listening": "How may I help, sir?",
  "voice.jarvis.call.code_first": "Please enter your call code on the keypad, sir.",
+ "voice.jarvis.call.no_code": "I cannot read your call code on the PC, sir, so I must not talk now. Please set it again in the settings. Goodbye.",
  "voice.jarvis.call.approve": "To approve, please enter your call code on the keypad, sir. Or say no.",
  "voice.jarvis.call.approve_page": "I can take your approval only on my page, sir. Or say no, and I shall leave it.",
  "voice.jarvis.call.private_question": "I need your approval, sir, but the question holds something I would rather not say on this line. It is on my page. Or say no, and I shall leave it.",

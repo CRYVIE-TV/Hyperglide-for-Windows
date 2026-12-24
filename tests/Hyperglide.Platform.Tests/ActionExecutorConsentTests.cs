@@ -134,6 +134,51 @@ public sealed class ActionExecutorConsentTests
         }
     });
 
+    [Theory, InlineData("rd C:\\x\t /s /q\n"), InlineData("rm C:\\x\t -r -fo\n")] public void ATabHidesNoDangerousCommand(string text) => Pump.Run(async () =>
+    {
+        var no = await RunActions([new AgentAction.Type(text)], _ => F(4242), approve: false);
+        Assert.Contains("C:\\x", Assert.Single(no.Delegate.Prompts));
+        Assert.Empty(no.Input.Typed);
+        var yes = await RunActions([new AgentAction.Type(text)], _ => F(4242), keyTarget: _ => new(null, null, null));
+        Assert.Single(yes.Delegate.Prompts);
+        Assert.Equal(text, string.Concat(yes.Input.Typed));
+    });
+
+    [Fact] public void ACommandTypedInStepsIsJudgedWhole() => Pump.Run(async () =>
+    {
+        var no = await RunActions([new AgentAction.Type("shut"), new AgentAction.Type("down /s")], _ => F(4242), approve: false);
+        Assert.Contains("shutdown /s", Assert.Single(no.Delegate.Prompts));
+        Assert.Equal(["shut"], no.Input.Typed);
+        var apart = await RunActions([new AgentAction.Type("shut\n"), new AgentAction.Type("down /s")], _ => F(4242), approve: false, keyTarget: _ => new(null, null, null));
+        Assert.Empty(apart.Delegate.Prompts);
+    });
+
+    [Fact] public void ProgramsInFileExplorerStartOnlyWithAYes() => Pump.Run(async () =>
+    {
+        foreach (var (app, label, asks) in new[] { ("explorer", "setup.exe", true), ("explorer", "faktura.pdf.js", true), ("explorer", "raport.docx", false), ("outlook", "setup.exe", false) })
+            foreach (bool yes in new[] { true, false })
+            {
+                var rig = new Rig();
+                rig.Access.Form = rig.Access.Form with { AppId = app, ElementLabel = label };
+                rig.Resolver.Elements[11] = rig.Resolver.Elements[11] with { Role = "AXRow", Label = label };
+                rig.Delegate.OnPrompt = _ => yes;
+                await rig.Run(new Click(new Target.Element(11), MouseButton.Left, 2));
+                Assert.Equal(asks ? 1 : 0, rig.Delegate.Prompts.Count);
+                Assert.Equal(!asks || yes ? 1 : 0, rig.Input.Clicks.Count);
+            }
+    });
+
+    [Theory, InlineData("AXStaticText", "Kup teraz", true), InlineData("AXGroup", "Delete", true), InlineData("AXStaticText", "Delete old files from the disk to free space", false), InlineData("AXStaticText", "Ustawienia", false)]
+    public void AButtonThatSaysItIsTextStillAsks(string role, string label, bool asks) => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Resolver.Elements[9] = rig.Resolver.Elements[9] with { Role = role, Label = label };
+        rig.Delegate.OnPrompt = _ => false;
+        await rig.Run(new Click(new Target.Element(9)));
+        Assert.Equal(asks ? 1 : 0, rig.Delegate.Prompts.Count);
+        Assert.Equal(asks ? 0 : 1, rig.Input.Clicks.Count);
+    });
+
     [Fact] public void SeveralClicksCannotReuseOneApproval() => Pump.Run(async () =>
     {
         var rig = new Rig();

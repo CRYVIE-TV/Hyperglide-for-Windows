@@ -36,15 +36,18 @@ public sealed class CallTalk(Func<string?> code, Func<DateTimeOffset>? clock = n
 
     public static bool IsCode(string text) => text.Length is >= 4 and <= 8 && text.All(char.IsAsciiDigit);
 
-    /// <param name="spoken">Why he calls, in general terms.</param>
+    /// <param name="spoken">Why he calls, in general terms; empty when the user rang him.</param>
     public void Begin(CallLine next, string spoken)
     {
         line = next;
         (began, active) = (now(), now());
         (keys, wrong, HasSpoken, reminded, closing, approved) = ("", 0, false, false, false, false);
-        opened = !CodeFirst() || code() is null;
-        Read($"Good day, sir. This is Jarvis. {spoken}");
-        if (opened) Introduce(); else Say("code_first");
+        opened = !CodeFirst();
+        Read($"Good day, sir. This is Jarvis. {spoken}".TrimEnd());
+        if (opened) Introduce();
+        // Asked for, but gone or unreadable: nobody can be told apart from the user.
+        else if (code() is null) { Say("no_code"); closing = true; }
+        else Say("code_first");
     }
     public void End() => (line, keys) = (null, "");
 

@@ -77,6 +77,8 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     public Action? OnCommitEmpty { get; set; }
     public Action<float>? OnLevel { get; set; }
     public Action<string>? OnError { get; set; }
+    /// <summary>What was said earlier couldn't be written down. Something newer may already be listened to, and goes on.</summary>
+    public Action<string>? OnDeliveryError { get; set; }
     /// <summary>Where the user works now, asked once for each utterance: when a hold starts listening, and in a conversation
     /// when its first words come. Transcripts arrive later, when the user may be elsewhere.</summary>
     public Func<SpeechListeningMode, object?>? TargetForUtterance { get; set; }
@@ -553,7 +555,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
 
     private void ReportFailure(int generation, ModelTranscript? outcome)
     {
-        if (generation == delivery) OnError?.Invoke(L10n.Tr(outcome is ModelTranscript.NotReady ? "speech.error.local_not_ready" : "speech.error.local_failure"));
+        if (generation == delivery) (OnDeliveryError ?? OnError)?.Invoke(L10n.Tr(outcome is ModelTranscript.NotReady ? "speech.error.local_not_ready" : "speech.error.local_failure"));
     }
 
     // ---- Delivery

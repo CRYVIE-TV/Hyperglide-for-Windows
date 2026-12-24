@@ -160,6 +160,9 @@ public sealed class ModelInstaller(string root, HttpMessageHandler? handler = nu
         }
         catch
         {
+            // The only copy of a finished download goes back, so it need not be fetched again.
+            if (!spec.IsArchive && Path.Combine(temp, spec.Files[0].Name) is var only && File.Exists(only) && !File.Exists(part))
+                try { FileRetry.Run(() => File.Move(only, part)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             try { Directory.Delete(temp, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             throw;
         }

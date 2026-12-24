@@ -20,6 +20,27 @@ public interface ICommandClipboard
 /// <summary>Changed is false when nothing was touched.</summary>
 public readonly record struct ClipboardWrite(uint Stamp, bool Changed, bool Written);
 
+public static class ClipboardReturn
+{
+    internal const int Tries = 10;
+    internal static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Gives the user's content back while the clipboard is in the state stamp, also when another app holds it for a while.
+    /// False only when it was lost; something newer there is no loss.</summary>
+    public static async Task<bool> GiveBackAsync(this ICommandClipboard board, IReadOnlyList<ClipboardItem> saved, uint stamp)
+    {
+        for (int i = 0; i < Tries; i++)
+        {
+            if (i > 0) await Task.Delay(Pause);
+            if (board.Sequence != stamp) return true;
+            var back = board.Write(saved, stamp);
+            if (back.Written) return true;
+            if (back.Changed) stamp = back.Stamp; // Emptied, but it didn't take the content.
+        }
+        return false;
+    }
+}
+
 public static class ClipboardFormats
 {
     public const uint Dib = 8, UnicodeText = 13, Files = 15, DibV5 = 17;

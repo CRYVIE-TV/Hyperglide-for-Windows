@@ -181,6 +181,9 @@ public sealed class FakeCalls : IPhoneCalls
     public string Code = "";
     public bool HasCode => Code.Length > 0;
     public void SaveCode(string code) { if (code.Length is > 0 and < 4) throw new ArgumentException("digits"); Code = code; Changed?.Invoke(); }
+    public CallReception Reception { get; set; }
+    public int Talks;
+    public Task<CallResult> TalkAsync() { Talks++; Put(CallPhase.Dialing, null); return Task.FromResult(CallResult.Answered); }
     public Task<CallResult> TryAsync() { Calls++; Put(CallPhase.Dialing, null); return Task.FromResult(CallResult.Answered); }
     public void HangUp() => Put(CallPhase.Idle, CallResult.Cancelled);
     public void Put(CallPhase phase, CallResult? last) { (Phase, Last) = (phase, last); Changed?.Invoke(); }

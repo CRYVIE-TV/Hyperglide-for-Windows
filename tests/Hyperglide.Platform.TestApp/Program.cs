@@ -28,7 +28,7 @@ static class Program
         window.PreviewKeyDown += (_, e) => Log.Add("key " + (e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key));
         window.MouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
         window.PreviewMouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
-        if (!Console.IsInputRedirected) // Started by the launcher test: nobody will close it.
+        if (GetFileType(GetStdHandle(-10)) != 3) // Without a pipe, also when there is no console: started by the launcher test: nobody will close it.
         {
             var end = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
             end.Tick += (_, _) => app.Shutdown();
@@ -38,6 +38,8 @@ static class Program
         app.Run(window);
     }
 
+    [DllImport("kernel32.dll")] static extern nint GetStdHandle(int kind);
+    [DllImport("kernel32.dll")] static extern int GetFileType(nint handle);
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
     static void Say(string s) { Console.Out.WriteLine(s); Console.Out.Flush(); }
 

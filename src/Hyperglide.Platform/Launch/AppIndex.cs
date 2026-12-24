@@ -77,8 +77,13 @@ internal static class AppIndex
             using var paths = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths");
             foreach (var name in paths?.GetSubKeyNames() ?? [])
             {
-                using var key = paths!.OpenSubKey(name);
-                var path = Environment.ExpandEnvironmentVariables(key?.GetValue(null) as string ?? "").Trim('"', ' ');
+                string path;
+                try
+                {
+                    using var key = paths!.OpenSubKey(name);
+                    path = Environment.ExpandEnvironmentVariables(key?.GetValue(null) as string ?? "").Trim('"', ' ');
+                }
+                catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { continue; }
                 if (!path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(path) || apps.Any(a => path.Equals(a.ExePath, StringComparison.OrdinalIgnoreCase))) continue;
                 var exe = Path.GetFileNameWithoutExtension(name).ToLowerInvariant();
                 apps.Add(new(Path.GetFileNameWithoutExtension(path), path, Keys(exe, Path.GetFileNameWithoutExtension(path).ToLowerInvariant(), null), path, true));

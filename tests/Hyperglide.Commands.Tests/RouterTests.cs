@@ -310,6 +310,35 @@ public class RouterTests
         Assert.Single(await n.Archive.ListAsync());
     });
 
+    [Fact] public void A_command_refused_while_another_runs_comes_back_as_it_was_said() => Ui.Run(async () =>
+    {
+        using var n = new Notebook();
+        var host = new FakeHost();
+        using var c = Facade(host, n);
+        var kept = new List<string>();
+        c.OnKeepText = kept.Add;
+        host.Settings.CommandAliases = [new() { Phrase = "zanotuj", TargetId = "note" }];
+        var first = c.TryRunAsync("zanotuj: jeden", (CommandTargetReading?)null, default);
+        var second = c.TryRunAsync("zanotuj: dwa", (CommandTargetReading?)null, default);
+        Assert.Equal((LocalCommandOutcome.Handled, LocalCommandOutcome.Failed), ((await first).Outcome, (await second).Outcome));
+        Assert.Equal(["zanotuj: dwa"], kept); // Not what the phrase stands for, and not the first one.
+    });
+
+    [Fact] public void A_busy_clipboard_gets_its_content_back() => Ui.Run(async () =>
+    {
+        var board = new FakeClipboard();
+        board.SetText("moje");
+        IReadOnlyList<ClipboardItem> saved = [.. board.Items];
+        board.SetText("robocze");
+        board.BusyFor = 3;
+        Assert.True(await board.GiveBackAsync(saved, board.Sequence));
+        Assert.Equal("moje", board.Text);
+        uint before = board.Sequence;
+        board.SetText("nowsze");
+        Assert.True(await board.GiveBackAsync(saved, before));
+        Assert.Equal("nowsze", board.Text); // The user copied something meanwhile.
+    });
+
     [Fact] public void The_facade_saves_the_screen_reports_a_missing_OBS_and_previews() => Ui.Run(async () =>
     {
         using var n = new Notebook();

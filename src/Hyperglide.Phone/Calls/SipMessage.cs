@@ -21,23 +21,37 @@ internal sealed class SipMessage
     public IEnumerable<string> All(string name) => Headers.Where(h => h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(h => h.Value);
     public (int Number, string Method) Sequence => this["CSeq"]?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var n, var m] && int.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? (number, m) : (0, "");
 
-    /// <summary>The address between the angle brackets, or the bare one.</summary>
+    /// <summary>The address between the angle brackets, or the bare one. The name in quotes before it is the caller's own choice, and may look like an address.</summary>
     public static string Address(string value)
     {
-        int open = value.IndexOf('<'), close = value.IndexOf('>', Math.Max(0, open));
+        int open = Outside(value, '<', 0), close = value.IndexOf('>', Math.Max(0, open));
         return open >= 0 && close > open ? value[(open + 1)..close] : value.Split(';')[0].Trim();
+    }
+    /// <summary>The first such character that isn't in quotes; -1 when there is none.</summary>
+    private static int Outside(string value, char wanted, int from)
+    {
+        bool quoted = false;
+        for (int i = from; i < value.Length; i++)
+            if (quoted && value[i] == '\\') i++;
+            else if (value[i] == '"') quoted = !quoted;
+            else if (!quoted && value[i] == wanted) return i;
+        return -1;
     }
     public static string? Tag(string? value)
     {
         int after = value?.LastIndexOf('>') ?? -1;
         return value?[(after + 1)..].Split(';').Select(p => p.Trim()).FirstOrDefault(p => p.StartsWith("tag=", StringComparison.OrdinalIgnoreCase))?[4..];
     }
-    /// <summary>A header may hold several addresses with commas between them, but not inside brackets.</summary>
+    /// <summary>A header may hold several addresses with commas between them, but not inside brackets or quotes.</summary>
     public static IEnumerable<string> Split(string value)
     {
         int depth = 0, start = 0;
+        bool quoted = false;
         for (int i = 0; i < value.Length; i++)
-            if (value[i] == '<') depth++;
+            if (quoted && value[i] == '\\') i++;
+            else if (value[i] == '"') quoted = !quoted;
+            else if (quoted) { }
+            else if (value[i] == '<') depth++;
             else if (value[i] == '>') depth--;
             else if (value[i] == ',' && depth <= 0) { yield return value[start..i].Trim(); start = i + 1; }
         yield return value[start..].Trim();

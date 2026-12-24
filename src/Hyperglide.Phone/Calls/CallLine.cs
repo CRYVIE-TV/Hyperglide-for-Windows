@@ -67,7 +67,8 @@ internal sealed class SoundOrder
 {
     private const int Ahead = 3, Most = 12, Jump = 100;
     private readonly SortedList<long, float[]> waiting = [];
-    private long next, lastAt;
+    private readonly List<float> rest = [];
+    private long next, lastAt, restAt;
     private uint lastTime;
     private bool any, flows;
     private double room = 1;
@@ -76,11 +77,14 @@ internal sealed class SoundOrder
     {
         lastAt = any ? lastAt + (int)(time - lastTime) : 0;
         (lastTime, any) = (time, true);
-        for (int i = 0; i + CallLine.Frame <= x.Length; i += CallLine.Frame)
+        // Some phones send 10 or 30 ms at a time.
+        if (rest.Count == 0 || restAt + rest.Count != lastAt) { rest.Clear(); restAt = lastAt; }
+        rest.AddRange(x);
+        for (; rest.Count >= CallLine.Frame; restAt += CallLine.Frame, rest.RemoveRange(0, CallLine.Frame))
         {
-            long at = (lastAt + i) / CallLine.Frame;
+            long at = restAt / CallLine.Frame;
             if (flows && Math.Abs(at - next) > Jump) { waiting.Clear(); flows = false; } // The phone began to count anew.
-            if (!flows || at >= next) waiting[at] = x[i..(i + CallLine.Frame)];
+            if (!flows || at >= next) waiting[at] = [.. rest.Take(CallLine.Frame)];
         }
     }
     /// <summary>Every 20 ms.</summary>

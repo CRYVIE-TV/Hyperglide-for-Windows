@@ -13,7 +13,7 @@ public enum BarAnchor { Leading, Center, Trailing }
 public enum InterfaceMode { Bar, Avatar }
 
 /// <summary>User preferences: %LOCALAPPDATA%\Hyperglide\settings.json, written atomically shortly after a change.
-/// UI thread only. Collections are replaced, never mutated. Provider logic (readiness, activation, catalog) is in
+/// Written on the UI thread, read on any. Collections are replaced, never mutated. Provider logic (readiness, activation, catalog) is in
 /// Hyperglide.Settings. An instance with a null path is an in-memory draft or test instance and never writes.</summary>
 public sealed class AppSettings : INotifyPropertyChanged
 {
@@ -44,29 +44,38 @@ public sealed class AppSettings : INotifyPropertyChanged
     private static JsonObject Load(string? path)
     {
         if (path is null || !File.Exists(path)) return [];
-        try { return JsonNode.Parse(FileRetry.Run(() => File.ReadAllText(path))) as JsonObject ?? []; }
-        catch (JsonException)
-        {
-            // Kept, so nothing the user saved is lost silently.
-            try { File.Copy(path, path + ".damaged", true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            return [];
-        }
+        if (Parse(FileRetry.Run(() => File.ReadAllText(path))) is { } saved) return saved;
+        // Kept, so nothing the user saved is lost silently.
+        try { File.Copy(path, path + ".damaged", true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { return Parse(File.ReadAllText(path + ".bak")) ?? []; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+    /// <summary>Null when it is damaged. A name that comes twice shows only when the object is looked into.</summary>
+    private static JsonObject? Parse(string text)
+    {
+        try { return JsonNode.Parse(text) is JsonObject o && o.Count >= 0 && !o.ContainsKey("") ? o : null; }
+        catch (Exception e) when (e is JsonException or ArgumentException) { return null; }
     }
 
     private T Get<T>(T fallback, [CallerMemberName] string name = "")
     {
-        if (cache.TryGetValue(name, out var c)) return (T)c!;
-        T value = fallback;
-        if (values[Key(name)] is { } node)
-            try { value = node.Deserialize<T>(Json) ?? fallback; } catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { }
-        cache[name] = value;
-        return value;
+        lock (gate)
+        {
+            if (cache.TryGetValue(name, out var c)) return (T)c!;
+            T value = fallback;
+            if (values[Key(name)] is { } node)
+                try { value = node.Deserialize<T>(Json) ?? fallback; } catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { }
+            cache[name] = value;
+            return value;
+        }
     }
     private void Put<T>(T value, [CallerMemberName] string name = "")
     {
-        if (EqualityComparer<T>.Default.Equals(Get(value, name), value) && values.ContainsKey(Key(name))) return;
-        cache[name] = value;
-        lock (gate) values[Key(name)] = JsonSerializer.SerializeToNode(value, Json);
+        lock (gate)
+        {
+            if (EqualityComparer<T>.Default.Equals(Get(value, name), value) && values.ContainsKey(Key(name))) return;
+            cache[name] = value;
+            values[Key(name)] = JsonSerializer.SerializeToNode(value, Json);
+        }
         PropertyChanged?.Invoke(this, new(name));
         if (path is not null) (saveTimer ??= new Timer(_ => Save())).Change(SaveDelayMs, Timeout.Infinite);
     }
@@ -88,8 +97,10 @@ public sealed class AppSettings : INotifyPropertyChanged
             lock (gate) json = values.ToJsonString(Json);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + ".tmp";
-            FileRetry.Run(() => File.WriteAllText(temp, json));
+            FileRetry.Run(() => FileRetry.WriteThrough(temp, System.Text.Encoding.UTF8.GetBytes(json)));
             FileRetry.Replace(temp, path);
+            // A second copy, for a disk that lost the first. Not needed to go on.
+            try { FileRetry.WriteThrough(path + ".bak", System.Text.Encoding.UTF8.GetBytes(json)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
     public AppSettings MakeDraft()
@@ -198,6 +209,8 @@ public sealed class AppSettings : INotifyPropertyChanged
     public int QuietTo { get => Get(8); set => Put(value); }
     /// <summary>In a call the user can answer him and give him tasks; and he takes nothing before the call code was entered.</summary>
     public bool TalkInCalls { get => Get(false); set => Put(value); }
+    /// <summary>The user can ring him from their own Linphone account. Only together with TalkInCalls.</summary>
+    public bool ReceiveCalls { get => Get(false); set => Put(value); }
     public bool CallCodeFirst { get => Get(false); set => Put(value); }
     /// <summary>What happened meanwhile is also said aloud when the user is back.</summary>
     public bool SpeakSummary { get => Get(true); set => Put(value); }

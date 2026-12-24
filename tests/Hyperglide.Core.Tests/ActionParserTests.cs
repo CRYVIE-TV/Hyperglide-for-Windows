@@ -73,6 +73,8 @@ public class ActionParserTests
     [InlineData("type hello world", "hello world"), InlineData("type   spaced   out  ", "spaced   out"), InlineData("type apple.com\\n", "apple.com\n")]
     [InlineData("type 'single quoted'", "single quoted"), InlineData("type `npm test`", "npm test"), InlineData("type it's fine", "it's fine"), InlineData("type C:\\path", "C:\\path")]
     [InlineData("Type \"hello\"", "hello"), InlineData("Type hello", "hello"), InlineData("type “Hi”", "Hi"), InlineData("type \"Hi\"\n", "Hi")]
+    [InlineData("type \"C:\\new\\table\"", "C:\\new\\table"), InlineData("type \"C:\\new\\n\"", "C:\\new\n"), InlineData("type \"C:\\\\new\"", "C:\\new"), InlineData("type \"C:\\temp\\\"", "C:\\temp\\")]
+    [InlineData("type \"echo \"hi\" there\"", "echo \"hi\" there")]
     public void Typing(string line, string text) => Assert.Equal(TypeText(text), Act(line));
 
     [Fact]

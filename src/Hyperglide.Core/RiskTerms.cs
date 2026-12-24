@@ -98,6 +98,12 @@ internal static class RiskTerms
         ["zrealizuj", "platnosc"], ["dokonaj", "platnosci"], ["zamawiam", "i", "place"], ["kupuje", "i", "place"],
     ];
 
+    /// <summary>Windows warned about a program and it is started all the same.</summary>
+    public static readonly string[][] RunPhrases =
+    [
+        ["run", "anyway"], ["uruchom", "mimo", "to"],
+    ];
+
     public static readonly string[][] DeletePhrases =
     [
         // EN

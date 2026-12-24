@@ -77,7 +77,7 @@ internal static unsafe class Win
         var ex = ExStyle(h);
         if (ex.HasFlag(WINDOW_EX_STYLE.WS_EX_APPWINDOW)) return true;
         return !ex.HasFlag(WINDOW_EX_STYLE.WS_EX_TOOLWINDOW) && !ex.HasFlag(WINDOW_EX_STYLE.WS_EX_NOACTIVATE) && Owner(h).IsNull
-            && ClassName(h) is not ("Progman" or "WorkerW" or "Shell_TrayWnd");
+            && ClassName(h) is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
     }
 
     /// <summary>Top-level windows, front to back.</summary>

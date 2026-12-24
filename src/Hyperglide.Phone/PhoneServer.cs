@@ -102,7 +102,7 @@ internal sealed class PhoneServer(PhoneAccess access, string host, string owner,
         }
         catch (Exception e) when (e is OperationCanceledException or WebSocketException or JsonException) { }
         if (!access.IsOpen(device, session)) { await PhoneLine.CloseAsync(socket, "pin"); return; }
-        var line = new PhoneLine(socket, () => access.IsOpen(device, session));
+        var line = new PhoneLine(socket, () => access.IsOpen(device, session), () => access.HasEnded(device, session));
         onLine(line);
         await line.ReadAsync(c.RequestAborted);
     }

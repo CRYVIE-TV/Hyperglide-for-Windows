@@ -202,6 +202,14 @@ public partial class ViewTests
         }
         await Turn(v, "phone.call.talk"); Lay(v, 640);
         Assert.True(b.Settings.TalkInCalls); Assert.Contains(L10n.Tr("settings.calls.talk_model"), Texts(v)); Assert.Null(Find<CheckBox>(v, "phone.call.code.first"));
+        await Click(v, "phone.call.now"); Assert.Equal((1, 1), (b.Calls.Talks, b.Calls.Calls)); b.Calls.HangUp(); await Ui.Settle(); Lay(v);
+        await Turn(v, "phone.call.receive"); Assert.True(b.Settings.ReceiveCalls);
+        foreach (var state in Enum.GetValues<CallReception>())
+        {
+            b.Calls.Reception = state; b.Calls.HangUp(); await Ui.Settle(); Lay(v, 640);
+            Assert.DoesNotContain("settings.calls.", Texts(v)); CheckShown(v, 640, "reception " + state);
+            if (state != CallReception.Off) Assert.Contains(L10n.Tr("settings.calls.reception." + state.ToString().ToLowerInvariant()), Texts(v));
+        }
         var digits = Get<PasswordBox>(v, "phone.call.code");
         digits.Password = "12"; await Ui.Settle(); await Click(v, "phone.call.code.save"); Assert.Contains("digits", Texts(v));
         Assert.Same(digits, Get<PasswordBox>(v, "phone.call.code")); // Typing goes on in the same field.

@@ -139,7 +139,7 @@ public static partial class RiskGate
     /// message") is not a send button.</summary>
     public static readonly IReadOnlySet<string> CommittingRoles = new HashSet<string> { "AXButton", "AXMenuItem", "AXMenuButton", "AXLink" };
 
-    private static readonly string[][] RiskyPhrases = [.. SendPhrases, .. PublishPhrases, .. PaymentPhrases, .. DeletePhrases];
+    private static readonly string[][] RiskyPhrases = [.. SendPhrases, .. PublishPhrases, .. PaymentPhrases, .. DeletePhrases, .. RunPhrases];
 
     /// <summary>The element a click lands on: by id, or the smallest committing element (any element with anyRole) under a point.</summary>
     public static UIElementInfo? ElementAt(Target target, ScreenObservation screen, bool anyRole = false)
@@ -160,6 +160,14 @@ public static partial class RiskGate
         // Short labels only: a long link text that merely mentions "delete" is not a Delete button.
         return words.Count is > 0 and <= 5 && RiskyPhrases.Any(words.StartsWithWords) ? ObservationFormatter.Clean(element.Label, 40) : null;
     }
+
+    /// <summary>Pages draw buttons that say of themselves only that they are text or a picture. Shorter labels than on a real button: most text isn't one.</summary>
+    public static bool LooksLikeRiskyButton(UIElementInfo element) =>
+        element.Role is "AXStaticText" or "AXGroup" or "AXImage" && !element.IsTextInput && Words(element.Label) is { Count: > 0 and <= 3 } words && RiskyPhrases.Any(words.StartsWithWords);
+
+    /// <summary>The name of a file that runs when it is opened in File Explorer or on the desktop.</summary>
+    public static bool IsProgramFile(string? appId, string label) => KnownApps.Canonical(appId) == "explorer" && ProgramFile().IsMatch(label);
+    [GeneratedRegex(@"\.(?:exe|msi|msix|appx|appinstaller|bat|cmd|com|ps1|vbs|vbe|js|jse|wsf|hta|scr|reg|lnk|url|jar|cpl|msc)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex ProgramFile();
 
     // ---- Confirmation dialogs
 
@@ -217,6 +225,10 @@ public static partial class RiskGate
         Begin + @"diskpart\b", Begin + @"reg(?:\.exe)?\s+(?:delete|import|restore)\b", Begin + @"shutdown(?:\.exe)?\s+[/-]", Begin + @"cipher(?:\.exe)?\s+/w",
         Begin + @"vssadmin(?:\.exe)?\s+(?:delete|resize)", Begin + @"wbadmin(?:\.exe)?\s+delete", Begin + @"bcdedit(?:\.exe)?\s+/", Begin + @"bootrec(?:\.exe)?\s+/",
         Begin + @"sc(?:\.exe)?\s+delete\b", Begin + @"net1?(?:\.exe)?\s+user\s+\S+\s+[^\n]", Begin + @"takeown(?:\.exe)?\s+/", Begin + @"icacls(?:\.exe)?\s[^\n]*/(?:grant|reset|deny|remove|setowner)",
+        // What fetches a program and runs it, or runs one from the web
+        Begin + @"mshta(?:\.exe)?\s", Begin + @"msiexec(?:\.exe)?\s[^\n]*https?:", Begin + @"regsvr32(?:\.exe)?\s[^\n]*(?:https?:|scrobj)", Begin + @"rundll32(?:\.exe)?\s[^\n]*(?:https?:|javascript:)",
+        Begin + @"certutil(?:\.exe)?\s[^\n]*-urlcache", Begin + @"(?:bitsadmin(?:\.exe)?\s[^\n]*/transfer|start-bitstransfer)\b", @"\[scriptblock\]::create",
+        @"\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)(?:\.exe)?\b[^\n]*(?:;|&&?)\s*(?:&\s*)?[""']?(?:\.[\\/]|[^\s""';&|]+\.(?:exe|msi|bat|cmd|ps1|vbs|js|sh)\b|(?:start|start-process|saps|powershell|pwsh|cmd|bash|sh)\s)",
         Begin + @"robocopy(?:\.exe)?\s[^\n]*/(?:mir|purge|move)\b", Begin + @"wmic\b[^\n]*\bdelete\b", Begin + @"taskkill(?:\.exe)?\s[^\n]*/f\b",
     ]), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled);
 

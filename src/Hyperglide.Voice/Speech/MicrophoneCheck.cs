@@ -16,6 +16,9 @@ public sealed class MicrophoneCheck : IMicrophoneCheck
     internal MicrophoneCheck(AppSettings settings, VoiceModelStore store, Func<bool> isCapturing, SpeechEnvironment environment) =>
         (this.settings, this.store, this.isCapturing, this.environment) = (settings, store, isCapturing, environment);
 
+    /// <summary>The microphone belongs to the test now: what is said is no instruction.</summary>
+    public bool IsRunning { get; private set; }
+
     public IReadOnlyList<AudioInputDevice> Devices() => AudioInputDevices.All();
     public IDisposable? Watch(Action changed)
     {
@@ -29,6 +32,7 @@ public sealed class MicrophoneCheck : IMicrophoneCheck
         if (isCapturing()) throw new SpeechException(SpeechProblem.EngineFailed, L10n.Tr("mic_check.busy"));
         if (!environment.MicrophoneAllowed()) throw new SpeechException(SpeechProblem.MicrophoneDenied);
         store.Prepare();
+        IsRunning = true;
         var recorder = new UtteranceRecorder();
         bool running = true;
         void Post(Action action) { if (context is null) action(); else context.Post(_ => action(), null); }
@@ -45,7 +49,7 @@ public sealed class MicrophoneCheck : IMicrophoneCheck
         }
         finally
         {
-            running = false;
+            running = IsRunning = false;
             sink.Close();
             held.Close();
             recorder.Erase();

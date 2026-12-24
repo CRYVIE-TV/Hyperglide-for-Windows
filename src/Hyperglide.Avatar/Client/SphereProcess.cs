@@ -45,7 +45,10 @@ public sealed class SphereProcess(Func<ProcessStartInfo> program, IReadOnlyList<
         lock (gate)
         {
             (failures, givenUp) = (0, false);
-            SetFailing(false);
+            if (!wanted || disposed || run is not null) { SetFailing(false); return; }
+            again?.Dispose(); // Wanted all along: nobody else would start him. Until he says that he is there, something stands in for him.
+            again = null;
+            Start();
         }
     }
     /// <summary>Under the lock; told outside it.</summary>

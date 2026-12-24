@@ -100,7 +100,7 @@ public sealed class ConsentSnapshot
         Operation = operation;
         Target = target;
         Salt = salt;
-        OperationDetail = operationDetail is null ? null : ObservationFormatter.Clean(operationDetail, 120);
+        OperationDetail = operationDetail is null ? null : ObservationFormatter.Clean(operationDetail.TruncatedInTheMiddle(120), 120);
         OperationDigest = ConsentGuard.Digest($"{operation}|{rawOperationPayload}", salt);
         Fields = [.. (fields ?? []).OrderBy(f => f.Kind)];
         DialogWarning = dialogWarning is null ? null : ObservationFormatter.Clean(dialogWarning, 120);

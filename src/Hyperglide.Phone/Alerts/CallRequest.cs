@@ -13,7 +13,10 @@ public sealed partial record CallRequest(CallWhen When, TimeSpan After, string R
     private const string Done = @"(?:gdy|kiedy|jak(?:\s+tylko)?|when|once|as\s+soon\s+as)\s+(?:ju[zż]\s+)?(?:(?:to|z\s+tym|zadanie)\s+)?(?:sko[nń]czysz|zrobisz|b[eę]dzie\s+gotowe|si[eę]\s+sko[nń]czy|b[eę]dziesz\s+gotowy|you\s*(?:'|’)?\s*(?:a?re)\s+(?:done|finished)|you\s+finish|it\s*(?:'|’)?\s*i?s\s+(?:done|finished|ready))(?:\s+(?:to|zadanie|it))?";
     private const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
-    [GeneratedRegex("^" + Polite + Me + @"(?:\s+(?:teraz|od\s+razu|na\s+telefon|now|back|on\s+my\s+phone))*" + End, Loose)] private static partial Regex Now();
+    [GeneratedRegex("^" + Polite + Me + OnPhone + End, Loose)] private static partial Regex Now();
+    private const string OnPhone = @"(?:\s+(?:teraz|zaraz|od\s+razu|na\s+(?:m[oó]j\s+)?(?:telefon|numer|linphone|linphone.?a)|na\s+(?:moj[aą]\s+)?kom[oó]rk[eę]|now|back|right\s+now|on\s+(?:my\s+)?(?:phone|linphone)))*";
+    /// <summary>"Możesz do mnie zadzwonić?", "zadzwoń na mój telefon", "give me a call".</summary>
+    [GeneratedRegex("^" + Polite + @"(?:(?:czy\s+)?(?:mo[zż]esz|m[oó]g[lł](?:by[sś]|aby[sś]))\s+(?:prosz[eę]\s+)?(?:(?:do\s+mnie\s+)?(?:za|od|prze)?dzwoni[cć](?:\s+do\s+mnie)?)|(?:chc[eę]|chcia[lł](?:bym|abym)),?\s+(?:[zż]eby[sś]|aby[sś])\s+do\s+mnie\s+zadzwoni[lł]a?|(?:prze|od)dzwo[nń]\s+do\s+mnie|zadzwo[nń]\s+na\s+(?:m[oó]j\s+(?:telefon|numer)|moj[aą]\s+kom[oó]rk[eę])|(?:can|could|would)\s+you\s+(?:please\s+)?(?:(?:call|ring|phone)\s+me|give\s+me\s+a\s+(?:call|ring))|give\s+me\s+a\s+(?:call|ring)|(?:call|ring)\s+my\s+(?:phone|mobile))" + OnPhone + @"\s*\??" + End, Loose)] private static partial Regex Asked();
     [GeneratedRegex("^" + Polite + @"(?:zadzwo[nń]$|zadzwo[nń][.!])", Loose)] private static partial Regex Alone();
     [GeneratedRegex("^" + Polite + Call + @"\s+(?:za|in)\s+(?<time>.+?)" + End, Loose)] private static partial Regex Later();
     [GeneratedRegex("^" + Polite + @"(?:za|in)\s+(?<time>[^,]+?),?\s+" + Me + End, Loose)] private static partial Regex LaterFirst();
@@ -25,7 +28,7 @@ public sealed partial record CallRequest(CallWhen When, TimeSpan After, string R
     {
         text = text.Trim();
         if (text.Length > 2000) return null;
-        if (Now().IsMatch(text) || Alone().IsMatch(text)) return new(CallWhen.Now, default, "");
+        if (Now().IsMatch(text) || Asked().IsMatch(text) || Alone().IsMatch(text)) return new(CallWhen.Now, default, "");
         foreach (var form in new[] { Later(), LaterFirst() })
             if (form.Match(text) is { Success: true } later && Span(later.Groups["time"].Value) is { } span) return new(CallWhen.Later, span, "");
         foreach (var form in new[] { WhenDone(), WhenDoneFirst() })

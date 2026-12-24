@@ -97,13 +97,13 @@ public static class FieldPaste
     private const int FocusLooks = 10;
 
     /// <summary>Clipboards of image pastes already sent, waiting to be given back.</summary>
-    private static readonly List<Func<bool>> Pending = [];
+    private static readonly List<Func<bool?>> Pending = [];
     /// <summary>Gives every waiting clipboard back now, at most once each (on quit). Newer content is never overwritten.</summary>
     public static void RestorePendingClipboards()
     {
         var waiting = Pending.ToList();
         Pending.Clear();
-        foreach (var restore in waiting) restore();
+        foreach (var restore in waiting) for (int i = 0; i < 3 && restore() is null; i++) { }
     }
 
     /// <summary>The text as it is pasted: without line breaks at its end, which could act as Enter.</summary>
@@ -223,12 +223,23 @@ public static class FieldPaste
         bool IsOurs() => board.Sequence == write.Stamp && (!write.Written || board.Holds(marker));
         // At most once: after a refusal, after the wait or on quit. False only when the user's clipboard was lost.
         bool? returned = null;
-        bool GiveBack()
+        // Null: another app holds the clipboard, so nothing is known or done yet.
+        bool? TryGiveBack()
         {
-            Pending.Remove(GiveBack);
-            return returned ??= !IsOurs() || saved.Count == 0 && board.Write([], write.Stamp).Changed || saved.Count > 0 && board.Write(saved, write.Stamp) is var back && (back.Written || !back.Changed);
+            if (returned is not null) return returned;
+            if (board.Sequence != write.Stamp) return returned = true;
+            if (write.Written && !board.Holds(marker)) return null;
+            var back = board.Write(saved, write.Stamp);
+            return returned = back.Written || back.Changed && saved.Count == 0 ? true : back.Changed ? false : null;
         }
-        Pending.Add(GiveBack); // Before the first wait, so a quit gives it back too.
+        async Task<bool> GiveBack()
+        {
+            for (int i = 0; i < ClipboardReturn.Tries && TryGiveBack() is null; i++) await Task.Delay(ClipboardReturn.Pause);
+            Pending.Remove(TryGiveBack);
+            // Without our marker to the end it is someone else's, who copied right after us.
+            return returned ??= board.Sequence != write.Stamp || write.Written && !board.Holds(marker);
+        }
+        Pending.Add(TryGiveBack); // Before the first wait, so a quit gives it back too.
 
         FieldTextState before;
         uint inputs;
@@ -262,7 +273,7 @@ public static class FieldPaste
         }
         catch (Exception e)
         {
-            if (!GiveBack()) throw new FieldPasteException(FieldPasteError.ClipboardLost, CommandMessages.Describe(e));
+            if (!await GiveBack()) throw new FieldPasteException(FieldPasteError.ClipboardLost, CommandMessages.Describe(e));
             throw;
         }
 
@@ -272,7 +283,7 @@ public static class FieldPaste
             await Task.Delay(environment.ImageRestoreDelay);
             var kind = image.CaptionSkipped ? FieldPasteError.ImageUnconfirmedCaptionSkipped : FieldPasteError.ImageUnconfirmed;
             var failure = new FieldPasteException(kind);
-            throw GiveBack() ? failure : new FieldPasteException(FieldPasteError.ClipboardLost, failure.Message);
+            throw await GiveBack() ? failure : new FieldPasteException(FieldPasteError.ClipboardLost, failure.Message);
         }
         var text = ((FieldContent.Text)content).Value;
         bool confirmed = false;
@@ -285,7 +296,7 @@ public static class FieldPaste
             await Task.Delay(RestoreGrace);
             break;
         }
-        bool isBack = GiveBack();
+        bool isBack = await GiveBack();
         if (!confirmed) throw isBack ? new FieldPasteException(FieldPasteError.Unconfirmed) : new FieldPasteException(FieldPasteError.ClipboardLost, L10n.Tr("notes.field.unconfirmed"));
         var answer = L10n.Tr("notes.field.ready");
         return isBack ? answer : L10n.Format("notes.field.clipboard_lost", answer);

@@ -115,6 +115,39 @@ public class WakeListenerTests
     }
     private static void On(Func<Bench, Rig, Task> body) => Ui.Run(async () => { var b = new Bench(); await body(b, b.Rig); });
 
+    [Fact]
+    public void AModelThatDidNotLoadIsTriedAgain() => Ui.Run(async () =>
+    {
+        var clock = new Clock();
+        var settings = new AppSettings(null) { VoiceLocale = "pl-PL", WakeWord = true };
+        int tries = 0;
+        var store = new VoiceModelStore(settings, new() { IsInstalled = _ => true, Delay = (t, _) => clock.Sleep(t.TotalSeconds),
+            Loader = (_, _) => tries++ == 0 ? Task.FromException<IVoiceEngine>(new InvalidOperationException()) : Task.FromResult<IVoiceEngine>(new FakeEngine(_ => Task.FromResult(""))) });
+        var wake = new WakeListener(settings, store, new SpeechEnvironment() { OpenMicrophone = (_, sink, _) => new FakeMicrophone(sink), MicrophoneAllowed = () => true, MicrophoneQueue = new FakeQueue(), Now = () => clock.Now, Sleep = clock.Sleep });
+        Ui.Own(wake);
+        wake.Start();
+        await Ui.Until(() => store.State(settings.VoiceAccuracy).Phase == VoiceModelPhase.Failed);
+        await Ui.Settle();
+        Assert.Equal(1, tries);
+        clock.MoveTo(clock.Now + 31);
+        await Ui.Until(() => store.IsLoaded(settings.VoiceAccuracy));
+        Assert.Equal(2, tries);
+    });
+
+    [Fact]
+    public void AllowedAgainTheMicrophoneComesBack() => On(async (b, rig) =>
+    {
+        rig.MicrophoneAllowed = false;
+        rig.Settings.WakeWord = true;
+        await rig.Load();
+        b.Wake.Start();
+        await rig.Run(25);
+        Assert.False(b.Wake.IsOpen);
+        rig.MicrophoneAllowed = true;
+        await rig.Run(11);
+        await Ui.Until(() => b.Wake.IsOpen);
+    });
+
     // ---- On the phone
 
     [Fact]

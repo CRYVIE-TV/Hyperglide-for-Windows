@@ -270,6 +270,41 @@ public sealed class PhoneTests
         using var taken = new TcpListener(IPAddress.Loopback, port); taken.Start();
         await center.CheckAsync();
         Assert.Equal(PhonePhase.PortTaken, center.Status.Phase);
+        f.Serve = FakeTailscale.Serving($"http://127.0.0.1:{port}"); // Left on by an earlier run.
+        await center.CheckAsync();
+        Assert.Equal((PhonePhase.PortTaken, "{}"), (center.Status.Phase, f.Serve)); // Whoever has the port doesn't get the page's address.
+    }
+
+    [Fact]
+    public async Task AfterTheProgramNothingIsServed()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var f = new FakeTailscale(); int port = FreePort();
+        using (var center = new PhoneCenter(new AppSettings(), new Secrets(), f.Make(), port))
+        {
+            await center.SetOnAsync(true);
+            Assert.Contains($"{port}", f.Serve);
+        }
+        Assert.Equal("{}", f.Serve);
+    }
+
+    [Fact]
+    public async Task AnOpenPageHearsNothingOnceItsVisitIsOver()
+    {
+        var r = new Rig(); var a = r.Open(); int port = FreePort();
+        var opened = new TaskCompletionSource<PhoneLine>();
+        await using var server = new PhoneServer(a, Host, Owner, port, opened.SetResult);
+        await server.StartAsync();
+        var set = await Client(port).SendAsync(Post("/api/pair", new { code = a.NewCode().Text, pin = Pin }));
+        var cookie = set.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        Assert.Equal(EnterResult.Entered, a.Enter(cookie[(cookie.IndexOf('=') + 1)..], Pin, out var session, out _));
+        var page = await Line(port, cookie, session!);
+        var line = await opened.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await line.SendAsync(new { type = "a" });
+        Assert.Equal("""{"type":"a"}""", (await Next(page)).Text);
+        r.Now += PhoneAccess.Idle + TimeSpan.FromSeconds(1);
+        await line.SendAsync(new { type = "secret" });
+        Assert.Equal("pin", (await Next(page)).Closed);
     }
 
     private sealed class Secrets : ISecretStore

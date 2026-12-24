@@ -51,6 +51,14 @@ public sealed partial class CallTests
         Assert.Equal(47, order.Take()[0]);
     }
 
+    [Theory, InlineData(80), InlineData(240)]
+    public void PacketsOfAnyLengthAreHeardWhole(int length)
+    {
+        var order = new SoundOrder();
+        for (int at = 0; at < 480; at += length) order.Put((uint)at, [.. Enumerable.Range(at, length).Select(i => (float)i)]);
+        Assert.Equal(Enumerable.Range(0, 480).Select(i => (float)i), [.. order.Take(), .. order.Take(), .. order.Take()]);
+    }
+
     [Fact]
     public void AGapSoundsLikeTheRoom()
     {
@@ -234,6 +242,16 @@ public sealed class CallTalkTests
         r.Type("2580#"); Assert.Equal("\"Zapłacić?\"; approve", r.Take()); // Lets in, approves nothing yet.
         Assert.False(r.Talk.IsLocked);
         r.Type("2580"); Assert.Equal("answer True; approved", r.Take());
+    }
+
+    [Fact]
+    public void WithoutAReadableCodeNobodyGetsIn()
+    {
+        var r = new Rig { First = true, Code = null }.Begin();
+        Assert.Equal("\"Good day, sir. This is Jarvis. Reason.\"; no_code", r.Take());
+        Assert.True(r.Talk.IsLocked); Assert.True(r.Talk.Heard(null));
+        r.Type("2580#"); Assert.True(r.Talk.IsLocked);
+        r.Pass(2); Assert.True(r.IsOver);
     }
 
     [Fact]

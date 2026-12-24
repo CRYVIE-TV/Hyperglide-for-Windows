@@ -134,7 +134,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         return items;
     }
 
-    public void TaskEnded() => focusBeforeKey = null;
+    public void TaskEnded() => (focusBeforeKey, typedLine) = (null, default);
 
     // ---- Queue
 
@@ -384,12 +384,13 @@ public sealed partial class ActionExecutor : IActionExecuting
     {
         Approval? approved = null;
         var risk = await ClickRiskAsync(action, target, cancel);
+        bool starts = action.Count > 1 && risk == ConsentOperation.Open;
         if (ShouldConfirm(action, risk is not null))
         {
-            if (action.Count != 1) throw Unverifiable;
+            if (action.Count != 1 && !starts) throw Unverifiable;
             approved = await RequestAsync(new(risk ?? ConsentOperation.Click, $"click:{action.Button}|{action.Count}|{action.Modifiers}|{action.Target.ShortDescription}", risk is not null)
             {
-                ElementId = IdOf(action.Target), Element = target.Native, Point = target.Native is null ? target.Point : null,
+                ElementId = IdOf(action.Target), Element = target.Native, Point = target.Native is null ? target.Point : null, AllowMissingWindow = starts,
             }, cancel);
         }
         await PassThroughAsync([target.Point], async () =>
@@ -447,8 +448,13 @@ public sealed partial class ActionExecutor : IActionExecuting
         }
         else info = (await Now(access.HitAsync(target.Point), cancel))?.Info;
 
+        if (action.Count > 1 && access.Front?.AppId is { } app)
+        {
+            var shown = resolver.LastObservation is { } s ? RiskGate.ElementAt(action.Target, s, anyRole: true) : null;
+            if (new[] { info, shown }.Any(e => e is not null && RiskGate.IsProgramFile(app, e.Label))) return ConsentOperation.Open;
+        }
         ConsentOperation? Judge(UIElementInfo e) => RiskGate.RiskyLabel(e) is { } label ? RiskGate.ClassifyOperation(label)
-            : RiskGate.ConfirmsWarning(e, resolver.LastObservation) is not null ? ConsentOperation.Submit : null;
+            : RiskGate.ConfirmsWarning(e, resolver.LastObservation) is not null ? ConsentOperation.Submit : action.Count == 1 && RiskGate.LooksLikeRiskyButton(e) ? ConsentOperation.Click : null;
         // A hit on an icon inside a risky button must not lower the risk that was seen.
         if ((info is null || RiskGate.RiskyLabel(info) is null) && resolver.LastObservation is { } screen && RiskGate.ElementAt(action.Target, screen) is { } seen && Judge(seen) is { } observed) return observed;
         return info is null ? null : Judge(info);
@@ -558,13 +564,13 @@ public sealed partial class ActionExecutor : IActionExecuting
         bool preapproved = false;
         if (ShouldConfirm(open, false))
         {
-            await VerifyAsync(await RequestAsync(new(ConsentOperation.Open, "open:" + open.What, false) { Detail = open.What.TruncatedForDisplay(100), AllowMissingWindow = true }, cancel), cancel);
+            await VerifyAsync(await RequestAsync(new(ConsentOperation.Open, "open:" + open.What, false) { Detail = open.What.TruncatedInTheMiddle(100), AllowMissingWindow = true }, cancel), cancel);
             preapproved = true;
         }
         Adopt(await Now(launcher.OpenAsync(open.What, async prompt =>
         {
             if (preapproved) { preapproved = false; return; }
-            await VerifyAsync(await RequestAsync(new(ConsentOperation.Open, $"open-prompt:{open.What}|{prompt}", true) { Detail = prompt.TruncatedForDisplay(120), AllowMissingWindow = true }, cancel), cancel);
+            await VerifyAsync(await RequestAsync(new(ConsentOperation.Open, $"open-prompt:{open.What}|{prompt}", true) { Detail = prompt.TruncatedInTheMiddle(120), AllowMissingWindow = true }, cancel), cancel);
         }, cancel), cancel), null);
     }
 

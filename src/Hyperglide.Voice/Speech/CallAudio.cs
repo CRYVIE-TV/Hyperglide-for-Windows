@@ -29,11 +29,11 @@ public sealed class CallAudio(Func<ReadOnlyMemory<byte>, Task<bool>> send, Actio
     /// <summary>Ends when it has been heard on the phone, as far as can be told from here.</summary>
     internal async Task PlayAsync(byte[] wav, CancellationToken cancel)
     {
-        var x = TelephoneSpeech.FromWav(wav, voice);
-        long start = Environment.TickCount64;
         int size = (int)(voice * Piece);
         try
         {
+            var x = await Task.Run(() => TelephoneSpeech.FromWav(wav, voice), cancel).ConfigureAwait(false); // Up to half a second for a long reply.
+            long start = Environment.TickCount64;
             for (int at = 0; at < x.Length; at += size)
             {
                 double early = (double)at / voice - Ahead - (Environment.TickCount64 - start) / 1000.0;

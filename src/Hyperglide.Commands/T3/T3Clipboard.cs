@@ -26,6 +26,6 @@ internal static class T3Clipboard
             paste();
             await Task.Delay(ImageWait, CancellationToken.None); // Once sent, T3 gets its time even when the request is stopped.
         }
-        finally { board.Write(saved, write.Stamp); }
+        finally { await board.GiveBackAsync(saved, write.Stamp); }
     }
 }

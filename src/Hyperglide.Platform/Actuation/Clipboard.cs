@@ -43,7 +43,16 @@ public sealed class SystemClipboard : IClipboard
         var items = new List<(uint, byte[])> { (UnicodeText, Encoding.Unicode.GetBytes(text.ReplaceLineEndings("\r\n") + "\0")), (Excluded, [0]), (IgnoredByViewers, [0]), (InHistory, new byte[4]), (InCloud, new byte[4]) };
         return Replace(items, expected);
     });
-    public Task<bool> RestoreAsync(ClipboardSnapshot snapshot, uint expected) => worker.Run(() => Replace(snapshot.Items, expected) is not null);
+    public async Task<bool> RestoreAsync(ClipboardSnapshot snapshot, uint expected)
+    {
+        for (int i = 0; i < 10; i++) // Another app may hold the clipboard for longer than one try takes.
+        {
+            if (i > 0) await Task.Delay(100);
+            if (await worker.Run(() => Replace(snapshot.Items, expected) is not null)) return true;
+            if (Sequence != expected) return false;
+        }
+        return false;
+    }
 
     private uint? Replace(IReadOnlyList<(uint Format, byte[] Data)> items, uint expected)
     {

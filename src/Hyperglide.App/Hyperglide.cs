@@ -245,7 +245,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         // One part that fails to close must not keep the others open: above all the microphone, the hooks and the CLIs.
         Action[] steps =
         [
-            () => alertTimer?.Stop(), CloseSphere, () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
+            settings.Flush, () => alertTimer?.Stop(), CloseSphere, () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
             clips.Dispose, speaker.Dispose, jarvis.Dispose, hotKeys.Dispose, activity.Dispose, executor.CancelAll, agent.Stop, commands.Dispose, session.Shutdown,
             shelfClaude.Dispose, perception.Dispose, speech.Dispose, wake.Dispose, owner.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
             tray.Dispose, overlay.Dispose, panel.Dispose, http.Dispose, settings.Flush,
@@ -402,6 +402,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 settingsTimer.Start();
                 shelfClaude.SyncConfiguration();
                 break;
+            case nameof(AppSettings.ReceiveCalls): case nameof(AppSettings.TalkInCalls): case nameof(AppSettings.JarvisSipName): case nameof(AppSettings.UserSipName): calls.Listen(); break;
             case nameof(AppSettings.ModelInterpretsCommands): shelfClaude.SyncConfiguration(); break;
             case nameof(AppSettings.VoiceAccuracy): case nameof(AppSettings.VoiceLocale):
                 if (IsVoiceActive) CancelVoice();
