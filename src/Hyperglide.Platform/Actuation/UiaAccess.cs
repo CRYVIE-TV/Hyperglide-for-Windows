@@ -419,6 +419,7 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
             identity = $"{front.Pid}:{(nint)window}:{surface.Key}:{surface.AutomationId}";
             if (r.Operation == ConsentOperation.Send && element?.Role is "AXTextArea" or "AXTextField" && element.Subrole != "AXSearchField" && place?.Surface is null && surface.Key == tree.Key
                 && FindDialog(tree) is null && RiskGate.IsMessagingApp(front.AppId, front.Name) && ChatSend(element, r, front, title, identity) is { } chat) return ConsentRead.Verified(chat);
+            if (r is { Operation: ConsentOperation.Send, IsPlainReturn: true } && QuickSwitcher.Knows(front.AppId) && place is not null && Jump(c, place, r, front, window) is { } jump) return jump;
             var seen = new HashSet<string>();
             complete = Collect(tree, r.Salt, fields, texts, seen);
             // Fields that are scrolled out of view, such as the recipient of a long letter.
@@ -446,6 +447,32 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
             ElementLabel = element is null ? null : Info(element).Label is { Length: > 0 } label ? label : null, ElementIdentifier = element?.AutomationId,
             ElementIdentityKey = element is null ? null : $"{front.Pid}:{element.Key}:{element.AutomationId}",
         }, r.Salt, r.Detail, r.Payload, fields, dialogText is null ? null : RiskGate.Warning(dialogText), string.Concat(texts.Prepend(title ?? "").Select(t => $"{t.Length}:{t}")), complete, r.IsRisky));
+    }
+
+    /// <summary>Return in Discord's Ctrl+K list. Null: the focus isn't in that list, or in its field.</summary>
+    private static ConsentRead? Jump(UiaClient c, Place place, ConsentRequest r, FrontApp front, HWND window)
+    {
+        // While something is typed the focus is on the highlighted result, else in the field beside the list.
+        int list = place.Path.FindIndex(n => n.AutomationId == QuickSwitcher.ResultsId), at = list < 0 ? 1 : list + 1;
+        if (at >= place.Path.Count - 1 || c.ReadTree((IUIAutomationElement)place.Path[at].Native!) is not { } box) return null;
+        var all = new List<UiNode>();
+        void Walk(UiNode n) { if (all.Count > MaxNodes) return; all.Add(n); foreach (var child in n.Children()) Walk(child); }
+        Walk(box);
+        if (all.Where(n => n.AutomationId == QuickSwitcher.ResultsId).ToList() is not [var results]) return null;
+        var unverifiable = ConsentRead.Unverifiable(ConsentStopReason.Unverifiable);
+        // Its one field is what was searched for. With any other field this is something else, where Return might send.
+        if (all.Count > MaxNodes || all.Where(n => n.Role is "AXTextField" or "AXTextArea" or "AXSecureTextField" or "AXComboBox").ToList() is not [{ Role: "AXTextField" or "AXComboBox" } field]) return unverifiable;
+        var options = new List<UiNode>();
+        void Gather(UiNode n) { if (n.AutomationId.StartsWith(QuickSwitcher.OptionPrefix, StringComparison.Ordinal)) options.Add(n); foreach (var child in n.Children()) Gather(child); }
+        Gather(results);
+        if (place.Element.Key != field.Key && options.All(o => o.Key != place.Element.Key)) return unverifiable;
+        if (QuickSwitcher.Highlighted([.. options.Select(o => new QuickSwitcher.Option(o.AutomationId, Info(o).Label, o.Key == place.Element.Key, o.Selected))]) is not { } target) return unverifiable;
+        var fields = new List<ConsentField> { new(ConsentFieldKind.Recipient, "", target.Label, false, true, r.Salt), new(ConsentFieldKind.Other, "", field.FullValue ?? "", false, field.FullValue is not null, r.Salt) };
+        return ConsentRead.Verified(new(ConsentOperation.Open, new()
+        {
+            AppName = front.Name, AppId = front.AppId, Pid = front.Pid, WindowTitle = box.Name, WindowIdentity = $"{front.Pid}:{(nint)window}:{QuickSwitcher.ResultsId}", ElementRole = "AXRow",
+            ElementLabel = target.Label, ElementIdentifier = target.Id,
+        }, r.Salt, r.Detail, r.Payload, fields, isRisky: r.IsRisky));
     }
 
     /// <summary>What Return sends in a chat: the text in the field, to the conversation the field belongs to. The rest of the window lives on by itself (new

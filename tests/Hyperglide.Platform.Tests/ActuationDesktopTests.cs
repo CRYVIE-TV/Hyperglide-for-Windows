@@ -287,6 +287,84 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         live.Delegate.Failures.Clear();
     }, "chat");
 
+    /// <summary>Ctrl+K, a name, Return, a message: on every monitor there is, upright ones too, with another app's window lying over it as picture in picture does.</summary>
+    [Fact] public void ItJumpsToAConversationAndWritesThereOnEveryMonitor() => With(async live =>
+    {
+        using var over = new TestWindow("color");
+        var executor = new ActionExecutor(live.Engine, new FakeOverlay(), new AppSettings(), AsDiscord.Of(live.Access), new Guarded(live.Window, new InputController(live.Clipboard, live.Access.PasteProbeAsync,
+            e => { if (Win.Pid(Win.Foreground) != live.Window.Pid) throw new NotInFront(); InputController.Send(e); }, () => Win.Cursor, k => (PInvoke.GetAsyncKeyState((int)k) & 0x8000) != 0, InputQueue.HandledAsync)), new FakeOpener()) { Delegate = live.Delegate };
+        var log = new List<string>();
+        executor.Log = log.Add;
+        async Task Do(params AgentAction[] actions)
+        {
+            live.Delegate.Prompts.Clear(); live.Delegate.Failures.Clear(); executor.TakeFeedback();
+            foreach (var a in actions) executor.Enqueue(a);
+            await executor.DrainAsync();
+            await Task.Delay(200);
+        }
+        async Task Open() { live.Window.BringToFront(); live.Window.Ask("clear"); live.Window.Ask("page focus"); await Task.Delay(300); }
+        string Did() => string.Join("; ", live.Window.Ask("log").Split((char)124).Where(l => l.StartsWith("sent") || l.StartsWith("jump")));
+        AgentAction switcher = new AgentAction.Key([new(KeyModifiers.Control, "k")]), enter = new AgentAction.Key([new(0, "return")]);
+
+        foreach (var screen in Display.All())
+        {
+            var f = screen.Frame;
+            int x = (int)f.X + 40, y = (int)f.Y + 60;
+            live.Window.Ask($"place {x} {y} 760 640");
+            over.Ask($"place {x + 300} {y + 420} 400 260 top");
+            await Open();
+            Assert.True(live.Window.IsFront);
+            output.WriteLine($"{f}: {(f.Height > f.Width ? "upright" : "wide")}");
+
+            // The question takes the front and gives it back, as the card does.
+            live.Delegate.OnPrompt = _ => { over.BringToFront(); Thread.Sleep(200); live.Window.BringToFront(); return true; };
+            await Do(switcher, new AgentAction.Type("al"), enter);
+            Assert.True(live.Delegate.Failures.Count == 0, string.Join("; ", log));
+            var prompt = Assert.Single(live.Delegate.Prompts);
+            Assert.Contains("Ala, znajomy", prompt);
+            Assert.Contains(ConsentOperation.Open.LocalizedTitle(), prompt); Assert.DoesNotContain(ConsentOperation.Send.LocalizedTitle(), prompt);
+            Assert.Equal("jump Ala", Did());
+
+            await Do(new AgentAction.Type("Hej"), enter);
+            Assert.True(live.Delegate.Failures.Count == 0, string.Join("; ", log));
+            Assert.Contains(ConsentOperation.Send.LocalizedTitle(), Assert.Single(live.Delegate.Prompts));
+            Assert.Equal("jump Ala; sent Napisz na @Ala: Hej", Did());
+        }
+
+        // Typed in one go with its Return.
+        await Open();
+        live.Delegate.OnPrompt = _ => true;
+        await Do(switcher, new AgentAction.Type("al\n"));
+        Assert.Contains("Ala, znajomy", Assert.Single(live.Delegate.Prompts));
+        Assert.Equal("jump Ala", Did());
+
+        // A yes for Ola is none for Olek, who took her place meanwhile.
+        await Open();
+        live.Delegate.OnPrompt = _ => { live.Window.Ask("page other"); Thread.Sleep(200); return true; };
+        await Do(switcher, new AgentAction.Type("ola"), enter);
+        Assert.Contains("Ola, znajomy", Assert.Single(live.Delegate.Prompts));
+        Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Changed)], live.Delegate.Failures);
+        Assert.Equal("", Did());
+
+        // Nothing found, or a second field in which Return might send: stopped without a question, as before.
+        await Open();
+        await Do(switcher, new AgentAction.Type("xyz"), enter);
+        Assert.Empty(live.Delegate.Prompts);
+        Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Unverifiable)], live.Delegate.Failures);
+        live.Window.Ask("page field");
+        await Open();
+        await Do(switcher, new AgentAction.Type("al"), enter);
+        Assert.Empty(live.Delegate.Prompts);
+        Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Unverifiable)], live.Delegate.Failures);
+        Assert.Equal("", Did());
+
+        // The log says why, and nothing of what was seen or typed.
+        Assert.Equal(3, log.Count);
+        Assert.All(log, l => { Assert.Contains("app discord", l); Assert.DoesNotContain("znajomy", l); Assert.DoesNotContain("Ala", l); Assert.DoesNotContain("Ola", l); });
+        output.WriteLine(string.Join("\n", log));
+        live.Delegate.Failures.Clear();
+    }, "chat");
+
     /// <summary>The launcher's last step, with nothing but the test app.</summary>
     [Fact] public async Task TheLauncherStartsAndActivatesApps()
     {

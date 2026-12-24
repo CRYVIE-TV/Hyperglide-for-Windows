@@ -29,6 +29,9 @@ public sealed partial class ActionExecutor : IActionExecuting
     internal FocusRules Rules { get; set; } = new();
     /// <summary>Called when an action is over, whichever way.</summary>
     internal Action? ActionEnded { get; set; }
+    /// <summary>Why something was stopped, for the log: kinds and states, never names, titles or texts.</summary>
+    public Action<string>? Log { get; set; }
+    private string? lastRead;
 
     private readonly IElementResolving resolver;
     private readonly IOverlayPresenting overlay;
@@ -173,6 +176,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         catch (StoppedException e)
         {
             var message = WithPartialText(ConsentGuard.StopMessage(e.Reason));
+            Log?.Invoke($"stopped before {action.GetType().Name.ToLowerInvariant()}: {e.Reason}, app {access.Front?.AppId ?? "?"}, last read: {lastRead ?? "none"}");
             AddFeedback(message);
             DropRest(() => drop.StartDeclined(queue.Select(q => q.Action)));
             Delegate?.ExecutorDidFail(action, message);
@@ -303,16 +307,21 @@ public sealed partial class ActionExecutor : IActionExecuting
     private async Task<Approval> RequestAsync(ConsentRequest request, CancellationToken cancel)
     {
         var read = await Now(access.CaptureAsync(request), cancel);
+        lastRead = Describe(request, read);
         if (read.Snapshot is not { } snapshot) throw new StoppedException(read.Problem ?? ConsentStopReason.Unverifiable);
         if (snapshot.IsUnverifiable) throw Unverifiable;
         await AskAsync(ConsentGuard.FormatPrompt(snapshot), cancel);
         return new(snapshot, request, access.Uptime);
     }
 
+    private static string Describe(ConsentRequest request, ConsentRead read) => $"{request.Operation} " + (read.Snapshot is not { } s ? $"unreadable ({read.Problem})"
+        : $"as {s.Operation}, {s.Target}, {(s.IsComplete ? "complete" : "cut short")}, fields {string.Join('+', s.Fields.Select(f => f.IsReadable ? f.Kind.ToString() : f.Kind + "?").Distinct())}");
+
     private async Task VerifyAsync(Approval approved, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
         var live = await Now(access.CaptureAsync(approved.Request with { Salt = approved.Snapshot.Salt }), cancel);
+        lastRead = "again, " + Describe(approved.Request, live);
         if (ConsentGuard.Verify(approved.Snapshot, live, approved.At, access.Uptime, ApprovalWindow) is { } reason) throw new StoppedException(reason);
     }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.1
+
+- Fixed: in Discord, Return in the Ctrl+K list always stopped the task ("could not verify the target"), because it was taken for sending a message. It now asks to open the highlighted conversation by its name, and still stops when that changes or isn’t certain.
+- The log says why something was stopped, without names, titles or texts.
+- Tests with two monitors, one of them upright, for Discord and for the sphere.
+
 ## 0.18.0
 
 - The sphere has a real eye: an iris with a pupil, glowing rings and depth, on an eyeball that turns as a whole.

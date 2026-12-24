@@ -133,6 +133,26 @@ public class SphereProcessTests
         await Until(() => at.LastOrDefault() is { } m && new RectD(m.X!.Value, m.Y!.Value, m.Side!.Value, m.Side.Value) == wanted);
     }
 
+    /// <summary>The real program, on each monitor this PC has, and back again.</summary>
+    [Fact]
+    public async Task He_goes_to_every_monitor_and_tells_the_same_place()
+    {
+        var at = new System.Collections.Concurrent.ConcurrentQueue<AvatarMessage>();
+        using var sphere = new SphereProcess(Real);
+        sphere.Received += m => { if (m.Kind == "at") at.Enqueue(m); };
+        sphere.Send(new() { Kind = "look", Visible = false, Side = 200, X = 0.5, Y = 0.5 });
+        sphere.Want(true);
+        var screens = SpherePlace.Screens();
+        foreach (var screen in screens.Concat(screens.Reverse()))
+            foreach (var (x, y) in new[] { (0.0, 0.0), (0.4, 0.6), (1, 1) })
+            {
+                sphere.Send(new() { Kind = "look", Visible = false, Side = 200, X = x, Y = y, Screen = screen.Name });
+                var wanted = SpherePlace.Now(200, x, y, screen.Name)!.Value;
+                Assert.True(wanted.MinX >= screen.Left && wanted.MaxX <= screen.Right && wanted.MinY >= screen.Top && wanted.MaxY <= screen.Bottom);
+                await Until(() => at.LastOrDefault() is { } m && new RectD(m.X!.Value, m.Y!.Value, m.Side!.Value, m.Side.Value) == wanted);
+            }
+    }
+
     [Fact]
     public async Task Without_the_program_nothing_happens()
     {

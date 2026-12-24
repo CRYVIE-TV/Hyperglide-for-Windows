@@ -38,6 +38,7 @@ static class Program
         app.Run(window);
     }
 
+    [DllImport("user32.dll")] static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
     static void Say(string s) { Console.Out.WriteLine(s); Console.Out.Flush(); }
 
     static string Answer(string line)
@@ -55,6 +56,10 @@ static class Program
             case "hang": Say("ok"); Thread.Sleep(int.Parse(rest)); return "done";
             case "dialog": window.Dispatcher.BeginInvoke(Dialog); return "ok";
             case "page": web!.Focus(); web.CoreWebView2.PostWebMessageAsString(rest); return "ok";
+            case "place": // left top width height, in pixels of the screen; "top": over every other window, like picture in picture.
+                var to = rest.Split(' ');
+                SetWindowPos(new WindowInteropHelper(window).Handle, to.Contains("top") ? -1 : -2, int.Parse(to[0]), int.Parse(to[1]), int.Parse(to[2]), int.Parse(to[3]), 0x10);
+                return "ok";
             case "webready": return web?.CoreWebView2 is not null && loaded ? "yes" : "no";
             default: return "?";
         }
@@ -109,12 +114,27 @@ static class Program
     const string Chat = """
         <!doctype html><title>(1) @Ala - Discord</title><div role=textbox tabindex=0></div><input aria-label="Szukaj"><ul id=list style="height:260px;overflow:auto"></ul><p id=typing></p>
         <div id=to role=textbox contenteditable=true aria-multiline=true aria-label="Napisz na @Ala" style="border:1px solid;min-height:30px"></div>
+        <div id=qs role=dialog aria-modal=true aria-label="Szybki przełącznik" style="display:none;position:fixed;left:40px;top:80px;background:#fff;border:1px solid;padding:8px">
+        <input id=seek role=combobox aria-expanded=true aria-controls=qs-results-listbox aria-label="Szybki przełącznik"><ul id=qs-results-listbox role=listbox aria-label="Wyniki"></ul></div>
         <script>
         for (let i = 0; i < 900; i++) list.insertAdjacentHTML("beforeend", `<li><h3>Ala</h3><span>12:${i}</span><div>Wiadomość ${i} za ${i} zł</div></li>`);
         let n = 0;
         setInterval(() => { n++; typing.textContent = `Ala pisze ${n}`; document.title = `(${n}) @Ala - Discord`; list.insertAdjacentHTML("beforeend", `<li>Nowa ${n}</li>`); }, 40);
         to.addEventListener("keydown", e => { if (e.key !== "Enter") return; e.preventDefault(); chrome.webview.postMessage(`sent ${to.getAttribute("aria-label")}: ${to.textContent}`); to.textContent = ""; });
-        chrome.webview.addEventListener("message", e => { if (e.data === "bob") to.setAttribute("aria-label", "Napisz na @Bob"); else if (e.data === "more") to.textContent += " i jeszcze"; else to.focus(); });
+        const results = document.getElementById("qs-results-listbox");
+        function hits(names) {
+            results.innerHTML = names.map((x, i) => `<li role=option id=qs-option-${i} aria-selected=${i === 0}>${x}, znajomy</li>`).join("");
+            if (names.length) seek.setAttribute("aria-activedescendant", "qs-option-0"); else seek.removeAttribute("aria-activedescendant");
+        }
+        document.addEventListener("keydown", e => { if (!e.ctrlKey || e.key !== "k") return; e.preventDefault(); qs.style.display = "block"; seek.value = ""; hits([]); seek.focus(); });
+        seek.addEventListener("input", () => hits(seek.value ? ["Ola", "Ala", "Olek"].filter(x => x.toLowerCase().startsWith(seek.value.toLowerCase())) : []));
+        seek.addEventListener("keydown", e => {
+            if (e.key !== "Enter" || !results.firstChild) return;
+            e.preventDefault();
+            const who = results.firstChild.textContent.split(",")[0];
+            chrome.webview.postMessage(`jump ${who}`); qs.style.display = "none"; to.setAttribute("aria-label", `Napisz na @${who}`); to.focus();
+        });
+        chrome.webview.addEventListener("message", e => { if (e.data === "other") hits(["Olek"]); else if (e.data === "field") qs.insertAdjacentHTML("beforeend", "<input aria-label=Komentarz>"); else if (e.data === "bob") to.setAttribute("aria-label", "Napisz na @Bob"); else if (e.data === "more") to.textContent += " i jeszcze"; else to.focus(); });
         </script>
         """;
 

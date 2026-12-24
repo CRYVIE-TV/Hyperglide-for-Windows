@@ -461,3 +461,85 @@ public class PictureTests
         Assert.True(Different(pictures[AvatarMood.Phone], renderer.Picture(Shown(AvatarMood.Phone))) > 100);
     }
 }
+
+/// <summary>A wide main screen and an upright one on its right that begins higher and ends lower.</summary>
+public class TwoScreensTests
+{
+    private static readonly SpherePlace.Screen Wide = new("A", 0, 0, 2560, 1440, 1, true), Upright = new("B", 2560, -667, 4000, 1893, 1, false), Dense = Upright with { Scale = 1.5 };
+
+    public static TheoryData<string, double, double> Places()
+    {
+        var all = new TheoryData<string, double, double>();
+        foreach (var name in new[] { "A", "B", "dense" }) foreach (double x in new[] { 0, 0.3, 1 }) foreach (double y in new[] { 0, 0.5, 1 }) all.Add(name, x, y);
+        return all;
+    }
+    private static SpherePlace.Screen Named(string name) => name == "A" ? Wide : name == "B" ? Upright : Dense;
+
+    [Theory] [MemberData(nameof(Places))]
+    public void His_eye_meets_the_mouse_on_either_screen_wherever_he_is(string name, double x, double y)
+    {
+        var screen = Named(name);
+        int side = SpherePlace.Side(screen, 300);
+        var (left, top) = SpherePlace.Corner(screen, side, x, y, false);
+        var window = new RectD(left, top, side, side);
+        var orb = new Orb { Stays = true };
+        double now = 0;
+        // From one screen to the other and over the edge between them, where the mouse jumps from one height to another.
+        foreach (var (mx, my) in new[] { (5, 5), (2559, 700), (2560, 700), (3999, -667), (2560, 1892), (3280, 600), (0, 1439) })
+        {
+            var (right, up) = Overlay.FromMiddle(mx, my, window);
+            orb.Follow(right, up, side);
+            OrbValues v = default;
+            float before = float.NaN;
+            for (int i = 0; i < 40; i++, now += 1 / 60.0)
+            {
+                v = orb.Step(now, side, side);
+                Assert.True(float.IsFinite(v.LookX + v.LookY + v.EyeX + v.EyeY) && v.EyeX * v.EyeX + v.EyeY * v.EyeY < 0.95);
+                if (!float.IsNaN(before)) Assert.True(Math.Abs(v.LookX - before) < 0.6); // Quick, but never a jump.
+                before = v.LookX;
+            }
+            Assert.Equal(0, Math.Atan2(v.LookY, v.LookX) - Math.Atan2(up, right), 2);
+        }
+    }
+
+    [Theory] [MemberData(nameof(Places))]
+    public void He_stays_whole_on_his_screen_also_when_he_steps_aside(string name, double x, double y)
+    {
+        var screen = Named(name);
+        int side = SpherePlace.Side(screen, 300);
+        foreach (bool aside in new[] { false, true })
+        {
+            var (left, top) = SpherePlace.Corner(screen, side, x, y, aside);
+            Assert.True(left >= screen.Left && top >= screen.Top && left + side <= screen.Right && top + side <= screen.Bottom);
+        }
+        Assert.NotEqual(SpherePlace.Corner(screen, side, x, y, false), SpherePlace.Corner(screen, side, x, y, true));
+    }
+
+    [Fact]
+    public void Let_go_on_either_side_of_the_edge_he_belongs_to_that_screen()
+    {
+        Assert.Equal("A", SpherePlace.Share([Wide, Upright], 2559, 700)!.Value.Screen);
+        Assert.Equal("B", SpherePlace.Share([Wide, Upright], 2560, 700)!.Value.Screen);
+        Assert.Equal("B", SpherePlace.Share([Wide, Upright], 3000, -600)!.Value.Screen); // Above the top of the main screen.
+        foreach (var (px, py) in new[] { (3000.0, -300.0), (3600, 1500), (400, 900) })
+        {
+            var at = SpherePlace.Share([Wide, Upright], px, py)!.Value;
+            var (left, top) = SpherePlace.Corner(at.Screen == "A" ? Wide : Upright, 300, at.X, at.Y, false);
+            Assert.True(Math.Abs(left + 150 - px) <= 1 && Math.Abs(top + 150 - py) <= 1);
+        }
+    }
+
+    [Fact]
+    public void A_click_of_his_own_on_the_other_screen_turns_him_there()
+    {
+        var (left, top) = SpherePlace.Corner(Wide, 300, null, null, false);
+        var (right, up) = Overlay.FromMiddle(3300, -400, new(left, top, 300, 300));
+        var orb = new Orb { Stays = true };
+        orb.SetMood(AvatarMood.Working, 0);
+        orb.Follow(-1000, -100, 300);
+        orb.LookAt(right, up, 300, 0);
+        OrbValues v = default;
+        for (double t = 0; t < 1; t += 1 / 60.0) v = orb.Step(t, 300, 300);
+        Assert.True(v.LookX > 0.4 && v.LookY > 0.4);
+    }
+}

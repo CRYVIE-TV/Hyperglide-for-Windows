@@ -8,7 +8,7 @@ public class SphereDockTests
     public static TheoryData<double, double, double, double, double> Places()
     {
         var all = new TheoryData<double, double, double, double, double>();
-        foreach (var (w, h, scale) in new[] { (2560.0, 1392.0, 1.0), (1920, 1040, 1), (3840, 2088, 1.5), (1080, 1872, 1), (1366, 720, 1), (1920, 1032, 2) })
+        foreach (var (w, h, scale) in new[] { (2560.0, 1392.0, 1.0), (1920, 1040, 1), (3840, 2088, 1.5), (1080, 1872, 1), (1440, 2560, 1), (2160, 3840, 1.5), (1366, 720, 1), (1920, 1032, 2) })
             foreach (double x in new[] { 0.0, 0.2, 0.5, 0.8, 1 })
                 foreach (double y in new[] { 0.0, 0.3, 0.5, 0.7, 1 })
                     all.Add(w, h, scale, x, y);

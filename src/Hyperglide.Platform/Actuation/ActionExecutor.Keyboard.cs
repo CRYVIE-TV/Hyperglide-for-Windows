@@ -342,7 +342,7 @@ public sealed partial class ActionExecutor
         if (!ShouldConfirm(new AgentAction.Key([combo]), risky)) return;
         await VerifyForKeysAsync(await RequestAsync(new(question?.Operation ?? (sends ? ConsentOperation.Send : ConsentOperation.Shortcut), $"key:{key}|\n", risky)
         {
-            Detail = L10n.Format("risk.consent.shortcut_key", combo.WindowsName()), TypedText = "\n", TypedTextIsSensitive = sensitiveField, IsKeyAction = true, KeyName = key,
+            Detail = L10n.Format("risk.consent.shortcut_key", combo.WindowsName()), TypedText = "\n", TypedTextIsSensitive = sensitiveField, IsKeyAction = true, KeyName = key, IsPlainReturn = true,
         }, cancel), cancel);
     }
 
@@ -403,6 +403,7 @@ public sealed partial class ActionExecutor
             {
                 // The character itself may be part of a secret: then the question names only the app.
                 Detail = kindUnknown && combo.TypesCharacter() ? L10n.Format("risk.consent.type_into", app) : L10n.Format("risk.consent.shortcut_key", combo.WindowsName()), IsKeyAction = true, KeyName = combo.Key,
+                IsPlainReturn = combo.Modifiers == 0 && combo.IsReturn(),
             }, cancel);
             isBound = true;
             await VerifyForKeysAsync(approved, cancel);

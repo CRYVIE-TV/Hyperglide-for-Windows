@@ -74,7 +74,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
 
         perception = new PerceptionEngine(settings, tracker);
         overlay = new Overlay(settings, studio);
-        executor = new ActionExecutor(perception, overlay, settings, tracker);
+        executor = new ActionExecutor(perception, overlay, settings, tracker) { Log = AppLog.Write };
         panel = new CommandPanel(settings, models, studio, barPreferences) { Delegate = this };
 
         voiceModels = new VoiceModelStore(settings);

@@ -63,6 +63,8 @@ internal sealed record ConsentRequest(ConsentOperation Operation, string Payload
     public FrontApp? ExpectedApp { get; init; }
     public bool IsKeyAction { get; init; }
     public string? KeyName { get; init; }
+    /// <summary>Return without modifiers: in a list it opens what is highlighted.</summary>
+    public bool IsPlainReturn { get; init; }
     public bool AllowMissingWindow { get; init; }
 }
 
