@@ -223,6 +223,62 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         live.Delegate.Failures.Clear();
     }, "web");
 
+    /// <summary>"Send message to Ala" on a profile opens the place to write. It was judged as sending, found no text and stopped every time.</summary>
+    [Fact] public void ASendButtonOnAProfileAsksAndIsPressed() => With(async live =>
+    {
+        const string Message = "Wyślij wiadomość do Ala Testowa", Invite = "Wyślij zaproszenie do Ala Testowa";
+        string Pressed() => string.Join("; ", live.Window.Ask("log").Split((char)124).Where(l => l.StartsWith("pressed")));
+        async Task Click(string label)
+        {
+            // Whoever uses the PC meanwhile brings other windows to the front; then nothing was pressed, and it is tried again.
+            for (int i = 0; i < 5; i++)
+            {
+                live.Delegate.Prompts.Clear(); live.Delegate.Failures.Clear(); live.Window.Ask("clear"); live.Executor.TakeFeedback();
+                await live.Run(new AgentAction.Click(await live.On(label)));
+                await Task.Delay(150);
+                output.WriteLine($"{label}: {live.Delegate.Prompts.Count} asked, {string.Join(" / ", live.Delegate.Failures)}");
+                // "Changed" without a question: another window came to the front before anything was asked.
+                bool disturbed = live.Delegate.Failures.Any(f => f.StartsWith(nameof(NotInFront))) || live.Delegate.Prompts.Count == 0 && live.Delegate.Failures is [var only] && only == ConsentGuard.StopMessage(ConsentStopReason.Changed);
+                if (!disturbed) return;
+            }
+        }
+        live.Delegate.OnPrompt = _ => true;
+        foreach (var (label, id) in new[] { (Message, "link"), (Invite, "invite") })
+        {
+            await Click(label);
+            Assert.Empty(live.Delegate.Failures);
+            var prompt = Assert.Single(live.Delegate.Prompts);
+            Assert.Contains(label, prompt); Assert.Contains(L10n.Tr("risk.consent.no_text"), prompt); Assert.DoesNotContain("zł", prompt);
+            Assert.Equal("pressed " + id, Pressed());
+        }
+        live.Delegate.OnPrompt = _ => false;
+        await Click(Message);
+        Assert.Single(live.Delegate.Prompts);
+        Assert.Equal("", Pressed());
+
+        // Approved for Ala with nothing written: not for Bob, and not with a text that appeared meanwhile.
+        live.Delegate.OnPrompt = _ => { live.Window.Ask("page draft"); Thread.Sleep(200); return true; };
+        await Click(Message);
+        Assert.True(ConsentGuard.IsConsentStop(Assert.Single(live.Delegate.Failures)));
+        Assert.Equal("", Pressed());
+
+        // With a text on the page the click could send it, and nobody can say to whom: stopped as before. So is a bare "Send".
+        live.Delegate.OnPrompt = _ => true;
+        await Click(Message);
+        Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Unverifiable)], live.Delegate.Failures);
+        Assert.Empty(live.Delegate.Prompts);
+        live.Window.Ask("page empty"); await Task.Delay(200);
+        await Click("Wyślij");
+        Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Unverifiable)], live.Delegate.Failures);
+        Assert.Equal("", Pressed());
+
+        live.Delegate.OnPrompt = _ => { live.Window.Ask("page bob"); Thread.Sleep(200); return true; };
+        await Click(Message);
+        Assert.Single(live.Delegate.Failures);
+        Assert.Equal("", Pressed());
+        live.Delegate.Failures.Clear();
+    }, "profile");
+
     // ---- Sending in a chat. The window only looks like Discord: nothing leaves it.
 
     /// <summary>The real accessibility reads, but the test app says it is Discord.</summary>

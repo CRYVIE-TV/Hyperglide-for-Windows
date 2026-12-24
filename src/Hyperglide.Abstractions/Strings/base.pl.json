@@ -1359,6 +1359,7 @@
  "risk.consent.type_into": "Wpisz do {0}",
  "risk.consent.set_value": "Zastąp tekst w {0}",
  "risk.consent.shortcut_key": "Skrót {0}",
+ "risk.consent.no_text": "Nie widzę wpisanej treści. Kliknięcie otworzy okno pisania albo od razu coś wyśle.",
  "risk.consent.unnamed_element": "element bez nazwy",
  "risk.consent.unnamed_window": "okno bez nazwy",
  "bar.confirm.one_time_badge": "Jednorazowa zgoda",

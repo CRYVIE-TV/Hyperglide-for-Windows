@@ -420,6 +420,8 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
             if (r.Operation == ConsentOperation.Send && element?.Role is "AXTextArea" or "AXTextField" && element.Subrole != "AXSearchField" && place?.Surface is null && surface.Key == tree.Key
                 && FindDialog(tree) is null && RiskGate.IsMessagingApp(front.AppId, front.Name) && ChatSend(element, r, front, title, identity) is { } chat) return ConsentRead.Verified(chat);
             if (r is { Operation: ConsentOperation.Send, IsPlainReturn: true } && QuickSwitcher.Knows(front.AppId) && place is not null && Jump(c, place, r, front, window) is { } jump) return jump;
+            if (!r.IsKeyAction && element is not null && place is not null && SendStart.Could(r.Operation, element.Role, Info(element).Label)
+                && Start(c, place, surface, r, front, title, identity) is { } start) return ConsentRead.Verified(start);
             var seen = new HashSet<string>();
             complete = Collect(tree, r.Salt, fields, texts, seen);
             // Fields that are scrolled out of view, such as the recipient of a long letter.
@@ -473,6 +475,32 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
             AppName = front.Name, AppId = front.AppId, Pid = front.Pid, WindowTitle = box.Name, WindowIdentity = $"{front.Pid}:{(nint)window}:{QuickSwitcher.ResultsId}", ElementRole = "AXRow",
             ElementLabel = target.Label, ElementIdentifier = target.Id,
         }, r.Salt, r.Detail, r.Payload, fields, isRisky: r.IsRisky));
+    }
+
+    /// <summary>A click on "Send message to Ala" and the like while nothing is written: the approval is about this very button, in this window or dialog. The rest of
+    /// the page lives on by itself. Null: there is a text, or it isn't certain that there is none.</summary>
+    private static ConsentSnapshot? Start(UiaClient c, Place place, UiNode surface, ConsentRequest r, FrontApp front, string title, string identity)
+    {
+        var element = place.Element;
+        bool isLink = element.Role == "AXLink";
+        // In a browser the whole page counts, but not the address bar around it.
+        var root = place.Path.LastOrDefault(n => n.Role == "AXWebArea") ?? place.Path[^1];
+        if (c.TryFind((IUIAutomationElement)root.Native!, UIA_ControlTypeIds.UIA_EditControlTypeId, UIA_ControlTypeIds.UIA_ComboBoxControlTypeId) is not { } inputs) return null;
+        var fields = new List<ConsentField>();
+        foreach (var n in inputs)
+        {
+            var label = Info(n).Label;
+            var value = n.Role == "AXComboBox" ? n.FullValue ?? "" : n.FullValue ?? UiaClient.Try(() => UiaText.Visible((IUIAutomationElement)n.Native!, MaxText));
+            if (SendStart.IsDraft(n.Role, n.Subrole, label, value, isLink)) return null;
+            // Who an invitation goes to, for example.
+            if (!isLink && ChatField.HasText(value) && ConsentGuard.ClassifyField(label, n.Role, n.Subrole).Kind == ConsentFieldKind.Recipient) fields.Add(new(ConsentFieldKind.Recipient, label, value, false, true, r.Salt));
+        }
+        var dialog = place.Surface is null ? null : Text(c, surface);
+        return new(ConsentOperation.Click, new()
+        {
+            AppName = front.Name, AppId = front.AppId, Pid = front.Pid, WindowTitle = ChatField.Title(title), WindowIdentity = identity, ElementRole = element.Role, ElementId = r.ElementId,
+            ElementLabel = Info(element).Label, ElementIdentifier = element.AutomationId, ElementIdentityKey = $"{front.Pid}:{element.Key}:{element.AutomationId}",
+        }, r.Salt, L10n.Tr("risk.consent.no_text"), r.Payload, fields, dialog is null ? null : RiskGate.Warning(dialog), dialog, isRisky: r.IsRisky);
     }
 
     /// <summary>What Return sends in a chat: the text in the field, to the conversation the field belongs to. The rest of the window lives on by itself (new

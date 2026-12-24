@@ -182,6 +182,40 @@ public sealed class ActionExecutorConsentTests
         Assert.Equal([Unverifiable], rig.Delegate.Failures);
     });
 
+    /// <summary>A page that is still loading: read again before giving up, before the question and after it.</summary>
+    [Fact] public void ATargetThatCanBeReadAMomentLaterIsAskedAboutAndClicked() => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        double clearAt = 0.5;
+        rig.Access.OnCapture = r => rig.Access.Clock >= clearAt ? rig.Access.Form.Read(r) : (rig.Access.Form with { Readable = false }).Read(r);
+        clearAt += rig.Access.Clock;
+        rig.Delegate.OnPrompt = _ => { clearAt = rig.Access.Clock + 0.5; return true; };
+        await rig.Run(ClickOn(9));
+        Assert.Single(rig.Delegate.Prompts);
+        Assert.Single(rig.Input.Clicks);
+        Assert.Empty(rig.Delegate.Failures);
+    });
+
+    /// <summary>The target went away: the model looks again and finds it anew. Nothing is clicked, and it doesn't go on forever.</summary>
+    [Fact] public void ATargetThatIsGoneIsLookedForAgainAndThenItStops() => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Resolver.Native[9] = new object();
+        rig.Access.Identity = new("AXButton", "Wyślij", true);
+        rig.Access.OnCapture = _ => ConsentRead.Unverifiable(ConsentStopReason.Unverifiable);
+        for (int i = 0; i < ActionExecutor.LooksAgain; i++)
+        {
+            await rig.Run(ClickOn(9));
+            Assert.EndsWith("look again", rig.Delegate.Failures[^1]);
+            Assert.False(ConsentGuard.IsConsentStop(rig.Delegate.Failures[^1]));
+            rig.Executor.TakeFeedback();
+        }
+        await rig.Run(ClickOn(9));
+        Assert.Equal(Unverifiable, rig.Delegate.Failures[^1]);
+        Assert.Empty(rig.Delegate.Prompts);
+        Assert.Empty(rig.Input.Clicks);
+    });
+
     [Fact] public void AnExpiredApprovalStops() => Pump.Run(async () =>
     {
         var rig = new Rig();

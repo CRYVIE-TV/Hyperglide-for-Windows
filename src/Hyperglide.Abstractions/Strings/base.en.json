@@ -1359,6 +1359,7 @@
  "risk.consent.type_into": "Type into {0}",
  "risk.consent.set_value": "Replace text in {0}",
  "risk.consent.shortcut_key": "Shortcut {0}",
+ "risk.consent.no_text": "No text found. The click opens a place to write, or sends something right away.",
  "risk.consent.unnamed_element": "unnamed element",
  "risk.consent.unnamed_window": "unnamed window",
  "bar.confirm.one_time_badge": "One-time approval",

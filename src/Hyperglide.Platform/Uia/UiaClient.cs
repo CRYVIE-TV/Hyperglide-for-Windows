@@ -64,8 +64,10 @@ internal sealed class UiaClient
     /// <summary>The parent in the control view, read whole; null at the desktop.</summary>
     public UiNode? ParentNode(IUIAutomationElement e) => Try(() => Automation.ControlViewWalker.GetParentElementBuildCache(e, one)) is { } p ? Node(p, null, false) : null;
     /// <summary>Every descendant of one of these control types, on screen or not.</summary>
-    public List<UiNode> Find(IUIAutomationElement e, params int[] controlTypes) =>
-        Children(Try(() => e.FindAllBuildCache(TreeScope.TreeScope_Descendants, controlTypes.Select(t => Automation.CreatePropertyCondition(P.UIA_ControlTypePropertyId, t)).Aggregate(Automation.CreateOrCondition), one)), null, false);
+    public List<UiNode> Find(IUIAutomationElement e, params int[] controlTypes) => TryFind(e, controlTypes) ?? [];
+    /// <summary>Null when the app didn't answer properly, which is not the same as finding nothing.</summary>
+    public List<UiNode>? TryFind(IUIAutomationElement e, params int[] controlTypes) =>
+        Try(() => e.FindAllBuildCache(TreeScope.TreeScope_Descendants, controlTypes.Select(t => Automation.CreatePropertyCondition(P.UIA_ControlTypePropertyId, t)).Aggregate(Automation.CreateOrCondition), one)) is { } found ? Children(found, null, false) : null;
     public static string Key(IUIAutomationElement e) => Try(() => e.GetRuntimeId() is int[] id ? string.Join('.', id) : null) ?? "";
     public bool Same(IUIAutomationElement a, IUIAutomationElement b) => Try<object>(() => Automation.CompareElements(a, b) != 0) is true;
 

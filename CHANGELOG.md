@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.2
+
+- Fixed: buttons and links such as “Send message to Ala” on a profile, “Reply” or “Add a comment” always stopped the task (“could not verify the target”). They were judged as sending, but nothing is written yet. Hyperglide now asks to click that very button and says that it found no text. With a text on the page, or one it can’t read, the check is as strict as before.
+- When a target can’t be read, it is read again for about a second before the task stops. A target that went away is looked for again, twice at most, as long as nothing was asked or done.
+
 ## 0.18.1
 
 - Fixed: in Discord, Return in the Ctrl+K list always stopped the task ("could not verify the target"), because it was taken for sending a message. It now asks to open the highlighted conversation by its name, and still stops when that changes or isn’t certain.

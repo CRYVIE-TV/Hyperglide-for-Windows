@@ -23,7 +23,7 @@ static class Program
     {
         var app = new Application();
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly; // Hardware rendering sometimes shows blank windows on the PC this was written on.
-        window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("chat") ? Web(Chat) : args.Contains("web") ? Web() : args.Contains("color") ? Color() : Form() };
+        window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("chat") ? Web(Chat) : args.Contains("profile") ? Web(Profile) : args.Contains("web") ? Web() : args.Contains("color") ? Color() : Form() };
         window.SourceInitialized += (_, _) => Say("handle " + new WindowInteropHelper(window).Handle);
         window.PreviewKeyDown += (_, e) => Log.Add("key " + (e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key));
         window.MouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
@@ -109,6 +109,17 @@ static class Program
     }
 
     static bool loaded;
+    /// <summary>Behaves like a profile on LinkedIn: buttons named like sending that only open the place to write, a search field with a text in it, and a page that changes all the time.</summary>
+    const string Profile = """
+        <!doctype html><title>(1) Ala Testowa</title><input role=combobox aria-label="Szukaj" value="ala"><h1>Ala Testowa</h1>
+        <a id=link href="#" role=link aria-label="Wyślij wiadomość do Ala Testowa">Wiadomość</a> <button id=invite aria-label="Wyślij zaproszenie do Ala Testowa">Zaproś</button> <button id=send>Wyślij</button>
+        <div id=box role=textbox contenteditable=true aria-multiline=true aria-label="Napisz wiadomość" style="border:1px solid;min-height:30px"></div><p id=live></p>
+        <script>
+        let n = 0; setInterval(() => { n++; live.textContent = `${n} zł, wpis ${n}`; document.title = `(${n}) Ala Testowa`; }, 40);
+        for (const b of [link, invite, send]) b.addEventListener("click", e => { e.preventDefault(); chrome.webview.postMessage("pressed " + b.id); });
+        chrome.webview.addEventListener("message", e => { if (e.data === "draft") box.textContent = "Tajne"; else if (e.data === "empty") box.textContent = ""; else if (e.data === "bob") link.setAttribute("aria-label", "Wyślij wiadomość do Bob"); });
+        </script>
+        """;
     /// <summary>Behaves like Discord: a long list, clocks and "is typing" that change all the time, a count in the title, a nameless field, and a field whose
     /// name says who gets the message. What Return sends goes to the log only.</summary>
     const string Chat = """

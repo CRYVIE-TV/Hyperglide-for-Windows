@@ -11,12 +11,14 @@ namespace Hyperglide.Platform;
 public sealed partial class ActionExecutor : IActionExecuting
 {
     /// <summary>Seconds an approval stays valid.</summary>
-    internal const double ApprovalWindow = 15, FocusReturnTimeout = 1.5;
+    internal const double ApprovalWindow = 15, FocusReturnTimeout = 1.5, ReadAgainTimeout = 1.2;
+    /// <summary>How often in a row the model may look again for a target that can't be read.</summary>
+    internal const int LooksAgain = 2;
     private const int MaxFeedback = 20, MaxWait = 15_000;
     /// <summary>Half the side of the square drawn around a point target.</summary>
     private const double PointRadius = 22;
     private static readonly TimeSpan ClickSettle = Ms(35), KeySettle = Ms(15), TypeSettle = Ms(10), FocusSettle = Ms(40), PassThroughSettle = Ms(15),
-        FocusPoll = Ms(15), LandPoll = Ms(25), KeyboardPoll = Ms(25);
+        FocusPoll = Ms(15), ReadAgainPoll = Ms(150), LandPoll = Ms(25), KeyboardPoll = Ms(25);
     /// <summary>Longest waits, in seconds: for the focus to move after Tab or Return, for it to land on a clicked field, for an opened app to come to the front.</summary>
     private const double FocusMoveTimeout = 0.25, LandTimeout = 0.25, KeyboardTimeout = 0.5;
     private static TimeSpan Ms(int n) => TimeSpan.FromMilliseconds(n);
@@ -32,6 +34,8 @@ public sealed partial class ActionExecutor : IActionExecuting
     /// <summary>Why something was stopped, for the log: kinds and states, never names, titles or texts.</summary>
     public Action<string>? Log { get; set; }
     private string? lastRead;
+    /// <summary>Targets in a row that couldn't be read at all before a question.</summary>
+    private int unreadTargets;
 
     private readonly IElementResolving resolver;
     private readonly IOverlayPresenting overlay;
@@ -306,12 +310,30 @@ public sealed partial class ActionExecutor : IActionExecuting
     /// <summary>Reads the live target and fields, stops when they can't be verified, and asks the user once.</summary>
     private async Task<Approval> RequestAsync(ConsentRequest request, CancellationToken cancel)
     {
-        var read = await Now(access.CaptureAsync(request), cancel);
+        var read = await ReadAgainAsync(request, cancel);
         lastRead = Describe(request, read);
-        if (read.Snapshot is not { } snapshot) throw new StoppedException(read.Problem ?? ConsentStopReason.Unverifiable);
+        if (read.Snapshot is not { } snapshot)
+        {
+            // Pages replace their elements while they load. Nothing was asked or done yet, so the model may look again and find the target anew, but not forever.
+            if (read.Problem is null or ConsentStopReason.Unverifiable && request.ElementId is { } id && request.Element is not null && unreadTargets++ < LooksAgain)
+                throw new FailedException($"#{id} can't be read any more; look again");
+            throw new StoppedException(read.Problem ?? ConsentStopReason.Unverifiable);
+        }
         if (snapshot.IsUnverifiable) throw Unverifiable;
+        unreadTargets = 0;
         await AskAsync(ConsentGuard.FormatPrompt(snapshot), cancel);
         return new(snapshot, request, access.Uptime);
+    }
+
+    /// <summary>Reads until the target can be verified or the time is up. What was read last counts, with every check.</summary>
+    private async Task<ConsentRead> ReadAgainAsync(ConsentRequest request, CancellationToken cancel)
+    {
+        for (double deadline = access.Uptime + ReadAgainTimeout; ; await SettleAsync(ReadAgainPoll, cancel))
+        {
+            var read = await Now(access.CaptureAsync(request), cancel);
+            bool unclear = read.Snapshot is { } s ? s.IsUnverifiable : read.Problem is null or ConsentStopReason.Unverifiable;
+            if (!unclear || access.Uptime >= deadline) return read;
+        }
     }
 
     private static string Describe(ConsentRequest request, ConsentRead read) => $"{request.Operation} " + (read.Snapshot is not { } s ? $"unreadable ({read.Problem})"
@@ -320,7 +342,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     private async Task VerifyAsync(Approval approved, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
-        var live = await Now(access.CaptureAsync(approved.Request with { Salt = approved.Snapshot.Salt }), cancel);
+        var live = await ReadAgainAsync(approved.Request with { Salt = approved.Snapshot.Salt }, cancel);
         lastRead = "again, " + Describe(approved.Request, live);
         if (ConsentGuard.Verify(approved.Snapshot, live, approved.At, access.Uptime, ApprovalWindow) is { } reason) throw new StoppedException(reason);
     }
