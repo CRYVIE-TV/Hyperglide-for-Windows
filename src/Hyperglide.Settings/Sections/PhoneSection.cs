@@ -87,9 +87,21 @@ internal sealed class PhoneSection : Section
             l.ToggleRow(() => L10n.Tr("settings.alerts.toggle"), () => Settings.PhoneAlerts, on => { Settings.PhoneAlerts = on; Refresh(); }, "alerts.on", () => L10n.Tr("settings.alerts.detail")),
             l.Row(() => L10n.Tr("settings.alerts.quiet"), Ui.Line(8, l.Combo(Hours, () => Settings.QuietFrom, h => Settings.QuietFrom = h, "alerts.from", 95), Ui.Text("–"), l.Combo(Hours, () => Settings.QuietTo, h => Settings.QuietTo = h, "alerts.to", 95)), () => L10n.Tr("settings.alerts.quiet_detail")),
             l.ToggleRow(() => L10n.Tr("settings.alerts.summary"), () => Settings.SpeakSummary, on => Settings.SpeakSummary = on, "alerts.summary", () => L10n.Tr("settings.alerts.summary_detail")),
+            l.Slot(() => (Settings.PhoneAlerts, L10n.Language), i => !Settings.PhoneAlerts ? null : Ui.Stack(
+                i.Row(() => L10n.Tr("settings.alerts.issue"), i.Field(() => Settings.WatchedIssue, v => { Settings.WatchedIssue = v.Trim(); Refresh(); }, "alerts.issue", () => "github.com/…/issues/1", width: 250), () => L10n.Tr("settings.alerts.issue_detail")),
+                i.Slot(() => (Settings.WatchedIssue, Settings.WatchedIssueState), m => Watched() is not { } w ? null : Ui.RowBox(m.Message(() => w.Text, () => w.Tone))))),
             phone is not { } p ? null : l.Row(() => L10n.Tr("settings.alerts.push"),
                 l.Slot(() => (p.CanNotify, L10n.Language), i => p.CanNotify ? i.Button(() => L10n.Tr("settings.alerts.push_test"), () => _ = p.TestNotificationAsync(), id: "alerts.test") : null),
                 () => L10n.Tr(p.CanNotify ? "settings.alerts.push_on" : "settings.alerts.push_off")));
+    }
+
+    private (string Text, Tone Tone)? Watched()
+    {
+        if (Settings.WatchedIssue.Length == 0) return null;
+        if (IssueLink.Of(Settings.WatchedIssue) is not { } link) return (L10n.Tr("settings.alerts.issue_wrong"), Tone.Warning);
+        return IssueSeen.Of(Settings.WatchedIssueState) is { } seen && seen.Link == link
+            ? seen.Opener.Length == 0 ? (L10n.Tr("settings.alerts.issue_missing"), Tone.Warning) : (L10n.Format("settings.alerts.issue_on", seen.Opener), Tone.Positive)
+            : (L10n.Tr("settings.alerts.issue_waiting"), Tone.Neutral);
     }
 
     private (string Text, Tone Tone) Outcome(IPhoneCalls c) => saveError.Length > 0 ? (saveError, Tone.Danger)

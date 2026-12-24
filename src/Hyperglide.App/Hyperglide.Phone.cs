@@ -12,6 +12,7 @@ internal sealed partial class Hyperglide
     private static string Notices => Path.Combine(ProductName.DataFolder, "Alerts");
     private readonly PcWatch pc = new();
     private AlertCenter alerts = null!;
+    private IssueWatch issue = null!;
     private PhoneDesk desk = null!;
     private DispatcherTimer? alertTimer;
     private int alertTicks;
@@ -31,8 +32,10 @@ internal sealed partial class Hyperglide
         })
         {
             OnReturned = Returned,
+            OnUnheard = alert => { if (!agent.Phase.IsBusy && !panel.HasPendingConfirmation) panel.Show(); panel.ShowLocalMessage(alert.Story); },
             OnCallFailed = result => panel.AgentError(L10n.Format("phone.call.failed", L10n.Tr("settings.calls.result." + result.ToString().ToLowerInvariant()))),
         };
+        issue = new(settings);
         desk = new(phone)
         {
             OnText = text => Submit(text, InputSource.Typed, commands.Targets.Target()),
@@ -89,6 +92,11 @@ internal sealed partial class Hyperglide
         if (TakeNotice("asks")) alerts.Raise(new("claude asks", AlertWay.Call, "Claude Code is waiting for your approval.", L10n.Tr("phone.alert.claude.asks.title"), L10n.Tr("phone.alert.claude.asks.body"), L10n.Tr("phone.alert.claude.asks.title") + "."));
         if (TakeNotice("idle")) alerts.Raise(new("claude idle", AlertWay.Notify, "Claude Code has finished and is waiting for you.", L10n.Tr("phone.alert.claude.idle.title"), "", L10n.Tr("phone.alert.claude.idle.title") + "."));
         if (settings.PhoneAlerts && alertTicks++ % 12 == 0) _ = LookAsync();
+        _ = LookForReplyAsync();
+    }
+    private async Task LookForReplyAsync()
+    {
+        if (await issue.LookAsync() is { } reply && !disposed) alerts.Raise(reply);
     }
     private async Task LookAsync()
     {

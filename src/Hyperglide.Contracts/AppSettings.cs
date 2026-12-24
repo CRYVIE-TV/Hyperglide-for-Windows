@@ -203,6 +203,9 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool SpeakSummary { get => Get(true); set => Put(value); }
     /// <summary>The time of a call the user asked for; empty when there is none.</summary>
     public string PlannedCallAt { get => Get(""); set => Put(value); }
+    /// <summary>The link of an issue on GitHub: a comment by anyone but who opened it rings. And what of it was seen (IssueSeen).</summary>
+    public string WatchedIssue { get => Get(""); set => Put(value); }
+    public string WatchedIssueState { get => Get(""); set => Put(value); }
     public InterfaceMode Interface { get => Get(InterfaceMode.Bar); set => Put(value); }
     /// <summary>As the interface the sphere is also there while nothing happens, unless it is told otherwise.</summary>
     public bool AvatarStays { get => Get(true); set => Put(value); }

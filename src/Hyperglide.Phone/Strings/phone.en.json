@@ -15,6 +15,8 @@
   "phone.alert.heat.title": "The graphics card is overheating",
   "phone.alert.heat.body": "It has been above 87°C for some minutes.",
   "phone.alert.test.title": "Notifications work",
+  "phone.alert.reply.title": "New reply on GitHub",
+  "phone.alert.reply.body": "{0} commented on {1}.",
   "phone.back": "While you were away:",
   "phone.call.now": "Calling you.",
   "phone.call.later": "I’ll call you at {0}.",

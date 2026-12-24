@@ -211,6 +211,17 @@ public partial class ViewTests
         await Turn(v, "alerts.on"); Assert.True(b.Settings.PhoneAlerts);
         b.Phone.CanNotify = true; b.Phone.Put(new(PhonePhase.Ready, "dom", true)); await Ui.Settle(); Lay(v, 640);
         Assert.NotNull(Find<Button>(v, "alerts.test")); Assert.DoesNotContain("settings.alerts.", Texts(v)); CheckShown(v, 640, "alerts");
+        async Task Issue(string link, string state, string key) // Never a request from here: only what is shown.
+        {
+            (b.Settings.WatchedIssue, b.Settings.WatchedIssueState) = (link, state);
+            b.Phone.Put(new(PhonePhase.Ready, "dom", true)); await Ui.Settle(); Lay(v, 640);
+            Assert.Contains(L10n.Tr(key).Split('{')[0], Texts(v)); CheckShown(v, 640, key);
+        }
+        const string Link = "https://github.com/owner/repo/issues/7";
+        await Issue("https://example.com/7", "", "settings.alerts.issue_wrong");
+        await Issue(Link, "", "settings.alerts.issue_waiting");
+        await Issue(Link, Link + "  2026-12-24T00:00:00.0000000+00:00", "settings.alerts.issue_missing");
+        await Issue(Link, Link + " owner 2026-12-24T00:00:00.0000000+00:00", "settings.alerts.issue_on");
         await Click(v, "phone.sip.forget"); Assert.Equal("", b.Calls.Password);
     });
 

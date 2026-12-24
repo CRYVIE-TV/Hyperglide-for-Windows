@@ -81,6 +81,7 @@ Moving the mouse or typing pauses a running task. You can change the global shor
 - When you give a task, the text of the window and, if needed, a screenshot go to the AI you chose.
 - Your voice is recognized on this PC.
 - API keys are in Windows Credential Manager. Everything else is in `%LOCALAPPDATA%\Hyperglide`.
+- If you give it the link of a GitHub issue to watch, GitHub is asked for new comments every 3 minutes, without signing in.
 - The error log doesn't record your commands or what is on the screen.
 
 ## Good to know

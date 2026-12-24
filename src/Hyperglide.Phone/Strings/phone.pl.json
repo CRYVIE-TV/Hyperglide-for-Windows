@@ -15,6 +15,8 @@
   "phone.alert.heat.title": "Karta graficzna się przegrzewa",
   "phone.alert.heat.body": "Od kilku minut ma ponad 87°C.",
   "phone.alert.test.title": "Powiadomienia działają",
+  "phone.alert.reply.title": "Nowa odpowiedź na GitHubie",
+  "phone.alert.reply.body": "{0}: nowy komentarz w {1}.",
   "phone.back": "Pod Twoją nieobecność:",
   "phone.call.now": "Dzwonię.",
   "phone.call.later": "Zadzwonię o {0}.",

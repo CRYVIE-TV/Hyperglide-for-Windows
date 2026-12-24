@@ -49,7 +49,7 @@ public sealed class AlertTests
     private sealed class Rig
     {
         public DateTimeOffset Now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero), Input = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
-        public bool Dark, Film, PhoneOpen, Ready = true;
+        public bool Dark, Film, PhoneOpen, Ready = true, CanPush = true;
         public CallResult Result = CallResult.Answered;
         public readonly List<string> Log = [];
         public readonly List<TaskCompletionSource> Waits = [];
@@ -61,9 +61,9 @@ public sealed class AlertTests
             Center = new(Settings, new()
             {
                 Now = () => Now, Idle = () => Now - Input, IsDark = () => Dark, IsFullScreen = () => Film, IsPhoneOpen = () => PhoneOpen, MayCall = () => Ready,
-                Call = w => { Log.Add("call"); return Task.FromResult(Result); }, Notify = (t, _) => { Log.Add("push " + t); return Task.FromResult(true); },
+                Call = w => { Log.Add("call"); return Task.FromResult(Result); }, Notify = (t, _) => { Log.Add("push " + t); return Task.FromResult(CanPush); },
                 Wait = (t, _) => { Assert.Equal(AlertCenter.RetryAfter, t); var w = new TaskCompletionSource(); Waits.Add(w); return w.Task; },
-            }) { OnReturned = (s, n) => Log.Add($"back {string.Join(",", s.Select(a => a.Story))} {n}"), OnCallFailed = r => Log.Add("failed " + r) };
+            }) { OnReturned = (s, n) => Log.Add($"back {string.Join(",", s.Select(a => a.Story))} {n}"), OnCallFailed = r => Log.Add("failed " + r), OnUnheard = a => Log.Add("shown " + a.Key) };
         }
         public void Pass(double minutes) { Now += TimeSpan.FromMinutes(minutes); Center.Tick(); }
         public void Touch() { Input = Now; Center.Tick(); }
@@ -147,6 +147,19 @@ public sealed class AlertTests
         r.Center.Raise(Rig.A("p")); Assert.Equal("push p", r.Take());
         r = new Rig { Dark = true }; r.Settings.PhoneAlerts = false; r.Pass(1);
         r.Center.Raise(Rig.A("off")); Assert.Equal("", r.Take());
+    }
+
+    [Fact]
+    public void AReplyRingsAlsoAtThePcButNotAtNight()
+    {
+        static Alert Reply(string key) => Rig.A(key) with { IsAnywhere = true };
+        var r = new Rig();
+        r.Center.Raise(Reply("a")); Assert.Equal("call; push a", r.Take());
+        r.Pass(11); r.Touch(); Assert.Equal("", r.Take()); // Nothing to sum up: it was told at once.
+        r = new Rig { Now = new(2026, 12, 24, 2, 0, 0, TimeSpan.Zero) }; r.Touch();
+        r.Center.Raise(Reply("n")); Assert.Equal("push n", r.Take());
+        r.CanPush = false; r.Center.Raise(Reply("m")); Assert.Equal("push m; shown m", r.Take()); // No phone that takes notifications: on the screen.
+        r.Settings.PhoneAlerts = false; r.Center.Raise(Reply("off")); Assert.Equal("", r.Take());
     }
 
     [Fact]

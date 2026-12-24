@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0
+
+- New in Settings › Phone: the link of a public GitHub issue you opened. When anyone else comments on it, Jarvis rings your phone, also while you are at the PC. In quiet hours it is only a notification. GitHub is asked every 3 minutes without signing in; the comment’s text is neither read aloud nor given to the AI.
+
 ## 0.18.2
 
 - Fixed: buttons and links such as “Send message to Ala” on a profile, “Reply” or “Add a comment” always stopped the task (“could not verify the target”). They were judged as sending, but nothing is written yet. Hyperglide now asks to click that very button and says that it found no text. With a text on the page, or one it can’t read, the check is as strict as before.

@@ -10,7 +10,10 @@ public enum AlertWay { Call, Notify }
 /// <param name="Story">For the summary on this PC when the user is back.</param>
 public sealed record Alert(string Key, AlertWay Way, string Spoken, string Title, string Body, string Story)
 {
-    public string Words => $"Good day, sir. This is Jarvis. {Spoken} The details are on my page. Goodbye.";
+    public string Words => $"Good day, sir. This is Jarvis. {Spoken} {Closing} Goodbye.";
+    public string Closing { get; init; } = "The details are on my page.";
+    /// <summary>Told at once also to someone at the PC. Quiet hours and limits stay.</summary>
+    public bool IsAnywhere { get; init; }
     /// <summary>The user asked for this call: it comes at any hour, wherever they are, and never counts as too many.</summary>
     public bool IsAsked { get; init; }
     /// <summary>Asked before every try.</summary>
@@ -56,6 +59,8 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
     public Action<IReadOnlyList<Alert>, int>? OnReturned { get; set; }
     /// <summary>A call the user asked for couldn't be made.</summary>
     public Action<CallResult>? OnCallFailed { get; set; }
+    /// <summary>Someone at the PC, and the phone got nothing.</summary>
+    public Action<Alert>? OnUnheard { get; set; }
 
     /// <summary>Every few seconds.</summary>
     public void Tick()
@@ -94,7 +99,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
         if (alert.IsAsked) { _ = DeliverAsync(alert); return; }
         if (!settings.PhoneAlerts) return;
         // Someone who has just left counts as here for ten minutes: it waits to see.
-        if (IsAway) Go(alert); else held.Add((alert, sources.Now()));
+        if (IsAway || alert.IsAnywhere) Go(alert); else held.Add((alert, sources.Now()));
     }
 
     private void Go(Alert alert)
@@ -102,7 +107,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
         var now = sources.Now();
         if (told.TryGetValue(alert.Key, out var before) && now - before < SameAgain) return;
         told[alert.Key] = now;
-        if (alert.Story.Length > 0) stories.Add(alert);
+        if (alert.Story.Length > 0 && IsAway) stories.Add(alert);
         _ = DeliverAsync(alert);
     }
 
@@ -122,7 +127,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
             && calls.Count < CallsADay && calls.Count(c => now - c < TimeSpan.FromHours(1)) < CallsAnHour;
     }
     /// <summary>Back at the PC, or no longer true: nothing more is sent.</summary>
-    private bool IsOver(Alert alert) => stop.IsCancellationRequested || !alert.StillMatters() || !alert.IsAsked && !IsAway;
+    private bool IsOver(Alert alert) => stop.IsCancellationRequested || !alert.StillMatters() || !alert.IsAsked && !alert.IsAnywhere && !IsAway;
 
     private async Task DeliverAsync(Alert alert)
     {
@@ -137,7 +142,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
                     if (IsOver(alert)) return;
                     if (!MayRing(alert)) break;
                     if (!alert.IsAsked) calls.Add(sources.Now());
-                    rang++;
+                    if (IsAway || alert.IsAsked) rang++;
                     result = await sources.Call(alert);
                     if (result == CallResult.Answered) answeredAt = sources.Now();
                 }
@@ -149,7 +154,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
             // After an answered call as well: it leads to the page, where the talking is private.
             bool sent = await sources.Notify(alert.Title, alert.Body);
             if (alert.IsAsked && result != CallResult.Answered && !stop.IsCancellationRequested) OnCallFailed?.Invoke(result ?? CallResult.WrongAccount);
-            _ = sent;
+            if (alert.IsAnywhere && !sent && result != CallResult.Answered && !IsAway && !stop.IsCancellationRequested) OnUnheard?.Invoke(alert);
         }
         catch (OperationCanceledException) { }
     }
