@@ -131,6 +131,9 @@ internal sealed class FakeInput : IAgentInput
         entered?.Invoke();
     }
     public Task PressAsync(IReadOnlyList<KeyCombo> combos, CancellationToken cancel) { Keys.Add(combos); OnPress?.Invoke(combos); return Task.CompletedTask; }
+    public ClipboardText Clipboard = new(true, null, 1);
+    public Task<ClipboardText> ClipboardTextAsync() => Task.FromResult(Clipboard);
+    public uint ClipboardStamp => Clipboard.Stamp;
     public IReadOnlyList<string> UnknownKeys(IEnumerable<KeyCombo> combos) => [.. combos.Where(c => c.Key == "nokey").Select(c => c.Key)];
 }
 
@@ -158,8 +161,9 @@ internal sealed class FakeResolver : IElementResolving
     }.ToDictionary(e => e.Id);
     public Dictionary<int, object> Native = [];
     public DateTimeOffset Stamp = DateTimeOffset.Now;
+    public string SeenApp = "Outlook";
     public Canvas CurrentCanvas => new(new(0, 0, 1280, 800), new(1280, 800));
-    public ScreenObservation? LastObservation => new() { AppName = "Outlook", AppId = "outlook", Pid = 4242, WindowTitle = "Nowa wiadomość", Canvas = CurrentCanvas, Elements = [.. Elements.Values], Timestamp = Stamp };
+    public ScreenObservation? LastObservation => new() { AppName = SeenApp, AppId = SeenApp.ToLowerInvariant(), Pid = 4242, WindowTitle = "Nowa wiadomość", Canvas = CurrentCanvas, Elements = [.. Elements.Values], Timestamp = Stamp };
     public ResolvedElement? Resolve(int id) => Elements.TryGetValue(id, out var e) ? new(e, Native.GetValueOrDefault(id), 4242) : null;
 }
 

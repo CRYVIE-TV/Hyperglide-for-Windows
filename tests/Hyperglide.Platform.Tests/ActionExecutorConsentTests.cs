@@ -280,6 +280,103 @@ public sealed class ActionExecutorConsentTests
         Assert.Contains("999,00 zł", prompt);
     });
 
+    /// <summary>The model saw Discord, but by now a browser is in front, where Return gives no reason of its own to ask.</summary>
+    [Fact] public void AConfirmIsNotLostWhenTheNextStepHasNoReasonToAsk() => Pump.Run(async () =>
+    {
+        foreach (var step in new AgentAction[] { Keys(K("return")), Keys(Tab, K("return")), new AgentAction.Type("cześć\n"), new AgentAction.Type(LongText + "\n") })
+            foreach (var (live, yes) in new[] { ("msedge", true), ("msedge", false), ("discord", true) })
+            {
+                var rig = new Rig();
+                rig.Resolver.SeenApp = "Discord";
+                rig.Access.Form = new() { AppName = live, AppId = live };
+                rig.Access.OnKeyTarget = PlainField;
+                rig.Access.OnFocus = () => Task.FromResult(F(4242));
+                rig.Delegate.OnPrompt = _ => yes;
+                await rig.Run(new Confirm("Send it?"), step);
+                var prompt = Assert.Single(rig.Delegate.Prompts);
+                Assert.Equal(live == "msedge", prompt == "Send it?");
+                bool sent = rig.Input.Keys.Any(k => k.Any(c => c.Key == "return")) || rig.Input.Typed.Any(t => t.Contains('\n'));
+                Assert.Equal(yes, sent);
+            }
+    });
+
+    [Fact] public void AClickThatLostItsRiskStillAsksWhatTheModelConfirmed() => Pump.Run(async () =>
+    {
+        foreach (bool yes in new[] { true, false })
+        {
+            var rig = new Rig();
+            rig.Delegate.OnPrompt = _ => yes;
+            // The bin was seen there, and something else is there now.
+            rig.Resolver.Native[12] = new object();
+            await rig.Run(new Confirm("Delete it?"), new Drag(new Target.Element(11), new Target.Element(12)));
+            Assert.Single(rig.Delegate.Prompts);
+            Assert.Equal(yes ? 1 : 0, rig.Input.Drags.Count);
+        }
+    });
+
+    [Fact] public void AnOwedQuestionDoesNotOutliveItsStep() => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Resolver.SeenApp = "Discord";
+        rig.Access.Form = new() { AppName = "msedge", AppId = "msedge" };
+        rig.Access.OnKeyTarget = _ => null; // It can't be verified, so the step stops before any question.
+        rig.Access.OnFocus = () => Task.FromResult(F(4242));
+        await rig.Run(new Confirm("Send it?"), Keys(K("return")));
+        rig.Executor.TakeFeedback();
+        rig.Access.OnKeyTarget = PlainField;
+        rig.Resolver.SeenApp = "msedge";
+        await rig.Run(Keys(K("return")));
+        Assert.Empty(rig.Delegate.Prompts);
+    });
+
+    // ---- What is pasted
+
+    [Fact] public void APastedCommandIsJudgedAsIfItWereTyped() => Pump.Run(async () =>
+    {
+        async Task<Rig> Paste(ClipboardText clip, KeyCombo keys, bool yes, string? before = null, Action<Rig>? onPrompt = null)
+        {
+            var rig = new Rig();
+            rig.Access.Form = new() { AppName = "Run", AppId = "explorer" };
+            rig.Access.OnFocus = () => Task.FromResult(F(4242));
+            rig.Input.Clipboard = clip;
+            rig.Delegate.OnPrompt = _ => { onPrompt?.Invoke(rig); return yes; };
+            await rig.Run(before is null ? [Keys(keys)] : [new AgentAction.Type(before), Keys(keys)]);
+            return rig;
+        }
+        var danger = new ClipboardText(true, "shutdown /s /t 0", 7);
+        foreach (var keys in new[] { CtrlV, K("insert", KeyModifiers.Shift), K("v", KeyModifiers.Control | KeyModifiers.Shift) })
+        {
+            var no = await Paste(danger, keys, false);
+            Assert.Contains("shutdown /s", Assert.Single(no.Delegate.Prompts));
+            Assert.Empty(no.Input.Keys);
+            Assert.Single((await Paste(danger, keys, true)).Input.Keys);
+        }
+        var harmless = await Paste(new(true, "dzień dobry", 7), CtrlV, false);
+        Assert.Empty(harmless.Delegate.Prompts);
+        Assert.Single(harmless.Input.Keys);
+        Assert.Contains("shutdown /s", Assert.Single((await Paste(new(true, "down /s", 7), CtrlV, false, "shut")).Delegate.Prompts)); // Half typed, half pasted.
+        // Nobody can tell what it is: a password manager's copy, or the clipboard history.
+        Assert.Single((await Paste(new(false, null, 7), CtrlV, false)).Delegate.Prompts);
+        Assert.Single((await Paste(new(true, "dzień dobry", 7), K("v", KeyModifiers.Win), false)).Delegate.Prompts);
+        // Another copy came while the question was up.
+        var swapped = await Paste(danger, CtrlV, true, onPrompt: r => r.Input.Clipboard = new(true, "format c:", 8));
+        Assert.Empty(swapped.Input.Keys);
+        Assert.Equal([Changed], swapped.Delegate.Failures);
+    });
+
+    [Fact] public void ShiftDoesNotHideWhatAKeyPresses() => Pump.Run(async () =>
+    {
+        foreach (var keys in new[] { K("return", KeyModifiers.Shift), K("space", KeyModifiers.Shift), K("space", KeyModifiers.Control) })
+        {
+            var rig = await RunActions([Keys(keys)], _ => F(4242, role: "AXButton"), approve: false, keyTarget: _ => new(Info("AXButton", "Usuń"), null));
+            Assert.Single(rig.Delegate.Prompts);
+            Assert.Empty(rig.Input.Keys);
+        }
+        var line = await RunActions([Keys(K("return", KeyModifiers.Shift))], _ => F(4242, role: "AXTextArea"), keyTarget: _ => new(Info("AXTextArea", "Wiadomość"), Info("AXButton", "Wyślij")));
+        Assert.Empty(line.Delegate.Prompts); // A line break.
+        Assert.Single(line.Input.Keys);
+    });
+
     [Fact] public void ConfirmEveryChangeAsksForEverythingButMove() => Pump.Run(async () =>
     {
         var rig = new Rig(true);

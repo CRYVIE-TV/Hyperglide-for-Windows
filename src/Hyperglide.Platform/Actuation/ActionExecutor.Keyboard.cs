@@ -326,7 +326,12 @@ public sealed partial class ActionExecutor
                     if (addsUp) line = "";
                     await VerifyForKeysAsync(approved, cancel);
                 }
-                else await PrepareKeyboardAsync(cancel);
+                else
+                {
+                    // A paste brings its Returns along; typed text asks at its Return.
+                    if (pastes) await AskOwedAsync(cancel);
+                    await PrepareKeyboardAsync(cancel);
+                }
                 if (isSet && first) await RequireSameFocusAsync(field, cancel);
                 await TypeInputAsync(body, field, isBound, front?.Pid, cancel);
                 typedLine = (front?.Pid, line.Length > MostOfLine ? line[^MostOfLine..] : line);
@@ -359,7 +364,14 @@ public sealed partial class ActionExecutor
         var question = LiveKeyCheck.Question(key, target, front?.Name ?? L10n.Tr("risk.app_fallback"));
         bool sends = RiskGate.IsMessagingApp(front?.AppId, front?.Name), risky = question is not null || sends;
         var combo = new KeyCombo(0, key);
-        if (!ShouldConfirm(new AgentAction.Key([combo]), risky)) return;
+        if (!ShouldConfirm(new AgentAction.Key([combo]), risky))
+        {
+            if (!await AskOwedAsync(cancel)) return;
+            await PrepareKeyboardAsync(cancel);
+            if (access.Front?.Pid != front?.Pid) throw Changed;
+            await CheckReturnAsync(sensitiveField, cancel);
+            return;
+        }
         await VerifyForKeysAsync(await RequestAsync(new(question?.Operation ?? (sends ? ConsentOperation.Send : ConsentOperation.Shortcut), $"key:{key}|\n", risky)
         {
             Detail = L10n.Format("risk.consent.shortcut_key", combo.WindowsName()), TypedText = "\n", TypedTextIsSensitive = sensitiveField, IsKeyAction = true, KeyName = key, IsPlainReturn = true,
@@ -386,7 +398,7 @@ public sealed partial class ActionExecutor
         {
             bool entersText = combo.EntersText() && !byUser, tabs = combo.TabsToAnotherField() && !byUser;
             var front = access.Front;
-            if (!LiveKeyCheck.IsGuarded(combo) && RiskGate.RiskyShortcut(combo, front?.AppId, front?.Name) is null && !settings.ConfirmEveryChange && !entersText && !tabs) { pending.Add(combo); continue; }
+            if (!LiveKeyCheck.IsGuarded(combo) && RiskGate.RiskyShortcut(combo, front?.AppId, front?.Name) is null && !settings.ConfirmEveryChange && owedQuestion is null && !entersText && !tabs) { pending.Add(combo); continue; }
             if (pending.Count > 0)
             {
                 await Flush();
@@ -408,6 +420,7 @@ public sealed partial class ActionExecutor
         FocusedField? field = null;
         if (entersText) RefusePassword(field = await FocusForTextAsync(cancel));
         bool kindUnknown = field?.Security == FieldSecurity.Unknown;
+        var pasted = entersText && combo.Pastes() ? await Now(PastedAsync(combo), cancel) : null;
         var front = access.Front;
         var app = front?.Name ?? L10n.Tr("risk.app_fallback");
         var operation = RiskGate.RiskyShortcut(combo, front?.AppId, front?.Name);
@@ -421,25 +434,43 @@ public sealed partial class ActionExecutor
             question = LiveKeyCheck.Question(combo.Key, target, app);
             if (combo.IsReturn() && target.Focused is { IsTextInput: false } file && RiskGate.IsProgramFile(front?.AppId, file.Label)) operation ??= ConsentOperation.Open;
         }
-        bool risky = operation is not null || question is not null || kindUnknown, isBound = false;
+        // What is pasted counts as if it were typed, together with what is already on the line.
+        var line = typedLine.Pid == front?.Pid ? typedLine.Text + pasted?.Text : pasted?.Text;
+        bool pastesDanger = pasted is { IsKnown: false } || pasted?.Text is { } clip && (RiskGate.DangerousShellText(clip) is not null || RiskGate.DangerousShellText(line!) is not null);
+        bool risky = operation is not null || question is not null || kindUnknown || pastesDanger, isBound = false;
         if (ShouldConfirm(new AgentAction.Key([combo]), risky))
         {
-            var approved = await RequestAsync(new(question?.Operation ?? operation ?? (kindUnknown ? ConsentOperation.Password : ConsentOperation.Shortcut), $"key:{combo.Modifiers}+{combo.Key}", risky)
+            var approved = await RequestAsync(new(question?.Operation ?? operation ?? (kindUnknown ? ConsentOperation.Password : pastesDanger ? ConsentOperation.Type : ConsentOperation.Shortcut), $"key:{combo.Modifiers}+{combo.Key}", risky)
             {
                 // The character itself may be part of a secret: then the question names only the app.
                 Detail = kindUnknown && combo.TypesCharacter() ? L10n.Format("risk.consent.type_into", app) : L10n.Format("risk.consent.shortcut_key", combo.WindowsName()), IsKeyAction = true, KeyName = combo.Key,
-                IsPlainReturn = combo.Modifiers == 0 && combo.IsReturn(),
+                IsPlainReturn = combo.Modifiers == 0 && combo.IsReturn(), TypedText = pastesDanger ? line : null, TypedTextIsSensitive = kindUnknown,
             }, cancel);
             isBound = true;
             await VerifyForKeysAsync(approved, cancel);
         }
+        else if (!combo.TabsToAnotherField() && await AskOwedAsync(cancel))
+        {
+            await PressOneAsync(combo, entersText, cancel);
+            return;
+        }
         if (field is not null) await ValidateTextAsync(field, isBound, combo.Pastes(), front?.Pid, cancel);
         CheckInstantTarget();
         cancel.ThrowIfCancellationRequested();
+        if (pasted is not null && pasted.Stamp != input.ClipboardStamp) throw Changed; // Something else was copied since it was read.
         await input.PressAsync([combo], cancel);
         if (combo.IsReturn()) typedLine = default;
+        if (pasted?.Text is { } went)
+        {
+            var rest = pastesDanger ? "" : (line ?? went)[((line ?? went).LastIndexOfAny(['\n', '\r']) + 1)..];
+            typedLine = (front?.Pid, rest.Length > MostOfLine ? rest[^MostOfLine..] : rest);
+        }
         if (entersText && combo.TypesCharacter()) hasSentText = true;
     }
+
+    /// <summary>What the shortcut would paste. Win+V offers earlier copies, which nobody can read in advance.</summary>
+    private Task<ClipboardText> PastedAsync(KeyCombo combo) =>
+        combo.Modifiers.HasFlag(KeyModifiers.Win) ? Task.FromResult(new ClipboardText(false, null, input.ClipboardStamp)) : input.ClipboardTextAsync();
 
     /// <summary>Characters that go (or, after a Tab or Return, may go) into a password field or one of unknown kind are never shown.</summary>
     private async Task<string> KeyDescriptionAsync(IReadOnlyList<KeyCombo> combos, bool areKnown, CancellationToken cancel)

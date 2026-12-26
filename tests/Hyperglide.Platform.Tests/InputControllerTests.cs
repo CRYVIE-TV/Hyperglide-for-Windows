@@ -22,6 +22,7 @@ internal sealed class FakeClipboard : IClipboard
     public int Writes;
     public uint Sequence { get; private set; } = 1;
     public Task<ClipboardSnapshot?> SnapshotAsync() => Task.FromResult<ClipboardSnapshot?>(new([(13, Encoding.Unicode.GetBytes(Text))]));
+    public Task<ClipboardText> TextAsync() => Task.FromResult(new ClipboardText(true, Text, Sequence));
     public void Copy(string text) { Text = text; Sequence++; }
     public Task<uint?> WriteAsync(string text, uint expected)
     {

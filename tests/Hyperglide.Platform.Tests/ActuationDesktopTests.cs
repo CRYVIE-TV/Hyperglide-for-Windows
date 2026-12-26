@@ -29,6 +29,8 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         public Task TypeAsync(string text, Func<Task> validate, Action? entered, CancellationToken cancel) { Check(); return inner.TypeAsync(text, async () => { await validate(); Check(); }, entered, cancel); }
         public Task PressAsync(IReadOnlyList<KeyCombo> combos, CancellationToken cancel) { Check(); return inner.PressAsync(combos, cancel); }
         public IReadOnlyList<string> UnknownKeys(IEnumerable<KeyCombo> combos) => inner.UnknownKeys(combos);
+        public Task<ClipboardText> ClipboardTextAsync() => inner.ClipboardTextAsync();
+        public uint ClipboardStamp => inner.ClipboardStamp;
     }
 
     private sealed class Live : IDisposable

@@ -22,6 +22,10 @@ internal interface IAgentInput
     Task TypeAsync(string text, Func<Task> validate, Action? entered, CancellationToken cancel);
     Task PressAsync(IReadOnlyList<KeyCombo> combos, CancellationToken cancel);
     IReadOnlyList<string> UnknownKeys(IEnumerable<KeyCombo> combos);
+    /// <summary>What a paste shortcut would insert now.</summary>
+    Task<ClipboardText> ClipboardTextAsync();
+    /// <summary>Changes with every change of the clipboard.</summary>
+    uint ClipboardStamp { get; }
 }
 
 /// <summary>A user-visible reason why text could not be entered.</summary>
@@ -65,6 +69,8 @@ public sealed class InputController : IAgentInput
     }
 
     public PointD MouseLocation => cursor();
+    public Task<ClipboardText> ClipboardTextAsync() => clipboard.TextAsync();
+    public uint ClipboardStamp => clipboard.Sequence;
     internal Task? PasteRestore => pending?.Task;
 
     // ---- Mouse

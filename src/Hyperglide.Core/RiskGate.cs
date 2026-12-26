@@ -345,8 +345,9 @@ public sealed record LiveKeyQuestion(string Text, ConsentOperation Operation, IR
 /// when another control has focus; both are checked, unless focus is in a text area, where Return types a newline.</summary>
 public static class LiveKeyCheck
 {
-    /// <summary>Return, keypad Enter or Space without modifiers: keys that press a button.</summary>
-    public static bool IsGuarded(KeyCombo combo) => combo.Modifiers == 0 && (combo.IsReturn() || combo.Key == "space");
+    /// <summary>Return, keypad Enter or Space: keys that press a button, also with Shift, and Space with Ctrl. Ctrl+Return always asks (RiskyShortcut).</summary>
+    public static bool IsGuarded(KeyCombo combo) => combo.IsReturn() && (combo.Modifiers & ~KeyModifiers.Shift) == 0
+        || combo.Key == "space" && (combo.Modifiers & ~(KeyModifiers.Shift | KeyModifiers.Control)) == 0;
 
     /// <summary>Whether `key` could press the default button: Return does, unless focus is in a text area; Space never does.</summary>
     public static bool DefaultButtonCounts(string key, UIElementInfo? focused) => key is "return" or "keypadenter" && focused?.Role != "AXTextArea";

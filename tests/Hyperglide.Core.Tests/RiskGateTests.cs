@@ -256,7 +256,9 @@ public class RiskGateTests
         Assert.False(LiveKeyCheck.DefaultButtonCounts("space", ok));
         Assert.True(LiveKeyCheck.IsGuarded(new(0, "return")));
         Assert.True(LiveKeyCheck.IsGuarded(new(0, "space")));
-        Assert.False(LiveKeyCheck.IsGuarded(new(Shift, "return")));
+        Assert.True(LiveKeyCheck.IsGuarded(new(Shift, "return")));
+        Assert.True(LiveKeyCheck.IsGuarded(new(Shift, "space")));
+        Assert.False(LiveKeyCheck.IsGuarded(new(KeyModifiers.Alt, "space")));
         Assert.False(LiveKeyCheck.IsGuarded(new(0, "tab")));
     }
 

@@ -65,6 +65,9 @@ public sealed partial class ActionExecutor : IActionExecuting
     private sealed record FocusNote(FocusedField Field, string Key, TextState? Text = null, int Inserted = 1, bool HasWaited = false);
     /// <summary>The last Tab or Return whose effect hasn't been seen yet. It outlives the batch.</summary>
     private FocusNote? focusBeforeKey;
+    /// <summary>A `confirm` that was left to the next action, which seemed certain to ask by itself. That was judged by the screen the model saw; when the live
+    /// screen gives no reason to ask, the action asks this instead, before its effect.</summary>
+    private string? owedQuestion;
     /// <summary>The running action has already sent some text.</summary>
     private bool hasSentText;
 
@@ -113,6 +116,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     public void CancelAll()
     {
         instantTarget = null;
+        owedQuestion = null;
         generation++;
         queue.Clear();
         working = false;
@@ -169,6 +173,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     private async Task PerformAsync(AgentAction action, bool byUser, CancellationToken cancel)
     {
         hasSentText = false;
+        bool owes = owedQuestion is not null;
         try { await ExecuteAsync(action, byUser, cancel); }
         catch (Exception e) when (cancel.IsCancellationRequested || e is OperationCanceledException) { }
         catch (DeclinedException)
@@ -193,6 +198,7 @@ public sealed partial class ActionExecutor : IActionExecuting
             if (BatchDrop.FailureDropsRest(action)) DropRest(() => drop.StartFailed(action.ShortDescription(), queue.Select(q => q.Action)));
             Delegate?.ExecutorDidFail(action, message);
         }
+        if (owes && !cancel.IsCancellationRequested) owedQuestion = null;
         ActionEnded?.Invoke();
     }
 
@@ -266,7 +272,8 @@ public sealed partial class ActionExecutor : IActionExecuting
             case AgentAction.Confirm confirm:
                 Announce(action, action.UiActivityDescription(), cancel);
                 // The next action asks by itself, with everything it is about: one question is enough.
-                if (!NextActionAsks(queue.FirstOrDefault()?.Action)) await AskAsync(confirm.Question, cancel);
+                if (NextActionAsks(queue.FirstOrDefault()?.Action)) owedQuestion = confirm.Question;
+                else await AskAsync(confirm.Question, cancel);
                 break;
         }
     }
@@ -296,7 +303,7 @@ public sealed partial class ActionExecutor : IActionExecuting
 
     private sealed record Approval(ConsentSnapshot Snapshot, ConsentRequest Request, double At);
 
-    /// <summary>Whether the action after a `confirm` is certain to ask with live details.</summary>
+    /// <summary>Whether the action after a `confirm` will probably ask with live details. If it doesn't after all, it owes the question (AskOwedAsync).</summary>
     private bool NextActionAsks(AgentAction? next)
     {
         if (next is null) return false;
@@ -322,6 +329,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         if (snapshot.IsUnverifiable) throw Unverifiable;
         unreadTargets = 0;
         await AskAsync(ConsentGuard.FormatPrompt(snapshot), cancel);
+        if (request.Operation != ConsentOperation.Password) owedQuestion = null; // About what goes into a field, not about the step.
         return new(snapshot, request, access.Uptime);
     }
 
@@ -378,6 +386,15 @@ public sealed partial class ActionExecutor : IActionExecuting
         if (!yes) throw new DeclinedException();
     }
 
+    /// <summary>Asks what an earlier `confirm` left to this action. True when it asked: the screen may have changed meanwhile, so everything is read again.</summary>
+    private async Task<bool> AskOwedAsync(CancellationToken cancel)
+    {
+        if (owedQuestion is not { } question) return false;
+        owedQuestion = null;
+        await AskAsync(question, cancel);
+        return true;
+    }
+
     // ---- Pointer
 
     private async Task ClickAsync(AgentAction.Click action, Resolved target, CancellationToken cancel)
@@ -392,6 +409,11 @@ public sealed partial class ActionExecutor : IActionExecuting
             {
                 ElementId = IdOf(action.Target), Element = target.Native, Point = target.Native is null ? target.Point : null, AllowMissingWindow = starts,
             }, cancel);
+        }
+        else if (await AskOwedAsync(cancel))
+        {
+            await ClickAsync(action, await ResolveEnabledAsync(action.Target, cancel), cancel);
+            return;
         }
         await PassThroughAsync([target.Point], async () =>
         {
@@ -473,6 +495,7 @@ public sealed partial class ActionExecutor : IActionExecuting
             {
                 Detail = Phrase(drag.To), ElementId = IdOf(drag.To), Element = end.Native, Point = end.Native is null ? end.Point : null, AllowMissingWindow = toTrash,
             }, cancel);
+        else if (await AskOwedAsync(cancel)) { await DragAsync(drag, cancel); return; }
         await PassThroughAsync([start.Point, end.Point], async () =>
         {
             RefuseBlocked(start.Point);

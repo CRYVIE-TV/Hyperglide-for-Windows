@@ -82,6 +82,7 @@ CloseClipboard
 EmptyClipboard
 EnumClipboardFormats
 GetClipboardData
+IsClipboardFormatAvailable
 SetClipboardData
 RegisterClipboardFormat
 GetClipboardFormatName
