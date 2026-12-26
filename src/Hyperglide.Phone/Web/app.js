@@ -106,6 +106,7 @@ function connect() {
     line = null;
     $("dot").className = "";
     $("ask").hidden = true;
+    asked = null; // The same question must show again on the next line.
     hush();
     if (["pin", "hangup", "elsewhere"].includes(e.reason)) endTalk();
     if (e.reason === "pin") { session = null; start().then(() => problem(t($("pair").hidden ? "pinAgain" : "NotPaired"))); return; }
@@ -127,7 +128,7 @@ function add(who, text) {
   while ($("log").childElementCount > 60) $("log").firstChild.remove();
   $("log").scrollTop = $("log").scrollHeight;
 }
-let asked = null;
+let asked = null, askedTimer = 0;
 function showState(m) {
   $("stop").hidden = !m.busy;
   $("status").textContent = t(m.talking ? (m.busy ? "working" : "listening") : m.busy ? "working" : "connected");
@@ -140,7 +141,8 @@ function showState(m) {
   $("askText").textContent = m.asks.text;
   // A tap meant for something else must not approve what has just appeared.
   $("yes").disabled = $("no").disabled = true;
-  setTimeout(() => { $("yes").disabled = $("no").disabled = false; }, 700);
+  clearTimeout(askedTimer);
+  askedTimer = setTimeout(() => { $("yes").disabled = $("no").disabled = false; }, 700);
   $("ask").scrollIntoView({ block: "center" });
 }
 for (const id of ["yes", "no"]) $(id).addEventListener("click", () => { if (asked) send({ type: "answer", id: asked, yes: id === "yes" }); $("yes").disabled = $("no").disabled = true; });
