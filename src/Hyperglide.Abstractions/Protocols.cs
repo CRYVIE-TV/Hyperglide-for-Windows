@@ -63,6 +63,8 @@ public interface IActionExecuting
     Task DrainAsync();
     void CancelAll();
     IReadOnlyList<string> TakeFeedback();
+    /// <summary>What was read in the mailbox since the last time: foreign text, for the model's next message only.</summary>
+    string? TakeMail() => null;
     void TaskEnded() { }
     int? OpenedAppPid => null;
     bool IsIdle => false;

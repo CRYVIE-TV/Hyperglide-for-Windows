@@ -206,6 +206,8 @@ public sealed class AppSettings : INotifyPropertyChanged
     /// <summary>The Linphone account Jarvis calls from, and the user's own. The password is in the credential store.</summary>
     public string JarvisSipName { get => Get(""); set => Put(value); }
     public string UserSipName { get => Get(""); set => Put(value); }
+    /// <summary>Where Jarvis writes to the user. It is told to no AI model.</summary>
+    public string UserMailAddress { get => Get(""); set => Put(value); }
     /// <summary>While nobody is at the PC: a notification, and urgent things ring unless CallOnlyWhenAsked.</summary>
     public bool PhoneAlerts { get => Get(false); set => Put(value); }
     /// <summary>Then what he has to tell on his own account is a notification, however urgent.</summary>

@@ -92,13 +92,19 @@ public abstract record AgentAction
     public sealed record ClearAnnotations : AgentAction;
     public sealed record Confirm(string Question) : AgentAction;
     public sealed record Done : AgentAction;
+    /// <summary>From Jarvis's own mailbox. To and Cc: addresses with commas between them; "me" is the user. ReplyTo: a message's number from ListMail.</summary>
+    public sealed record SendMail(string To, string Cc, string Subject, string Body, ValueList<string> Files, int? ReplyTo) : AgentAction;
+    /// <summary>The newest messages of that mailbox, or what a search finds.</summary>
+    public sealed record ListMail(string Query) : AgentAction;
+    public sealed record ReadMail(int Number) : AgentAction;
 
     /// <summary>Handled by the agent loop, never reaches the input layer.</summary>
     public bool IsControl => this is Look or Done;
     public bool TouchesUI => this is Click or Move or Drag or Scroll or Type or Set or Key or Open;
+    public bool IsMail => this is SendMail or ListMail or ReadMail;
     public EffectKind EffectKind => this switch
     {
-        _ when TouchesUI => EffectKind.Effect,
+        _ when TouchesUI || IsMail => EffectKind.Effect,
         Wait or Done or ClearAnnotations => EffectKind.Control,
         Look or Say or Annotate => EffectKind.Guidance,
         Confirm => EffectKind.Effect,
