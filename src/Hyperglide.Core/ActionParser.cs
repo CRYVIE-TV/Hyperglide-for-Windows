@@ -124,6 +124,8 @@ public static partial class ActionParser
             case "draw" or "path" or "line" or "scribble" or "sketch" or "polyline": return ParseDraw(c, line);
             case "clear" or "erase" or "cleanup" or "clearall" or "clear-annotations" or "clear_annotations": return Do(new AgentAction.ClearAnnotations());
 
+            case "mail" or "email" or "e-mail": return ParseMail(first, c, line);
+
             case "confirm" or "ask" or "approve" or "askuser" or "ask_user":
                 return Do(new AgentAction.Confirm(c.RestAsString() is { Length: > 0 } question ? question : "Continue?"));
             case "done" or "finish" or "finished" or "complete" or "completed" or "end" or "stop" or "exit": return Do(new AgentAction.Done());
@@ -183,6 +185,47 @@ public static partial class ActionParser
             }
         }
         return Do(new AgentAction.Click(target, button, count, mods));
+    }
+
+    private const string MailUsage = "mail needs e.g. mail to \"a@b.com\" subject \"…\" text \"…\", mail list \"search\" or mail read 3";
+
+    /// <summary>Strict, unlike the rest: a part that isn't understood must not be left out of a message.</summary>
+    private static ParseResult ParseMail(Token verb, ArgCursor c, string line)
+    {
+        ParseResult Bad(string reason) => new ParseResult.Invalid(line, reason);
+        if (c.Peek() is not { } start) return Bad(MailUsage);
+        static bool IsNumber(string s, out int n) => int.TryParse(s.TrimStart('#').TrimEnd(',', '.', ':'), NumberStyles.None, CultureInfo.InvariantCulture, out n);
+        if (!start.Quoted)
+            switch (start.Text.ToLowerInvariant())
+            {
+                case "list" or "inbox" or "search" or "find": c.Next(); return Do(new AgentAction.ListMail(c.RestAsString() ?? ""));
+                case "read" or "open" or "show": c.Next(); return c.Next() is { } which && IsNumber(which.Text, out var read) && c.IsAtEnd ? Do(new AgentAction.ReadMail(read)) : Bad("mail read needs a number from mail list: mail read 3");
+                case "send" or "new": c.Next(); break;
+            }
+        List<string> to = [], cc = [], files = [];
+        string? subject = null, body = null;
+        int? reply = null;
+        while (c.Next() is { } field)
+        {
+            var name = field.Quoted ? "" : field.Text.ToLowerInvariant().TrimEnd(':', '=');
+            if (name is not ("to" or "cc" or "subject" or "text" or "body" or "file" or "attach" or "reply"))
+                return char.IsUpper(verb.Text[0]) && to.Count + cc.Count + files.Count == 0 && subject is null && body is null && reply is null ? new ParseResult.Prose(line)
+                    : Bad($"mail doesn't know “{field.Text.TruncatedForDisplay(30)}”: nothing was sent; its parts are to, cc, subject, text, file and reply, each with \"…\" after it; write \\\" for a quote inside a text");
+            if (c.Next() is not { } value) return Bad(MailUsage);
+            if (value.Unterminated) return Bad(UnterminatedQuoteReason);
+            switch (name)
+            {
+                case "to": to.Add(value.Text); break;
+                case "cc": cc.Add(value.Text); break;
+                case "file" or "attach": files.Add(value.Text); break;
+                case "subject" when subject is null: subject = value.Text; break;
+                case "text" or "body" when body is null: body = value.Text; break;
+                case "reply" when reply is null && IsNumber(value.Text, out var n): reply = n; break;
+                default: return Bad(MailUsage);
+            }
+        }
+        if (to.Count == 0 && reply is null || body is null && files.Count == 0) return Bad(MailUsage);
+        return Do(new AgentAction.SendMail(string.Join(", ", to), string.Join(", ", cc), subject ?? "", body ?? "", files.ToValueList(), reply));
     }
 
     private static ParseResult ParseScroll(ArgCursor c)

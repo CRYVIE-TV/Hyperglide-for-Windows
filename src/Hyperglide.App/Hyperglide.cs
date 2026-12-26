@@ -8,6 +8,7 @@ using Hyperglide.Bar;
 using Hyperglide.Commands;
 using Hyperglide.Core;
 using Hyperglide.Platform;
+using Hyperglide.Mail;
 using Hyperglide.Phone;
 using Hyperglide.Settings;
 using Hyperglide.Voice;
@@ -41,6 +42,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     private readonly InterfaceMemory interfaces;
     private readonly PhoneCenter phone;
     private readonly PhoneCalls calls;
+    private readonly Mailbox mailbox;
     private readonly ClaudeStartupCoordinator claudeStartup;
     private readonly HttpClient http = new();
     private readonly ClaudeShelfInterpreter shelfClaude;
@@ -172,13 +174,15 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
 
         phone = new PhoneCenter(settings, secrets);
         calls = new PhoneCalls(settings, secrets, text => TelephoneSpeech.MakeAsync(jarvis, text));
+        mailbox = new Mailbox(settings, secrets, address => ProgramStart.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true })?.Dispose());
+        executor.Mail = mailbox;
         shortcuts = new ShortcutCenter(settings, hotKeys);
         var loginItem = new LoginItem();
         var services = new SettingsServices(settings, secrets, models, shortcuts, voiceModels, microphone, new ElevatingPermissions(Quit), loginItem)
         {
             ShowOnboarding = () => onboarding!.Show(),
             Owner = owner, Jarvis = jarvis, TestJarvis = () => speaker.Preview(L10n.Tr("voice.jarvis.greeting")),
-            ForgetConversations = memory.Forget, Interfaces = interfaces, Phone = phone, Calls = calls,
+            ForgetConversations = memory.Forget, Interfaces = interfaces, Phone = phone, Calls = calls, Mail = mailbox,
             Bar = new(() => barPreferences.HybridBar, on => barPreferences.HybridBar = on, () => studio.ShowBarInCapture, on => studio.ShowBarInCapture = on,
                 () => commands.Shelf.ShownInCapture, on => commands.Shelf.ShownInCapture = on, () => barPreferences.Animations, on => barPreferences.Animations = on),
         };
@@ -250,7 +254,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         // One part that fails to close must not keep the others open: above all the microphone, the hooks and the CLIs.
         Action[] steps =
         [
-            settings.Flush, () => alertTimer?.Stop(), CloseSphere, () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
+            settings.Flush, () => alertTimer?.Stop(), CloseSphere, () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, mailbox.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
             clips.Dispose, speaker.Dispose, jarvis.Dispose, hotKeys.Dispose, activity.Dispose, executor.CancelAll, agent.Stop, commands.Dispose, session.Shutdown,
             shelfClaude.Dispose, perception.Dispose, speech.Dispose, wake.Dispose, owner.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
             tray.Dispose, overlay.Dispose, panel.Dispose, http.Dispose, settings.Flush,

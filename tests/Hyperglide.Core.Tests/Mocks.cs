@@ -231,6 +231,8 @@ internal sealed class MockExecutor : IActionExecuting
 
     public void CancelAll() { CancelCount++; queue.Clear(); drop.Reset(); }
     public void TaskEnded() => TaskEndedCount++;
+    public string? Mail;
+    public string? TakeMail() { var m = Mail; Mail = null; return m; }
 
     public IReadOnlyList<string> TakeFeedback()
     {

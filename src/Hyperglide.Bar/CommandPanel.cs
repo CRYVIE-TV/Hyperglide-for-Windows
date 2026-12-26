@@ -56,6 +56,8 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
     public const double ConfirmTimeout = 60;
     /// <summary>A question may reach the user on the phone: then it waits this long.</summary>
     public const double LongConfirmTimeout = 30 * 60;
+    /// <summary>Characters. A longer one, such as a whole email, takes more than ConfirmTimeout to read.</summary>
+    private const int LongQuestion = 300;
     private double confirmTimeout = ConfirmTimeout;
     /// <summary>Asked when the ordinary time is up: nobody is at the PC to answer.</summary>
     public Func<bool>? QuestionMayWait { get; set; }
@@ -635,7 +637,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         After("confirm", ConfirmTimeout, () =>
         {
             if (confirmToken != token) return;
-            if (QuestionMayWait?.Invoke() != true) { ResolveConfirmation(false); return; }
+            if (question.Length <= LongQuestion && QuestionMayWait?.Invoke() != true) { ResolveConfirmation(false); return; }
             confirmTimeout = LongConfirmTimeout;
             After("confirm", LongConfirmTimeout - ConfirmTimeout, () => { if (confirmToken == token) ResolveConfirmation(false); });
         });

@@ -158,6 +158,7 @@ public sealed partial class AgentController
                 break;
         }
 
+        if (executor.TakeMail() is { } mail) text = TurnMessage.Mail(mail) + text;
         try { session.Send(text, observation.ScreenshotJpeg, null); }
         catch (Exception e) when (ClassifyError(e) == ModelSessionErrorKind.AccountChanged)
         {
@@ -369,7 +370,12 @@ public sealed partial class AgentController
                     turn.Invalid.Add($"could not run '{action.ShortDescription()}': {problem}");
                     Halt(action.ShortDescription(), problem);
                 }
-                else Enqueue(action);
+                else
+                {
+                    Enqueue(action);
+                    // The model has to see it before anything else makes sense, its `done` included.
+                    if (action is AgentAction.ListMail or AgentAction.ReadMail) (turn.SawLook, turn.ClosedBy) = (true, "look");
+                }
                 break;
             case ParseResult.Prose prose:
                 if (turn.Halted) turn.NotRun.Add(prose.Text.TruncatedForDisplay(40));
@@ -406,6 +412,9 @@ public sealed partial class AgentController
         // something else, ask the user anyway.
         if (RiskGate.Assess(action, screenForGate, turn.OpenedApp) is { } question && !(turn.LastConfirm is { } said && RiskGate.Covers(said, question)))
             executor.Enqueue(new AgentAction.Confirm(question.Text));
+        // What strangers wrote reaches a model only when the user spoke of it.
+        if (action is AgentAction.ListMail or AgentAction.ReadMail && !MailAccount.IsMentioned(words)) executor.Enqueue(new AgentAction.Confirm(L10n.Tr("agent.mail.ask")));
+        if (action.IsMail) turn.LastConfirm = null;
         if (action is AgentAction.Confirm confirm) turn.LastConfirm = confirm.Question;
         else if (action.TouchesUI)
         {

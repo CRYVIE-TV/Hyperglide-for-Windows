@@ -17,7 +17,7 @@ public sealed class BatchDrop
     public IReadOnlyList<string> Dropped => dropped;
 
     /// <summary>Whether a failure of `action` drops the rest of the batch.</summary>
-    public static bool FailureDropsRest(AgentAction action) => action.TouchesUI;
+    public static bool FailureDropsRest(AgentAction action) => action.TouchesUI || action.IsMail;
 
     /// <summary>The user declined. The first reason is kept.</summary>
     public void StartDeclined(IEnumerable<AgentAction> queued)

@@ -379,7 +379,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
     {
         // The last moment before the effect, after any wait. Refusing cancels the queue, this action included.
         if (RefuseIfBlocked(action) || StopIfConnectionChanged()) return;
-        if (action.TouchesUI && !runsInstantly) steps.Add(description);
+        if ((action.TouchesUI || action is AgentAction.SendMail) && !runsInstantly) steps.Add(description);
         ui.AgentActivity(description);
     }
 
@@ -393,7 +393,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
             return;
         }
         instantRunFailed = true;
-        if (action.TouchesUI && !runsInstantly && steps.Count > 0) steps[^1] += " (failed)";
+        if ((action.TouchesUI || action is AgentAction.SendMail) && !runsInstantly && steps.Count > 0) steps[^1] += " (failed)";
         // The executor drops the rest of the batch; the model hears about it through TakeFeedback in the next screen, and this turn's
         // `done` doesn't count.
         if (BatchDrop.FailureDropsRest(action)) batchFailure ??= new(action.ShortDescription(), error);

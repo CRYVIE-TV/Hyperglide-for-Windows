@@ -13,6 +13,9 @@
 - Fixed: on the phone’s page a waiting question disappeared after the connection dropped, and couldn’t be answered any more.
 - New: Jarvis learns interfaces. While he carries out tasks he notes what buttons, tabs, menus and shortcuts of apps and sites open, and uses it in later tasks instead of trying things out. Something counts once it was seen twice, goes when it stops working, and is checked again after an update of the app. The notes are only information for the AI model: they carry nothing out and replace no question before a risky step.
 - Learned names are kept only when they consist of common interface words. Passwords, field contents, texts, window titles, addresses and requests are never kept, and nothing is learned in private windows, password managers and banks, as far as they are recognized. The file is encrypted; Settings › Behavior shows what is known, forgets it by app or altogether, and turns learning off.
+- New: Jarvis has a mailbox of his own, jarvis.cryvie@gmail.com. He sends from it by default, never from your account unless you say so. Settings › Phone connects it by Google's own sign-in in the browser: Hyperglide never sees the password, refuses any other account, and keeps the access in Windows Credential Manager. It covers sending and reading, not deleting. “Disconnect” ends it, also at Google.
+- Before every email you see the sender, all recipients, the subject, the whole text and the attachments, and exactly that goes out. A long question waits up to 30 minutes and isn't read aloud.
+- Received emails are only information for the AI model. It gets them when you ask about messages, otherwise you are asked first. Links and attachments aren't opened, and once he has read mail in a task, every step that changes something asks first.
 
 ## 0.22.0
 

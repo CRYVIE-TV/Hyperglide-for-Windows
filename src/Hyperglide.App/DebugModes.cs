@@ -161,6 +161,7 @@ internal static class DebugModes
         public Task DrainAsync() => inner?.DrainAsync() ?? Task.CompletedTask;
         public void CancelAll() => inner?.CancelAll();
         public IReadOnlyList<string> TakeFeedback() => inner?.TakeFeedback() ?? [];
+        public string? TakeMail() => inner?.TakeMail();
         public void TaskEnded() => inner?.TaskEnded();
         // The executor's description hides what it types into protected fields.
         public void ExecutorWillPerform(AgentAction action, string description) { Performed++; Print(description); Delegate?.ExecutorWillPerform(action, description); }

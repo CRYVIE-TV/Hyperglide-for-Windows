@@ -34,6 +34,13 @@ public sealed partial class ActionExecutor : IActionExecuting
     /// <summary>Why something was stopped, for the log: kinds and states, never names, titles or texts.</summary>
     public Action<string>? Log { get; set; }
     private string? lastRead;
+    /// <summary>Jarvis's mailbox.</summary>
+    public IMailing? Mail { get; set; }
+    /// <summary>What was read in the mailbox, for the model's next message.</summary>
+    private string? readMail;
+    /// <summary>The model has seen strangers' messages in this task. Whatever they talked it into, nothing changes without the user.</summary>
+    private bool hasReadMail;
+    private bool AsksEveryChange => settings.ConfirmEveryChange || hasReadMail;
     /// <summary>Targets in a row that couldn't be read at all before a question.</summary>
     private int unreadTargets;
 
@@ -116,7 +123,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     public void CancelAll()
     {
         instantTarget = null;
-        owedQuestion = null;
+        owedQuestion = readMail = null;
         generation++;
         queue.Clear();
         working = false;
@@ -138,7 +145,8 @@ public sealed partial class ActionExecutor : IActionExecuting
         return items;
     }
 
-    public void TaskEnded() => (focusBeforeKey, typedLine) = (null, default);
+    public string? TakeMail() => Interlocked.Exchange(ref readMail, null);
+    public void TaskEnded() => (focusBeforeKey, typedLine, readMail, hasReadMail) = (null, default, null, false);
 
     // ---- Queue
 
@@ -193,7 +201,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         catch (Exception e)
         {
             // Nothing else is expected, but one bad call into another app must not end the worker.
-            var message = WithPartialText(e is FailedException or InputException or LaunchException ? e.Message : $"{e.GetType().Name}: {e.Message}");
+            var message = WithPartialText(e is FailedException or InputException or LaunchException or MailException ? e.Message : $"{e.GetType().Name}: {e.Message}");
             AddFeedback(message);
             if (BatchDrop.FailureDropsRest(action)) DropRest(() => drop.StartFailed(action.ShortDescription(), queue.Select(q => q.Action)));
             Delegate?.ExecutorDidFail(action, message);
@@ -269,6 +277,24 @@ public sealed partial class ActionExecutor : IActionExecuting
                 Announce(action, action.UiActivityDescription(), cancel);
                 overlay.ClearAnnotations();
                 break;
+            case AgentAction.SendMail mail:
+            {
+                Announce(action, action.UiActivityDescription(), cancel);
+                var ready = await Now(Mailbox.PrepareAsync(mail, cancel), cancel);
+                owedQuestion = null; // This one says more.
+                await AskAsync(ready.Question, cancel);
+                await Mailbox.SendAsync(ready);
+                AddFeedback("the email was sent");
+                break;
+            }
+            case AgentAction.ListMail list:
+                Announce(action, action.UiActivityDescription(), cancel);
+                KeepMail(await Now(Mailbox.ListAsync(list.Query, cancel), cancel));
+                break;
+            case AgentAction.ReadMail read:
+                Announce(action, action.UiActivityDescription(), cancel);
+                KeepMail(await Now(Mailbox.ReadAsync(read.Number, cancel), cancel));
+                break;
             case AgentAction.Confirm confirm:
                 Announce(action, action.UiActivityDescription(), cancel);
                 // The next action asks by itself, with everything it is about: one question is enough.
@@ -277,6 +303,9 @@ public sealed partial class ActionExecutor : IActionExecuting
                 break;
         }
     }
+
+    private IMailing Mailbox => Mail ?? throw new FailedException("there is no mailbox");
+    private void KeepMail(string text) => (readMail, hasReadMail) = (readMail is null ? text : readMail + "\n\n" + text, true);
 
     /// <summary>The delegate may cancel the queue in answer: then the action must not happen.</summary>
     private void Announce(AgentAction action, string description, CancellationToken cancel)
@@ -307,12 +336,13 @@ public sealed partial class ActionExecutor : IActionExecuting
     private bool NextActionAsks(AgentAction? next)
     {
         if (next is null) return false;
-        if (settings.ConfirmEveryChange && next.IsExternalChange()) return true;
+        if (next is AgentAction.SendMail) return true;
+        if (AsksEveryChange && next.IsExternalChange()) return true;
         if (RiskGate.Question(next, resolver.LastObservation, null) is not null) return true;
         return next is AgentAction.Key key && access.Front is var front && key.Combos.Any(c => RiskGate.RiskyShortcut(c, front?.AppId, front?.Name) is not null);
     }
 
-    private bool ShouldConfirm(AgentAction action, bool isRisky) => ConsentGuard.ShouldConfirm(action, isRisky, settings.ConfirmEveryChange);
+    private bool ShouldConfirm(AgentAction action, bool isRisky) => ConsentGuard.ShouldConfirm(action, isRisky, AsksEveryChange);
 
     /// <summary>Reads the live target and fields, stops when they can't be verified, and asks the user once.</summary>
     private async Task<Approval> RequestAsync(ConsentRequest request, CancellationToken cancel)

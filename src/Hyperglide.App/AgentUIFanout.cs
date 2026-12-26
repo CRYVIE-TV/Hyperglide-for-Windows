@@ -107,10 +107,12 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
         OnFailed?.Invoke(text);
         SayAsJarvis(text, "failed");
     }
+    /// <summary>A whole email in a question is to be read on the screen.</summary>
+    private const int LongestReadOut = 300;
     public async Task<bool> AgentConfirmAsync(string question)
     {
         bool owed = owesWord;
-        if (!IsOnCall()) SayAsJarvis(question, "confirm");
+        if (!IsOnCall()) SayAsJarvis(question.Length > LongestReadOut ? "" : question, "confirm");
         owesWord = owed;
         var answer = panel.AgentConfirmAsync(question);
         OnQuestion?.Invoke(question);

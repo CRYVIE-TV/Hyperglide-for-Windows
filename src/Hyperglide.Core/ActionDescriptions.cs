@@ -42,6 +42,9 @@ public static class ActionDescriptions
             case ClearAnnotations: return "Clear drawings";
             case Confirm c: return "Confirm: " + c.Question.TruncatedForDisplay(60);
             case Done: return "Done";
+            case SendMail: return "mail to …"; // Without what is in it.
+            case ListMail: return "mail list";
+            case ReadMail r: return $"mail read {r.Number}";
             default: return "Unknown command";
         }
     }
@@ -97,6 +100,9 @@ public static class ActionDescriptions
             case ClearAnnotations: return L10n.Tr(p + "clear_drawings");
             case Confirm c: return L10n.Format(p + "confirm", c.Question.TruncatedForDisplay(60));
             case Done: return L10n.Tr(p + "done");
+            case SendMail m: return L10n.Format(p + "mail_send", m.Subject.TruncatedForDisplay(48));
+            case ListMail: return L10n.Tr(p + "mail_list");
+            case ReadMail r: return L10n.Format(p + "mail_read", r.Number.ToString(CultureInfo.InvariantCulture));
             default: return action.ShortDescription();
         }
     }
