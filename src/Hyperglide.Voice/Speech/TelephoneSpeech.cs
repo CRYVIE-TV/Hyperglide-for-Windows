@@ -6,12 +6,12 @@ public static class TelephoneSpeech
 {
     public const int Rate = 8000;
 
-    /// <summary>English; Windows' own voice when that of Jarvis isn't here. Null when there is none.</summary>
+    /// <summary>Null while his voice isn't here.</summary>
     public static async Task<float[]?> MakeAsync(JarvisVoice jarvis, string text)
     {
         var all = new List<float>();
-        foreach (var piece in SpokenText.Pieces(text, "en-GB"))
-            if ((await jarvis.SynthesizeAsync(piece, "en-GB").ConfigureAwait(false) ?? await SpeechVoices.SynthesizeAsync(piece, "en-GB").ConfigureAwait(false)) is { } wav)
+        foreach (var piece in SpokenText.Pieces(text))
+            if (await jarvis.SynthesizeAsync(piece).ConfigureAwait(false) is { } wav)
             {
                 all.AddRange(FromWav(wav));
                 all.AddRange(new float[Rate / 5]);

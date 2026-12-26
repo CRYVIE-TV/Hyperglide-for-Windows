@@ -146,9 +146,12 @@ public static class TurnMessage
     public static string Steer(string instruction, string observation) =>
         $"{observation}\n\nNew instruction while you were working (follow it; unless it replaces, changes or stops the task, finish the task as well):\n<user>{instruction}</user>";
 
+    /// <summary>Goes with an instruction the user speaks on the phone's page.</summary>
+    public const string ReadAloud = "Your `say` is read aloud by a voice that knows only English: write every `say` in English, whatever language the user speaks.";
+
     /// <summary>Goes with an instruction the user gives in an ordinary call.</summary>
     public const string OnThePhone = "The user is away from the PC and talks to you in an ordinary phone call: they see nothing, and others might listen. Keep every `say` short and never say passwords, codes, account or card numbers, addresses or the contents of private messages: say that they are on the screen. "
-        + "`confirm` as always; its question is read out, so name exactly what will happen, in one sentence.";
+        + "`confirm` as always; its question is read out, so name exactly what will happen, in one sentence. The voice knows only English: write every `say` and `confirm` in English, whatever language the user speaks.";
 
     /// <summary>A task another model began, for the one that finishes it.</summary>
     /// <param name="words">All the user said for it, oldest first.</param>

@@ -37,7 +37,7 @@ internal sealed class VoiceSection : Section
                 Mode(l, false, () => "Ctrl+D", () => L10n.Tr("settings.voice.mode.talk_title"),
                     () => L10n.Format("settings.voice.mode.talk_detail", s.HotKey(ShortcutRole.Conversation) is { } k ? L10n.Format("settings.voice.mode.talk_global_hint", k.DisplayName) : "")),
                 l.ToggleRow(() => L10n.Tr("settings.voice.push_to_talk"), () => s.PushToTalk, v => s.PushToTalk = v, "voice.ptt", () => L10n.Tr("settings.voice.modes_footer")),
-                l.ToggleRow(() => L10n.Tr("settings.voice.speak_replies"), () => s.SpeakReplies, v => s.SpeakReplies = v, "voice.speak")),
+                l.ToggleRow(() => L10n.Tr("settings.voice.speak_replies"), () => s.SpeakReplies, ReadAloud, "voice.speak", () => L10n.Tr("settings.voice.speak_replies.detail"))),
             Services.Jarvis is { } jarvis ? JarvisCard(l, jarvis) : new StackPanel(),
             HandsFreeCard(l),
             sample is not null ? OwnerCard(l, Services.Owner!, sample) : new StackPanel(),
@@ -54,14 +54,22 @@ internal sealed class VoiceSection : Section
                 MicrophoneTestRow.Create(l, test, Reload)));
     }
 
+    /// <summary>His is the only voice, so it is fetched when replies are to be read.</summary>
+    private void ReadAloud(bool on)
+    {
+        Settings.SpeakReplies = on;
+        if (on && Services.Jarvis is { State.Phase: VoiceModelPhase.NotInstalled or VoiceModelPhase.Failed }) Download();
+    }
+    private async void Download()
+    {
+        if (Services.Jarvis is not { } jarvis) return;
+        await jarvis.DownloadAsync();
+        if (jarvis.State.Phase == VoiceModelPhase.Ready && Settings.AnswersAsJarvis) Services.TestJarvis?.Invoke(); // He introduces himself.
+    }
+
     private FrameworkElement JarvisCard(Live l, IJarvisVoice jarvis)
     {
         var s = Settings;
-        async void Download()
-        {
-            await jarvis.DownloadAsync();
-            if (jarvis.State.Phase == VoiceModelPhase.Ready && s.JarvisMode) Services.TestJarvis?.Invoke(); // He introduces himself.
-        }
         void Turn(bool on)
         {
             if (on) s.SpeakReplies = true;
@@ -83,9 +91,9 @@ internal sealed class VoiceSection : Section
         };
         return l.Card(() => "Jarvis", () => L10n.Tr("settings.jarvis.footer"),
             l.ToggleRow(() => L10n.Tr("settings.jarvis.toggle"), () => s.JarvisMode, Turn, "voice.jarvis", () => L10n.Tr("settings.jarvis.detail")),
-            l.Slot(() => (s.JarvisMode, jarvis.State.Phase), i =>
+            l.Slot(() => (s.AnswersAsJarvis, jarvis.State.Phase), i =>
             {
-                if (!s.JarvisMode) return null;
+                if (!s.AnswersAsJarvis) return null;
                 var phase = jarvis.State.Phase;
                 FrameworkElement? action = phase switch
                 {

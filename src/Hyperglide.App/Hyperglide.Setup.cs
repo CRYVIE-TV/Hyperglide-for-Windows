@@ -38,7 +38,7 @@ internal sealed partial class Hyperglide : IModelStartState
     /// <summary>A new conversation takes the selected model; a running task keeps the server, key and model it began with.</summary>
     private HTTPModelConfig? SessionConfig()
     {
-        var prompt = SystemPrompt.Build(settings.CustomInstructions, settings.JarvisMode, Elevation.OperatesAdministratorWindows);
+        var prompt = SystemPrompt.Build(settings.CustomInstructions, settings.AnswersAsJarvis, Elevation.OperatesAdministratorWindows);
         return pin.Config(settings.ApiPreset()?.Id, () => ForAgent(AiModels.Config(settings, settings.Model, "", prompt)),
             () => ForAgent(models.RequestConfig(settings.Model, prompt)), keys, session.IsLaunchingAPI, agent.Phase.IsBusy);
     }

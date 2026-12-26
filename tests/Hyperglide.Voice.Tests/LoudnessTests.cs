@@ -34,7 +34,7 @@ public class LoudnessTests
         var sound = new FakeSound();
         var told = new List<string>();
         var wav = WavFile.Encode(Tone(200, 0.2, 0.5), Rate);
-        using var speaker = new ReplySpeaker(new AppSettings(null) { SpeakReplies = true }, sound, (_, _) => Task.FromResult<byte[]?>(wav), () => 0);
+        using var speaker = new ReplySpeaker(new AppSettings(null) { SpeakReplies = true }, sound, _ => Task.FromResult<byte[]?>(wav), () => 0);
         speaker.Sounding += s => told.Add("sound " + s.Seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
         speaker.Hushed += () => told.Add("hush");
         speaker.Stop();

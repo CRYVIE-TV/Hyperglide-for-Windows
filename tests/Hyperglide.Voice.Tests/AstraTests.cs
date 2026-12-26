@@ -28,7 +28,7 @@ public class AstraClipControllerTests
             Analyses.Add(new());
             Tokens.Add(cancel);
             return Analyses[^1].Task;
-        }, "opisz", Statuses.Add, Results.Add, e => Errors.Add(e.Message), t => Clock.Sleep(t.TotalSeconds)) { IsEnabled = true };
+        }, () => "opisz", Statuses.Add, Results.Add, e => Errors.Add(e.Message), t => Clock.Sleep(t.TotalSeconds)) { IsEnabled = true };
         public async Task Hold() { Clips.Pressed(); await Ui.Settle(); }
         public async Task Release() { Clips.Released(); await Ui.Settle(); }
         public async Task Answer(int i, string text) { Analyses[i].SetResult(text); await Ui.Settle(); }
@@ -384,9 +384,19 @@ public class AstraClipPolicyTests
     [Fact]
     public void ThePromptAsksForAPolishDescriptionWithoutCommands()
     {
-        Assert.StartsWith("Opisz po polsku", AstraClipPolicy.Prompt);
-        Assert.Contains("nie pisz poleceń", AstraClipPolicy.Prompt);
-        Assert.Contains("bez Markdown", AstraClipPolicy.Prompt);
+        var shown = AstraClipPolicy.Prompt(false);
+        Assert.StartsWith("Opisz po polsku", shown);
+        Assert.Contains("nie pisz poleceń", shown);
+        Assert.Contains("bez Markdown", shown);
+    }
+
+    [Fact]
+    public void ADescriptionThatIsReadAloudIsEnglish()
+    {
+        var aloud = AstraClipPolicy.Prompt(true);
+        Assert.StartsWith("Describe in English", aloud);
+        Assert.Contains("write no commands", aloud);
+        Assert.Contains("without Markdown", aloud);
     }
 
     private sealed class Capture : IClipCapture

@@ -12,7 +12,7 @@ public sealed class CallTalk(Func<string?> code, Func<DateTimeOffset>? clock = n
     private readonly Func<DateTimeOffset> now = clock ?? (() => DateTimeOffset.UtcNow);
     private CallLine? line;
     private string? question;
-    private bool isComplete, opened, reminded, closing, approved;
+    private bool isComplete, isReadable = true, opened, reminded, closing, approved;
     private string keys = "";
     private int wrong, wrongInAll;
     private DateTimeOffset began, active;
@@ -23,6 +23,8 @@ public sealed class CallTalk(Func<string?> code, Func<DateTimeOffset>? clock = n
     public required Action<bool> Answer { get; init; }
     /// <summary>What of a text may be said on this line.</summary>
     public required Func<string, string> Safe { get; init; }
+    /// <summary>Whether his voice, which knows only English, can read a question. One nobody understood isn't approved by a code.</summary>
+    public Func<string, bool> CanRead { get; init; } = _ => true;
     /// <summary>One of the two is speaking.</summary>
     public required Func<bool> IsSomeoneSpeaking { get; init; }
     public required Func<bool> IsBusy { get; init; }
@@ -78,12 +80,13 @@ public sealed class CallTalk(Func<string?> code, Func<DateTimeOffset>? clock = n
     }
     private void ReadQuestion()
     {
-        isComplete = Safe(question!) == question;
-        if (!isComplete) { Say("private_question"); return; }
+        isReadable = CanRead(question!);
+        isComplete = isReadable && Safe(question!) == question;
+        if (!isComplete) { Hint(); return; }
         Read(question!);
         Hint();
     }
-    private void Hint() => Say(!isComplete ? "private_question" : code() is null || wrongInAll >= TriesInAll ? "approve_page" : "approve");
+    private void Hint() => Say(!isReadable ? "foreign_question" : !isComplete ? "private_question" : code() is null || wrongInAll >= TriesInAll ? "approve_page" : "approve");
 
     /// <summary>What was said. True: it was no instruction.</summary>
     /// <param name="answer">Whether it means yes or no.</param>

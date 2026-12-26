@@ -80,6 +80,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         voiceModels = new VoiceModelStore(settings);
         jarvis = new JarvisVoice(settings);
         speaker = new ReplySpeaker(settings, jarvis);
+        speaker.Unvoiced += () => ui.BeginInvoke(TellVoiceIsMissing);
         speech = new SpeechListener(settings, voiceModels, speaker, away);
         wake = new WakeListener(settings, voiceModels, speaker, away);
         microphone = new MicrophoneCheck(settings, voiceModels, speech);
@@ -397,7 +398,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 if (!settings.IsAIActivated && !agent.Phase.IsBusy) session.Shutdown();
                 goto case nameof(AppSettings.Effort);
             case nameof(AppSettings.Model): case nameof(AppSettings.ClaudePath): case nameof(AppSettings.CodexPath): case nameof(AppSettings.Effort):
-            case nameof(AppSettings.CodexEfforts): case nameof(AppSettings.CustomInstructions): case nameof(AppSettings.JarvisMode): case nameof(AppSettings.ProviderBaseUrls): case nameof(AppSettings.ProviderImageModes):
+            case nameof(AppSettings.CodexEfforts): case nameof(AppSettings.CustomInstructions): case nameof(AppSettings.JarvisMode): case nameof(AppSettings.SpeakReplies): case nameof(AppSettings.ProviderBaseUrls): case nameof(AppSettings.ProviderImageModes):
                 settingsTimer.Stop();
                 settingsTimer.Start();
                 shelfClaude.SyncConfiguration();

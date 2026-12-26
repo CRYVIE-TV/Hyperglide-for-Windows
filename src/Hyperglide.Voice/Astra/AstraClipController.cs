@@ -19,7 +19,7 @@ internal interface IClipCapture
 /// never parsed or run. UI thread.</summary>
 /// <param name="bindAnalysis">Called on every press before anything is captured: the analysis this clip will be sent with, bound
 /// to what holds at the press (the account it may go to). Throwing refuses the press.</param>
-internal sealed class AstraClipController(IClipCapture capture, Func<AnalyzeClip> bindAnalysis, string prompt,
+internal sealed class AstraClipController(IClipCapture capture, Func<AnalyzeClip> bindAnalysis, Func<string> prompt,
     Action<AstraClipStatus> onStatus, Action<string> onResult, Action<Exception> onError, Func<TimeSpan, Task>? delay = null)
 {
     public static readonly TimeSpan MaxRecording = TimeSpan.FromSeconds(10);
@@ -95,7 +95,7 @@ internal sealed class AstraClipController(IClipCapture capture, Func<AnalyzeClip
             phase = Phase.Analyzing;
             string result;
             analysesInFlight++;
-            try { result = await send(prompt, clip, source.Token); }
+            try { result = await send(prompt(), clip, source.Token); }
             finally { analysesInFlight--; }
             if (mine != session || phase != Phase.Analyzing) return;
             (phase, analyze) = (Phase.Idle, null);

@@ -18,6 +18,15 @@ internal sealed partial class Hyperglide
     private bool IsVoiceActive => speech.IsListening || manualVoiceStarting || ptt.IsListeningOrStarting || wake.IsTakingCommand;
     private bool MayHideBar => !agent.Phase.IsBusy && !panel.IsFocused && !panel.HasPendingConfirmation;
 
+    private bool toldVoiceIsMissing;
+    /// <summary>Once: without his voice nothing is read aloud, and nobody would know why.</summary>
+    private void TellVoiceIsMissing()
+    {
+        if (disposed || toldVoiceIsMissing || jarvis.State.Phase is VoiceModelPhase.Ready or VoiceModelPhase.Downloading or VoiceModelPhase.Preparing) return;
+        toldVoiceIsMissing = true;
+        tray.ShowNotification("Jarvis", L10n.Tr("voice.jarvis.missing"));
+    }
+
     private void WireVoice()
     {
         speech.TargetForUtterance = mode => mode == SpeechListeningMode.Continuous ? commands.Targets.Target()

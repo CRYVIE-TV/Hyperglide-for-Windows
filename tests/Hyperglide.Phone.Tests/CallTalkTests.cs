@@ -165,7 +165,7 @@ public sealed class CallTalkTests
         public Rig() => Talk = new(() => Code, () => Now)
         {
             Say = k => Log.Add(k), Read = t => Log.Add("\"" + t + "\""), Answer = y => { Log.Add("answer " + y); Talk!.Answered(); },
-            Safe = t => t.Replace("hasło 123", "…"), IsSomeoneSpeaking = () => Speaking, IsBusy = () => Busy, CodeFirst = () => First,
+            Safe = t => t.Replace("hasło 123", "…"), CanRead = t => !t.StartsWith("Wysłać po polsku"), IsSomeoneSpeaking = () => Speaking, IsBusy = () => Busy, CodeFirst = () => First,
         };
         public Rig Begin() { Line = new(); Talk.Begin(Line, "Reason."); return this; }
         public void Type(string keys) { foreach (var k in keys) Talk.Press(k); }
@@ -212,6 +212,18 @@ public sealed class CallTalkTests
         r.Code = null; r.Talk.Ask("Usunąć?"); Assert.Equal("\"Usunąć?\"; approve_page", r.Take());
         r.Type("2580"); Assert.Equal("approve_page", r.Take());
         r.Talk.Heard(false); Assert.Equal("answer False", r.Take());
+    }
+
+    [Fact]
+    public void AQuestionHisVoiceCannotReadIsNotApprovedByTheCode()
+    {
+        var r = new Rig().Begin(); r.Take();
+        r.Talk.Ask("Wysłać po polsku?"); Assert.Equal("foreign_question", r.Take());
+        r.Type("2580"); Assert.Equal("foreign_question", r.Take());
+        r.Talk.Heard(true); Assert.Equal("foreign_question", r.Take());
+        r.Talk.Heard(false); Assert.Equal("answer False", r.Take());
+        r.Talk.Ask("Send it?"); r.Take(); // The next one is judged anew.
+        r.Type("2580"); Assert.Equal("answer True; approved", r.Take());
     }
 
     [Fact]

@@ -29,12 +29,12 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
 
     private void SettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(AppSettings.JarvisMode) or nameof(AppSettings.SpeakReplies))) return;
+        if (e.PropertyName != nameof(AppSettings.SpeakReplies)) return;
         if (IsWanted) Prepare(); else _ = UnloadAsync();
     }
 
     /// <summary>He speaks only while replies are read aloud; otherwise the model would fill the memory unheard.</summary>
-    private bool IsWanted => settings.JarvisMode && settings.SpeakReplies;
+    private bool IsWanted => settings.SpeakReplies;
 
     private VoiceModelState OnDisk() => new(installer.IsInstalled(VoiceModelSpec.Kokoro) ? VoiceModelPhase.Ready : VoiceModelPhase.NotInstalled);
     private void Set(VoiceModelState state)
@@ -74,8 +74,9 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
         Prepare();
     }
 
-    /// <summary>Whether he can read the text. English is taken for granted, for he is told to speak it: a few Polish names change nothing.</summary>
-    public static bool CanRead(string text) => ReplyLanguage.PolishLead(text) <= 2;
+    /// <summary>Whether he can read the text. English is taken for granted, for he is told to speak it: a few Polish names change nothing. Polish words
+    /// without a single English one are Polish, however few.</summary>
+    public static bool CanRead(string text) => ReplyLanguage.PolishLead(text) is var lead && (lead <= 0 || lead <= 2 && ReplyLanguage.HasEnglish(text));
     /// <summary>The same for the app's own messages, which come in the language of the interface: a short Polish one shows no sign of
     /// being Polish, so it has to look English.</summary>
     public static bool CanReadMessage(string text) => ReplyLanguage.PolishLead(text) < (L10n.Culture.TwoLetterISOLanguageName == "en" ? 1 : 0);
@@ -98,12 +99,12 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
     }
 
     /// <summary>Loads an installed voice in the background and says a word unheard, so the first reply doesn't wait.</summary>
-    public void Prepare() { if (IsWanted && State.Phase == VoiceModelPhase.Ready) _ = SynthesizeAsync("Very good, sir.", "en"); }
+    public void Prepare() { if (IsWanted && State.Phase == VoiceModelPhase.Ready) _ = SynthesizeAsync("Very good, sir."); }
 
-    /// <summary>A WAV, or null when the voice isn't installed, the text isn't English or something fails: another voice reads then. Any thread.</summary>
-    public async Task<byte[]?> SynthesizeAsync(string text, string language)
+    /// <summary>A WAV, or null when the voice isn't installed or something fails: the reply stays unheard then. Any thread.</summary>
+    public async Task<byte[]?> SynthesizeAsync(string text)
     {
-        if (disposed || State.Phase != VoiceModelPhase.Ready || !language.StartsWith("en", StringComparison.OrdinalIgnoreCase)) return null;
+        if (disposed || State.Phase != VoiceModelPhase.Ready) return null;
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {

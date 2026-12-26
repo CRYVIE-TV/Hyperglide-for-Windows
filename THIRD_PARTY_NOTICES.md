@@ -21,7 +21,6 @@ Hyperglide for Windows is under the MIT license (see [LICENSE](LICENSE)). This f
 | Vortice.Mathematics | 2.1.0 | https://github.com/amerkoleci/Vortice.Mathematics | MIT ([text](#mit-license)), Copyright (c) Amer Koleci and Contributors |
 | SharpGen.Runtime, SharpGen.Runtime.COM | 2.4.2-beta | https://github.com/SharpGenTools/SharpGenTools | MIT ([text](#mit-license)), (c) 2010-2017 Alexandre Mutel, 2017-2023 Jeremy Koritzinsky, 2023-2024 Amer Koleci |
 | QRCoder | 1.8.1 | https://github.com/Shane32/QRCoder | MIT ([text](#mit-license)), Copyright (c) 2013-2025 Raffael Herrmann, 2024-2025 Shane Krueger |
-| System.Speech | 10.0.0 | https://github.com/dotnet/dotnet | MIT ([text](#mit-license)), © Microsoft Corporation, © .NET Foundation and Contributors |
 | System.Numerics.Tensors | 9.0.0 | https://github.com/dotnet/runtime | MIT ([text](#mit-license)), © Microsoft Corporation, © .NET Foundation and Contributors |
 | Microsoft.Extensions.AI.Abstractions | 11.1.0 | https://github.com/dotnet/extensions | MIT ([text](#mit-license)), © Microsoft Corporation |
 | Whisper.net | 1.9.6 | https://github.com/sandrohanea/whisper.net | MIT ([text](#mit-license)), Copyright (c) 2024 sandrohanea |

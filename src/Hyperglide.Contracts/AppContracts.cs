@@ -216,7 +216,7 @@ public interface IMicrophoneCheck
     Task<string?> RunAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel);
 }
 
-/// <summary>The downloadable voice of Jarvis. Without it Windows' own voice reads the replies.</summary>
+/// <summary>The downloadable voice of Jarvis. There is no other: without it nothing is read aloud.</summary>
 public interface IJarvisVoice
 {
     VoiceModelState State { get; }

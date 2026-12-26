@@ -10,11 +10,11 @@ internal static partial class SpokenText
     /// <summary>A longer sentence is made in parts, or its first word would take seconds.</summary>
     private const int Longest = 130;
 
-    public static IReadOnlyList<string> Pieces(string text, string language = "pl-PL")
+    public static IReadOnlyList<string> Pieces(string text)
     {
         List<string> pieces = [];
         var piece = "";
-        text = Degrees().Replace(text, m => (language.StartsWith("pl") ? " stopni" : " degrees") + (m.Groups[1].Success ? " " : ""));
+        text = Degrees().Replace(text, m => " degrees" + (m.Groups[1].Success ? " " : ""));
         foreach (var raw in Clean(text).Split('\n'))
         {
             var line = raw.Trim();

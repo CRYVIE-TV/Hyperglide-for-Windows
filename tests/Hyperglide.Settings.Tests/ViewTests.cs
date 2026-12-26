@@ -419,6 +419,16 @@ public partial class ViewTests
         Assert.Equal(2, b.Jarvis.Tests);
         v.Detach();
     });
+    [Fact] public void ReadingRepliesAloudFetchesTheVoiceOfJarvis() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services, SettingsSection.Voice);
+        Lay(v);
+        await Turn(v, "voice.speak");
+        Assert.True(b.Settings is { SpeakReplies: true, JarvisMode: false, AnswersAsJarvis: true });
+        Assert.True(b.Settings.AgentSettings().JarvisMode); // The model has to write for an English voice.
+        Assert.Equal((VoiceModelPhase.Ready, 1), (b.Jarvis.State.Phase, b.Jarvis.Tests));
+        v.Detach();
+    });
     [Fact] public void HandsFreeIsSwitchedOnInVoice() => Ui.Run(async b =>
     {
         var v = new SettingsView(b.Services, SettingsSection.Voice);

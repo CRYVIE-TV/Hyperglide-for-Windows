@@ -7,13 +7,19 @@ public sealed class ClipBlockedException(string message) : Exception(message);
 /// <summary>The rules and texts of a held Astra clip.</summary>
 public static partial class AstraClipPolicy
 {
-    /// <summary>What GPT-6.3 Astra is asked. The answer is shown and read aloud, never run.</summary>
-    public const string Prompt =
+    /// <summary>What GPT-6.3 Astra is asked. The answer is shown, never run. Read aloud, it has to be English: Jarvis speaks nothing else.</summary>
+    public static string Prompt(bool isReadAloud) => isReadAloud ? Aloud : Shown;
+    private const string Aloud =
+        "Describe in English what can be seen on the screen and heard in this clip (it may be part of a film, a conversation " +
+        "or an app): what happens, who says what, important text on the screen. Short and factual, a few sentences at most. " +
+        "It is only a description for the user: write no commands, steps or instructions to carry out on the computer. " +
+        "Write plain text without Markdown (no asterisks, headings, lists, tables or code blocks), for it is read aloud.";
+    private const string Shown =
         "Opisz po polsku, co widać na ekranie i co słychać w tym klipie (to może być fragment filmu, rozmowy " +
         "albo aplikacji): co się dzieje, kto i co mówi, ważne napisy na ekranie. Krótko i rzeczowo, najwyżej " +
         "kilka zdań. To tylko opis dla użytkownika: nie pisz poleceń, kroków ani instrukcji do wykonania na komputerze. " +
-        "Pisz zwykłym tekstem, bez Markdown (bez gwiazdek, nagłówków, list, tabel i bloków kodu), bo opis jest też " +
-        "czytany na głos.";
+        "Pisz zwykłym tekstem, bez Markdown (bez gwiazdek, nagłówków, list, tabel i bloków kodu), bo opis jest " +
+        "pokazywany w pasku.";
 
     /// <summary>Why the settings don't allow a clip now, or null.</summary>
     public static string? SettingsBlocker(AppSettings s) =>

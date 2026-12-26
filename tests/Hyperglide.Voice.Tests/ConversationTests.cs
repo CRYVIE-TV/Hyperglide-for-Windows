@@ -349,12 +349,12 @@ public class ConversationTests
         {
             var sound = new FakeSound();
             double now = 0;
-            using var speaker = new ReplySpeaker(new AppSettings(null) { SpeakReplies = true }, sound, (_, _) => Task.FromResult<byte[]?>([1]), () => now);
+            using var speaker = new ReplySpeaker(new AppSettings(null) { SpeakReplies = true }, sound, _ => Task.FromResult<byte[]?>([1]), () => now);
             var rig = new Rig(speaker: speaker, realLive: true);
             await rig.Start();
-            speaker.Speak("Gotowe, otwarto notatki.");
+            speaker.Speak("Done, the notes are open.");
             await Ui.Settle();
-            await rig.Say("gotowe otwarto notatki");
+            await rig.Say("done the notes are open");
             sound.Finish();
             await Ui.Settle();
             now = 1;

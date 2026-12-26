@@ -57,7 +57,7 @@ internal sealed partial class Hyperglide
         phone.Connected += desk.Take;
         callTalk = new(() => calls.Code)
         {
-            Say = key => speaker.Speak(L10n.Tr("voice.jarvis.call." + key)), Read = speaker.Speak, Safe = SafeOnCall, Answer = yes => panel.AnswerByVoice(yes),
+            Say = key => speaker.Speak(L10n.Tr("voice.jarvis.call." + key)), Read = speaker.Speak, Safe = SafeOnCall, CanRead = JarvisVoice.CanReadMessage, Answer = yes => panel.AnswerByVoice(yes),
             IsSomeoneSpeaking = () => speaker.IsSpeaking || wake.IsTakingCommand || fanout.IsHolding, IsBusy = () => agent.Phase.IsBusy || commands.IsBusy, CodeFirst = () => settings.CallCodeFirst,
         };
         calls.CanTalk = () => settings.TalkInCalls && VoiceLanguages.For(settings) is not null && voiceModels.IsInstalled(settings.VoiceAccuracy);
@@ -65,7 +65,7 @@ internal sealed partial class Hyperglide
         calls.OnTalkEnded = CallEnded;
         calls.Log = AppLog.Write;
         calls.Listen();
-        agent.OnInstruction = () => callTalk.IsOn ? TurnMessage.OnThePhone : null;
+        agent.OnInstruction = () => callTalk.IsOn ? TurnMessage.OnThePhone : desk.IsTalking ? TurnMessage.ReadAloud : null;
         fanout.IsOnCall = () => callTalk.IsOn;
         away.Away += () => { isDark = true; SphereLooks(); };
         away.Returned += () => { isDark = false; SphereLooks(); };

@@ -92,7 +92,7 @@ public class WakeListenerTests
             Rig = new();
             Rig.Settings.SpeakReplies = true;
             var away = new AwayObserver(Away);
-            Speaker = new(Rig.Settings, Sound, (_, _) => Task.FromResult<byte[]?>([1]), () => Rig.Clock.Now);
+            Speaker = new(Rig.Settings, Sound, _ => Task.FromResult<byte[]?>([1]), () => Rig.Clock.Now);
             Wake = new(Rig.Settings, Rig.Store, Rig.Environment, Speaker, away)
             {
                 IsMicrophoneTaken = () => Taken, OnCalled = () => Log.Add("called"), OnNameAlone = () => Log.Add("alone"), OnCommand = t => Log.Add("> " + t),
@@ -729,14 +729,13 @@ public class ReviewTests
     }
 
     [Theory]
-    [InlineData("It is 20° and sunny, sir.", "en-GB", "It is 20 degrees and sunny, sir.")]
-    [InlineData("It is 20°.", "en-GB", "It is 20 degrees.")]
-    [InlineData("It is 21°C outside", "en-GB", "It is 21 degrees outside.")]
-    [InlineData("It is 21 °C.", "en-GB", "It is 21 degrees.")]
-    [InlineData("It is 70°F now.", "en-GB", "It is 70 degrees F now.")]
-    [InlineData("Jest 20° w Warszawie", "pl-PL", "Jest 20 stopni w Warszawie.")]
-    [InlineData("Turn it by 90°", "en-GB", "Turn it by 90 degrees.")]
-    public void EveryDegreeSignIsSaid(string text, string language, string said) => Assert.Equal(said, string.Join(' ', SpokenText.Pieces(text, language)));
+    [InlineData("It is 20° and sunny, sir.", "It is 20 degrees and sunny, sir.")]
+    [InlineData("It is 20°.", "It is 20 degrees.")]
+    [InlineData("It is 21°C outside", "It is 21 degrees outside.")]
+    [InlineData("It is 21 °C.", "It is 21 degrees.")]
+    [InlineData("It is 70°F now.", "It is 70 degrees F now.")]
+    [InlineData("Turn it by 90°", "Turn it by 90 degrees.")]
+    public void EveryDegreeSignIsSaid(string text, string said) => Assert.Equal(said, string.Join(' ', SpokenText.Pieces(text)));
 
     [Theory]
     [InlineData("Uruchomiono T3 Code.", false)]

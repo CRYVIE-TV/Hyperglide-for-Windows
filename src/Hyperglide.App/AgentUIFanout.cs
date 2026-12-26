@@ -81,8 +81,7 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
     /// <summary>What isn't a reply of the model: only Jarvis reads it. He speaks English, so for a Polish text he says its gist.</summary>
     public void SayAsJarvis(string text, string gist)
     {
-        if (IsOnCall()) Say(text);
-        else if (isJarvis()) Say(JarvisVoice.CanReadMessage(text) ? text : L10n.Tr("voice.jarvis." + gist));
+        if (isJarvis() || IsOnCall()) Say(JarvisVoice.CanReadMessage(text) ? text : L10n.Tr("voice.jarvis." + gist));
         else owesWord = false;
     }
     /// <summary>The user stopped the task: nothing more is said about it.</summary>

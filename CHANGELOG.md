@@ -4,6 +4,10 @@
 
 - Settings › About says that this is an unofficial port.
 - Requests to OpenRouter name this project and its address, no longer the original one.
+- Everything read aloud is now read by Jarvis, in English. The voices of Windows are gone, also from calls: they read Polish texts, and all replies when Jarvis was off. While replies are read aloud, the AI writes them in English; a text that comes in Polish all the same stays on the screen, and he says so. He still understands Polish.
+- Turning on “Read replies aloud” downloads his voice. When it is missing, a notification says why nothing is heard.
+- In a call, a question that isn’t in English can’t be approved with the call code, since he can’t read it out: it is answered on his page, or with a no.
+- Descriptions of Astra clips come in English while replies are read aloud, otherwise in Polish as before.
 
 ## 0.22.0
 

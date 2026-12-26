@@ -33,7 +33,7 @@ public sealed class AstraClips : IAstraClips, IDisposable
     internal AstraClips(AppSettings settings, Func<AnalyzeClip> bindAnalysis, IClipCapture capture, ReplySpeaker? speaker = null, AwayObserver? away = null, Func<TimeSpan, Task>? delay = null)
     {
         (this.settings, this.speaker, this.away) = (settings, speaker, away);
-        controller = new(capture, () => AstraClipPolicy.Guarded(settings, bindAnalysis()), AstraClipPolicy.Prompt, Changed,
+        controller = new(capture, () => AstraClipPolicy.Guarded(settings, bindAnalysis()), () => AstraClipPolicy.Prompt(settings.SpeakReplies), Changed,
             text => { if (AstraClipPolicy.PlainText(text).Length == 0) OnError?.Invoke(L10n.Tr("astra.error.empty_description")); else OnResult?.Invoke(AstraClipPolicy.DisplayText(text)); },
             e => OnError?.Invoke(AstraClipPolicy.ErrorText(e)), delay);
         settings.PropertyChanged += SettingsChanged;
