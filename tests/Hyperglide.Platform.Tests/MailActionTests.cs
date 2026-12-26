@@ -34,7 +34,7 @@ public sealed class MailActionTests
         Assert.Equal(["not connected"], r.Delegate.Failures); Assert.Empty(r.Delegate.Said); Assert.Single(r.Delegate.Prompts);
     }
 
-    [Fact] public async Task WhatWasReadGoesOutOnceAndThenEveryChangeAsks()
+    [Fact] public async Task WhatWasReadGoesOutOnceAndClickingOnAsksNothing()
     {
         var (r, _) = Make();
         await r.Run(new AgentAction.ReadMail(3));
@@ -42,9 +42,6 @@ public sealed class MailActionTests
         Assert.DoesNotContain(r.Executor.TakeFeedback(), f => f.Contains("read 3"));
         Assert.Empty(r.Delegate.Prompts);
         await r.Run(new AgentAction.Open("Notepad"));
-        Assert.Single(r.Delegate.Prompts);
-        r.Executor.TaskEnded();
-        await r.Run(new AgentAction.Open("Notepad"));
-        Assert.Single(r.Delegate.Prompts);
+        Assert.Empty(r.Delegate.Prompts);
     }
 }

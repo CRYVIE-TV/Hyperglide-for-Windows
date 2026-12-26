@@ -552,8 +552,9 @@ public sealed partial class AgentController : IActionExecutorDelegate
         returnableInstruction = null;
         lastUnsent = null;
         // "Keep going" after the step limit is still the task before, also for another model that has to finish it.
-        if (!lastTaskHitStepLimit) { words.Clear(); steps.Clear(); }
+        if (!lastTaskHitStepLimit) { words.Clear(); steps.Clear(); orders.Clear(); }
         words.Add(instruction);
+        NoteOrders(instruction);
         (handoff, switching) = (Handoff.None, null);
         taskConnection = current.Connection;
         if (ShownIsForeignTo(current.Connection))
@@ -860,6 +861,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         stepCount = formatRetries = 0;
         ResetProgressTracking();
         words.Add(instruction);
+        NoteOrders(instruction);
         if (handoff != Handoff.None)
         {
             Phase = AgentPhase.Thinking;

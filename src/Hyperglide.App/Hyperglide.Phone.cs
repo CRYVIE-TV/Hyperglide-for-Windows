@@ -66,6 +66,7 @@ internal sealed partial class Hyperglide
         calls.Log = AppLog.Write;
         calls.Listen();
         agent.OnInstruction = () => callTalk.IsOn ? TurnMessage.OnThePhone : desk.IsTalking ? TurnMessage.ReadAloud : null;
+        agent.TakesOrders = () => !callTalk.IsOn; // There a risky step needs the call code.
         fanout.IsOnCall = () => callTalk.IsOn;
         away.Away += () => { isDark = true; SphereLooks(); };
         away.Returned += () => { isDark = false; SphereLooks(); };

@@ -51,7 +51,7 @@ public sealed partial class ActionExecutor
             if (live.Label is { } label && ElementCheck.LabelChangeMatters(info.Role, info.Label, label))
                 throw new FailedException($"#{id} changed from “{info.Label.TruncatedForDisplay(30)}” to “{label.TruncatedForDisplay(30)}”; look again");
         }
-        else if (AsksEveryChange || RiskGate.RiskyLabel(info) is not null) throw Unverifiable;
+        else if (settings.ConfirmEveryChange || RiskGate.RiskyLabel(info) is not null) throw Unverifiable;
 
         var over = await Now(access.CoverageAsync(point, native), cancel);
         switch (over.Kind)

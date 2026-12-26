@@ -76,6 +76,10 @@ public interface IActionExecutorDelegate
     void ExecutorDidFail(AgentAction action, string error);
     Task<bool> ExecutorNeedsConfirmationAsync(string message);
     void ExecutorDidSay(string text);
+    /// <summary>Whether the user's own words for this task are the consent to one message to all of `recipients`. That uses the order up.</summary>
+    bool ExecutorHasOrder(IReadOnlyList<string> recipients) => false;
+    /// <summary>Whether the user told to write to anybody: then opening the place to write needs no question.</summary>
+    bool ExecutorHasOrder() => false;
 }
 
 /// <summary>The surface the agent loop reports to (the command bar).</summary>

@@ -182,7 +182,7 @@ public sealed partial class ActionExecutor
         bool sends = text.Any(IsNewline) && access.Front is { } front && RiskGate.IsMessagingApp(front.AppId, front.Name);
         // Text after a Tab or Return goes to another field and asks for itself when every change does. A shell command is always shown whole.
         var own = FirstPart(text);
-        bool moreFollows = AsksEveryChange && !isShell && !input.WillPaste(text) && HasText(text[own.Length..]);
+        bool moreFollows = settings.ConfirmEveryChange && !isShell && !input.WillPaste(text) && HasText(text[own.Length..]);
         Approval? approved = null;
         bool risky = codeField || isShell || sends;
         if (ShouldConfirm(action, risky))
@@ -284,7 +284,7 @@ public sealed partial class ActionExecutor
         int index = 0;
         bool approvedWhole = false;
         // A Tab cuts a command into parts that look harmless one by one.
-        if (!pastes && approvedSet is null && !AsksEveryChange && RiskGate.DangerousShellText(text) is not null && !FocusParts(text).Any(p => RiskGate.DangerousShellText(p) is not null))
+        if (!pastes && approvedSet is null && !settings.ConfirmEveryChange && RiskGate.DangerousShellText(text) is not null && !FocusParts(text).Any(p => RiskGate.DangerousShellText(p) is not null))
         {
             var app = access.Front;
             await VerifyForKeysAsync(await RequestAsync(new(ConsentOperation.Type, "type:" + text, true)
@@ -398,7 +398,7 @@ public sealed partial class ActionExecutor
         {
             bool entersText = combo.EntersText() && !byUser, tabs = combo.TabsToAnotherField() && !byUser;
             var front = access.Front;
-            if (!LiveKeyCheck.IsGuarded(combo) && RiskGate.RiskyShortcut(combo, front?.AppId, front?.Name) is null && !AsksEveryChange && owedQuestion is null && !entersText && !tabs) { pending.Add(combo); continue; }
+            if (!LiveKeyCheck.IsGuarded(combo) && RiskGate.RiskyShortcut(combo, front?.AppId, front?.Name) is null && !settings.ConfirmEveryChange && owedQuestion is null && !entersText && !tabs) { pending.Add(combo); continue; }
             if (pending.Count > 0)
             {
                 await Flush();

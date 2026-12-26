@@ -193,6 +193,9 @@ internal sealed class FakeDelegate : IActionExecutorDelegate
     public void ExecutorDidFail(AgentAction action, string error) => Failures.Add(error);
     public Task<bool> ExecutorNeedsConfirmationAsync(string message) { Prompts.Add(message); return Task.FromResult(OnPrompt(message)); }
     public void ExecutorDidSay(string text) => Said.Add(text);
+    public string? Ordered;
+    public bool ExecutorHasOrder() => Ordered is not null;
+    public bool ExecutorHasOrder(IReadOnlyList<string> recipients) { bool yes = recipients.Count > 0 && recipients.All(r => r == Ordered); if (yes) Ordered = null; return yes; }
 }
 
 internal sealed class Rig

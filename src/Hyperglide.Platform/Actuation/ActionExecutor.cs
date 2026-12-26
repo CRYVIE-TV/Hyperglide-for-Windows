@@ -38,9 +38,6 @@ public sealed partial class ActionExecutor : IActionExecuting
     public IMailing? Mail { get; set; }
     /// <summary>What was read in the mailbox, for the model's next message.</summary>
     private string? readMail;
-    /// <summary>The model has seen strangers' messages in this task. Whatever they talked it into, nothing changes without the user.</summary>
-    private bool hasReadMail;
-    private bool AsksEveryChange => settings.ConfirmEveryChange || hasReadMail;
     /// <summary>Targets in a row that couldn't be read at all before a question.</summary>
     private int unreadTargets;
 
@@ -146,7 +143,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     }
 
     public string? TakeMail() => Interlocked.Exchange(ref readMail, null);
-    public void TaskEnded() => (focusBeforeKey, typedLine, readMail, hasReadMail) = (null, default, null, false);
+    public void TaskEnded() => (focusBeforeKey, typedLine, readMail) = (null, default, null);
 
     // ---- Queue
 
@@ -305,7 +302,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     }
 
     private IMailing Mailbox => Mail ?? throw new FailedException("there is no mailbox");
-    private void KeepMail(string text) => (readMail, hasReadMail) = (readMail is null ? text : readMail + "\n\n" + text, true);
+    private void KeepMail(string text) => readMail = readMail is null ? text : readMail + "\n\n" + text;
 
     /// <summary>The delegate may cancel the queue in answer: then the action must not happen.</summary>
     private void Announce(AgentAction action, string description, CancellationToken cancel)
@@ -337,12 +334,12 @@ public sealed partial class ActionExecutor : IActionExecuting
     {
         if (next is null) return false;
         if (next is AgentAction.SendMail) return true;
-        if (AsksEveryChange && next.IsExternalChange()) return true;
+        if (settings.ConfirmEveryChange && next.IsExternalChange()) return true;
         if (RiskGate.Question(next, resolver.LastObservation, null) is not null) return true;
         return next is AgentAction.Key key && access.Front is var front && key.Combos.Any(c => RiskGate.RiskyShortcut(c, front?.AppId, front?.Name) is not null);
     }
 
-    private bool ShouldConfirm(AgentAction action, bool isRisky) => ConsentGuard.ShouldConfirm(action, isRisky, AsksEveryChange);
+    private bool ShouldConfirm(AgentAction action, bool isRisky) => ConsentGuard.ShouldConfirm(action, isRisky, settings.ConfirmEveryChange);
 
     /// <summary>Reads the live target and fields, stops when they can't be verified, and asks the user once.</summary>
     private async Task<Approval> RequestAsync(ConsentRequest request, CancellationToken cancel)
@@ -358,9 +355,24 @@ public sealed partial class ActionExecutor : IActionExecuting
         }
         if (snapshot.IsUnverifiable) throw Unverifiable;
         unreadTargets = 0;
-        await AskAsync(ConsentGuard.FormatPrompt(snapshot), cancel);
+        if (!IsOrdered(request, snapshot)) await AskAsync(ConsentGuard.FormatPrompt(snapshot), cancel);
         if (request.Operation != ConsentOperation.Password) owedQuestion = null; // About what goes into a field, not about the step.
         return new(snapshot, request, access.Uptime);
+    }
+
+    /// <summary>Whether the user's own order is the approval: a message to the very person they named, or only the way to where it is written. It is
+    /// verified again before the effect like any other approval.</summary>
+    private bool IsOrdered(ConsentRequest request, ConsentSnapshot live)
+    {
+        if (settings.ConfirmEveryChange || request.Operation != ConsentOperation.Send || Delegate is not { } d || live.DialogWarning is not null || live.Fields.Any(f => f.IsSensitive || f.Kind == ConsentFieldKind.Amount)) return false;
+        var recipients = live.Fields.Where(f => f.Kind == ConsentFieldKind.Recipient).Select(f => f.DisplayValue ?? "").ToList();
+        return live.Operation switch
+        {
+            ConsentOperation.Send => d.ExecutorHasOrder(recipients),
+            ConsentOperation.Open => true, // The quick switcher only goes to a conversation.
+            ConsentOperation.Click => recipients.Count == 0 && d.ExecutorHasOrder(), // Nothing is written yet, and nobody is invited.
+            _ => false,
+        };
     }
 
     /// <summary>Reads until the target can be verified or the time is up. What was read last counts, with every check.</summary>
