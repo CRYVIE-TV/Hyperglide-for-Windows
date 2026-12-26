@@ -8,6 +8,9 @@
 - Turning on “Read replies aloud” downloads his voice. When it is missing, a notification says why nothing is heard.
 - In a call, a question that isn’t in English can’t be approved with the call code, since he can’t read it out: it is answered on his page, or with a no.
 - Descriptions of Astra clips come in English while replies are read aloud, otherwise in Polish as before.
+- Fixed: a question before a step could get lost when another window came to the front meanwhile. A pasted command, or a copy nobody can read, now asks like a typed one. Shift+Enter, Shift+Space and Ctrl+Space no longer press a risky button without asking.
+- Fixed: a spoken yes that begins just as the question comes up no longer approves; he asks once more. In a conversation a yes now has to pass the same strict check of your voice as an answer, when “only my voice” is on.
+- Fixed: on the phone’s page a waiting question disappeared after the connection dropped, and couldn’t be answered any more.
 
 ## 0.22.0
 
