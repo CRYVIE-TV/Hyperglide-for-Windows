@@ -38,6 +38,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     private readonly LimitFallback fallback;
     private readonly AgentController agent;
     private readonly ConversationMemory memory;
+    private readonly InterfaceMemory interfaces;
     private readonly PhoneCenter phone;
     private readonly PhoneCalls calls;
     private readonly ClaudeStartupCoordinator claudeStartup;
@@ -103,6 +104,9 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             data => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser), data => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser),
             () => settings.RememberConversations, () => models.AgentSettings().Connection is { } c ? c.Provider + "|" + c.Destination : "");
 
+        interfaces = new InterfaceMemory(Path.Combine(ProductName.DataFolder, "Memory", "interfaces.bin"),
+            data => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser), data => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser), () => settings.LearnInterfaces);
+
         var efforts = new ReasoningEffortStore(() => settings.LearnedReasoningEfforts, learned => ui.BeginInvoke(() => settings.LearnedReasoningEfforts = learned));
         session = new ModelSessionRouter(() => settings.ApiPreset() is not null,
             () => new ClaudeSession(ClaudeLaunchConfig),
@@ -124,7 +128,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 _ => ModelSessionErrorKind.Other,
             },
             OnPhaseChange = PhaseChanged,
-            Recall = text => memory!.Recall(text),
+            Recall = text => memory!.Recall(text), Interfaces = interfaces,
         };
         fallback = new(settings, models)
         {
@@ -174,7 +178,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         {
             ShowOnboarding = () => onboarding!.Show(),
             Owner = owner, Jarvis = jarvis, TestJarvis = () => speaker.Preview(L10n.Tr("voice.jarvis.greeting")),
-            ForgetConversations = memory.Forget, Phone = phone, Calls = calls,
+            ForgetConversations = memory.Forget, Interfaces = interfaces, Phone = phone, Calls = calls,
             Bar = new(() => barPreferences.HybridBar, on => barPreferences.HybridBar = on, () => studio.ShowBarInCapture, on => studio.ShowBarInCapture = on,
                 () => commands.Shelf.ShownInCapture, on => commands.Shelf.ShownInCapture = on, () => barPreferences.Animations, on => barPreferences.Animations = on),
         };

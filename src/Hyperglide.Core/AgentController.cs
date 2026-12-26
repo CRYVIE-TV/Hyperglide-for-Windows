@@ -185,6 +185,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
     public Func<DateTimeOffset?, Task<string?>>? OnUsageLimit { get; set; }
     /// <summary>What was said in earlier conversations, given the request that opens a new one.</summary>
     public Func<string, string?> Recall { get; set; } = _ => null;
+    /// <summary>What controls turned out to do. Null: nothing is learned.</summary>
+    public InterfaceMemory? Interfaces { get; set; }
     /// <summary>Times each request.</summary>
     public PerfTrace Perf { get; set; } = PerfTrace.Shared;
 

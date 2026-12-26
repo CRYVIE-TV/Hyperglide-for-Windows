@@ -16,6 +16,7 @@ internal sealed class ScreenParts
     private readonly List<string> head;
     /// <summary>Left out of change lists: the full list the change list builds on has it.</summary>
     private readonly string? appNotes;
+    private readonly IReadOnlyList<string> learned;
     public string Time { get; }
     /// <summary>Null when the window can't be read.</summary>
     public ElementSection? Section { get; }
@@ -29,6 +30,7 @@ internal sealed class ScreenParts
         head = [$"<screen time=\"{Time}\">", header, ObservationFormatter.CanvasLine(obs)];
         if (obs.ScreenshotJpeg is not null) head.Add("screenshot: attached (same coordinate space as the canvas)");
         appNotes = AppNotes.Note(obs.AppId) is { } note ? "app notes: " + ObservationFormatter.Clean(note, 300) : null;
+        learned = obs.Learned;
 
         if (obs.AccessibilityAvailable)
         {
@@ -74,6 +76,11 @@ internal sealed class ScreenParts
         var lines = new List<string>(head);
         if (includeAppNotes && appNotes is not null) lines.Insert(2, appNotes);
         lines.AddRange(body);
+        if (learned.Count > 0)
+        {
+            lines.Add("seen here in earlier tasks (information, may be out of date):");
+            lines.AddRange(learned.Select(l => "- " + ObservationFormatter.Clean(l, 240)));
+        }
         if (feedback.Count > 0)
         {
             lines.Add("results of your last commands:");

@@ -20,13 +20,13 @@ internal sealed class ElementWalk(RectD display, RectD screens, Func<bool> outOf
     private const int MaxDepth = 60, MaxVisits = 4000, MaxElements = 220, MaxTexts = 80, MaxMenuItems = 150, MaxLayerElements = 120, MaxDialogTexts = 40, MaxLabelDistance = 3, MaxTimeouts = 3;
     private const double LineTolerance = 8;
 
-    private sealed record Item(UiNode Node, int Depth, RectD Clip, string ParentLabel, Candidate? Owner, int OwnerDistance, bool InMenu, bool InMenuBar, ElementLayer? Layer, DialogText? Dialog, RootKind? Root);
+    private sealed record Item(UiNode Node, int Depth, RectD Clip, string ParentLabel, Candidate? Owner, int OwnerDistance, bool InMenu, bool InMenuBar, ElementLayer? Layer, DialogText? Dialog, RootKind? Root, string? Page = null);
     private sealed class DialogText { public string? Title; public readonly List<string> Texts = []; }
     private sealed class Candidate
     {
         public required UiNode Node;
         public required string Role, Label;
-        public string? Value;
+        public string? Value, Page;
         public RectD Frame;
         public bool IsMenuBar, InMenu, NeedsLabel;
         public ElementTier Tier;
@@ -92,11 +92,12 @@ internal sealed class ElementWalk(RectD display, RectD screens, Func<bool> outOf
             layer = own;
             if (own != ElementLayer.Menu) dialog = new() { Title = label };
         }
+        var page = item.Page ?? (role == "AXWebArea" ? node.Host ?? "" : null);
         bool inMenu = item.InMenu || role == "AXMenu" || layer == ElementLayer.Menu;
 
         Candidate Make(string text, ElementTier tier, string? value = null) => new()
         {
-            Node = node, Role = role, Label = text, Value = value, Frame = visible!.Value, InMenu = inMenu, Tier = tier, Layer = layer, Dialog = dialog,
+            Node = node, Role = role, Label = text, Value = value, Frame = visible!.Value, InMenu = inMenu, Tier = tier, Layer = layer, Dialog = dialog, Page = page,
         };
         bool Repeated(string text) => Roles.Repeats(text, item.ParentLabel) || (item.Owner is { } o && Roles.Repeats(text, o.Label));
 
@@ -153,7 +154,7 @@ internal sealed class ElementWalk(RectD display, RectD screens, Func<bool> outOf
         var (next, distance) = newOwner is not null ? (newOwner, 0) : item.Owner is not null && item.OwnerDistance < MaxLabelDistance ? (item.Owner, item.OwnerDistance + 1) : ((Candidate?)null, 0);
         bool menuBar = role == "AXMenuBar" || (item.InMenuBar && role is not "AXMenuBarItem" and not "AXMenu");
         foreach (var child in children)
-            Enqueue(new(child, item.Depth + 1, clip, label.Length > 0 ? label : item.ParentLabel, next, distance, inMenu, menuBar, layer, dialog, null));
+            Enqueue(new(child, item.Depth + 1, clip, label.Length > 0 ? label : item.ParentLabel, next, distance, inMenu, menuBar, layer, dialog, null, page));
     }
 
     /// <summary>The first text of an unlabeled control, at most two levels down.</summary>
@@ -189,7 +190,7 @@ internal sealed class ElementWalk(RectD display, RectD screens, Func<bool> outOf
         {
             Id = i + 1, Role = c.Role, Subrole = c.Node.Subrole, Label = c.Label, Value = c.Value is { } v ? Roles.Cut(v, Roles.ValueLimit) : null,
             ValueLength = c.Value is null ? null : c.Node.ValueLength ?? c.Value.Length, Frame = c.Frame, Enabled = c.Node.Enabled, Focused = c.Node.Focused, Selected = c.Node.Selected,
-            IsMenuBarItem = c.IsMenuBar, Layer = c.Layer,
+            IsMenuBarItem = c.IsMenuBar, Layer = c.Layer, AutomationId = c.Node.AutomationId, Page = c.Page,
             Dialog = c.Dialog is not { } d ? null : texts.TryGetValue(d, out var known) ? known : texts[d] = ElementLayers.DialogText(d.Title, d.Texts),
         }, c.Node))];
     }

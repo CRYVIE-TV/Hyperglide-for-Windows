@@ -11,6 +11,8 @@
 - Fixed: a question before a step could get lost when another window came to the front meanwhile. A pasted command, or a copy nobody can read, now asks like a typed one. Shift+Enter, Shift+Space and Ctrl+Space no longer press a risky button without asking.
 - Fixed: a spoken yes that begins just as the question comes up no longer approves; he asks once more. In a conversation a yes now has to pass the same strict check of your voice as an answer, when “only my voice” is on.
 - Fixed: on the phone’s page a waiting question disappeared after the connection dropped, and couldn’t be answered any more.
+- New: Jarvis learns interfaces. While he carries out tasks he notes what buttons, tabs, menus and shortcuts of apps and sites open, and uses it in later tasks instead of trying things out. Something counts once it was seen twice, goes when it stops working, and is checked again after an update of the app. The notes are only information for the AI model: they carry nothing out and replace no question before a risky step.
+- Learned names are kept only when they consist of common interface words. Passwords, field contents, texts, window titles, addresses and requests are never kept, and nothing is learned in private windows, password managers and banks, as far as they are recognized. The file is encrypted; Settings › Behavior shows what is known, forgets it by app or altogether, and turns learning off.
 
 ## 0.22.0
 

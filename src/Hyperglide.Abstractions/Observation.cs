@@ -26,6 +26,10 @@ public sealed record UIElementInfo
     /// <summary>Text of the dialog the element is in, at most 200 characters.</summary>
     public string? Dialog { get; init; }
     public int? ValueLength { get; init; }
+    /// <summary>The app's own name for the control; "" when it gives none.</summary>
+    public string AutomationId { get; init; } = "";
+    /// <summary>The host of the web page the element is in, "" when that isn't known. Null outside of pages. Never the address.</summary>
+    public string? Page { get; init; }
 
     public bool IsSecure => Role == "AXSecureTextField" || Subrole == "AXSecureTextField";
     public bool IsTextInput => TextInputRoles.Contains(Role) || Subrole == "AXSearchField";
@@ -40,6 +44,8 @@ public sealed record ScreenObservation
     /// or the AUMID's package family name for packaged apps.</summary>
     public string? AppId { get; init; }
     public int Pid { get; init; }
+    /// <summary>The first two parts of its version, when known.</summary>
+    public string? AppVersion { get; init; }
     public nint WindowHandle { get; init; }
     public string? WindowTitle { get; init; }
     public Canvas Canvas { get; init; } = Canvas.Unknown;
@@ -53,5 +59,7 @@ public sealed record ScreenObservation
     public bool ScreenRecordingAvailable { get; init; } = true;
     public int CaptureMilliseconds { get; init; }
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.Now;
+    /// <summary>What earlier tasks found out about controls on this screen (InterfaceMemory).</summary>
+    public IReadOnlyList<string> Learned { get; init; } = [];
     public UIElementInfo? FocusedElement => Elements.FirstOrDefault(e => e.Focused);
 }

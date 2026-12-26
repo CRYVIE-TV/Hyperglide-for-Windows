@@ -199,6 +199,8 @@ public sealed class AppSettings : INotifyPropertyChanged
     public BarAnchor BarAnchor { get => Get(BarAnchor.Center); set => Put(value); }
     /// <summary>What was said is kept on this PC, and a new conversation is told of it.</summary>
     public bool RememberConversations { get => Get(false); set => Put(value); }
+    /// <summary>What buttons and menus turned out to do is kept on this PC for the next task.</summary>
+    public bool LearnInterfaces { get => Get(true); set => Put(value); }
     /// <summary>The page for the phone, over Tailscale only.</summary>
     public bool PhoneAccess { get => Get(false); set => Put(value); }
     /// <summary>The Linphone account Jarvis calls from, and the user's own. The password is in the credential store.</summary>

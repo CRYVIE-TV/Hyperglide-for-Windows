@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Hyperglide.Backends;
+using Hyperglide.Core;
 using Hyperglide.Settings.UI;
 namespace Hyperglide.Settings.Sections;
 
@@ -192,6 +193,24 @@ internal sealed class BehaviorSection : Section
     }
     public override void Dispose() { obsTest?.Cancel(); obsPassword = ""; }
 
+    private int learnedRevision;
+    private bool showsLearned;
+
+    /// <summary>What was learned, by app and site, with a way to forget each.</summary>
+    private StackPanel Learned(Live l, InterfaceMemory memory)
+    {
+        var places = memory.Places;
+        void Forget(string? place) { memory.Forget(place); learnedRevision++; Refresh(); }
+        var rows = Ui.Stack(l.Row(() => places.Count == 0 ? L10n.Tr("settings.learning.empty") : L10n.Format("settings.learning.stored", places.Count, places.Sum(p => p.Count)), Ui.Stack(
+            places.Count == 0 ? null : l.Button(() => L10n.Tr(showsLearned ? "settings.learning.hide" : "settings.learning.show"), () => { showsLearned = !showsLearned; learnedRevision++; Refresh(); }, id: "learning.show"),
+            places.Count == 0 ? null : l.Button(() => L10n.Tr("settings.learning.forget_all"), () => Forget(null), id: "learning.forget"))));
+        if (showsLearned)
+            foreach (var place in places)
+                rows.Children.Add(l.Row(() => $"{place.Name} ({place.Count})", l.Button(() => L10n.Tr("settings.learning.forget"), () => Forget(place.Name), id: "learning.forget." + place.Name, name: () => L10n.Tr("settings.learning.forget") + " " + place.Name),
+                    () => string.Join("; ", place.Examples.Select(e => (e.Name ?? L10n.Tr("settings.learning.unnamed")) + (e.Opened.Count == 0 ? "" : " → " + string.Join(", ", e.Opened))))));
+        return rows;
+    }
+
     public override FrameworkElement Build(Live l)
     {
         var s = Settings;
@@ -204,6 +223,9 @@ internal sealed class BehaviorSection : Section
             Services.ForgetConversations is not { } forget ? null : l.Card(() => L10n.Tr("settings.memory.header"), () => L10n.Tr("settings.memory.footer"),
                 l.ToggleRow(() => L10n.Tr("settings.memory.toggle"), () => s.RememberConversations, v => s.RememberConversations = v, "behavior.memory", () => L10n.Tr("settings.memory.detail")),
                 l.Row(() => L10n.Tr(forgotten ? "settings.memory.forgotten" : "settings.memory.stored"), l.Button(() => L10n.Tr("settings.memory.forget"), () => { forget(); forgotten = true; Refresh(); }, id: "behavior.forget"))),
+            Services.Interfaces is not { } learned ? null : l.Card(() => L10n.Tr("settings.learning.header"), () => L10n.Tr("settings.learning.footer"),
+                l.ToggleRow(() => L10n.Tr("settings.learning.toggle"), () => s.LearnInterfaces, v => s.LearnInterfaces = v, "behavior.learning", () => L10n.Tr("settings.learning.detail")),
+                l.Slot(() => (learnedRevision, showsLearned, L10n.Language), i => Learned(i, learned))),
             l.Card(() => L10n.Tr("settings.interface.header"), () => L10n.Tr("settings.interface.footer"),
                 l.Row(() => L10n.Tr("settings.interface.mode"), l.Segmented([InterfaceMode.Bar, InterfaceMode.Avatar], m => L10n.Tr("settings.interface." + m.ToString().ToLowerInvariant()), () => s.Interface, v => { s.Interface = v; Refresh(); }, "interface.mode"),
                     () => L10n.Tr(IsAvatar ? "settings.interface.avatar.detail" : "settings.interface.bar.detail"))),

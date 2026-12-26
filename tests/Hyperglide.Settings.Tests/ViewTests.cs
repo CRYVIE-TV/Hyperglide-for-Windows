@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Hyperglide.Backends;
+using Hyperglide.Core;
 using Hyperglide.Settings.Sections;
 using Hyperglide.Settings.Testing;
 namespace Hyperglide.Settings.Tests;
@@ -115,6 +116,43 @@ public partial class ViewTests
         }
         v.Detach();
     });
+    [Fact] public void WhatWasLearnedCanBeSeenAndForgotten() => Ui.Run(async b =>
+    {
+        var folder = Directory.CreateTempSubdirectory("hyperglide-learned-");
+        try
+        {
+            var m = new InterfaceMemory(Path.Combine(folder.FullName, "i.bin"), x => x, x => x, () => b.Services.Settings.LearnInterfaces);
+            foreach (var app in new[] { "editor", "player" })
+            {
+                UIElementInfo more = new() { Id = 1, Role = "AXButton", Label = "More" }, export = new() { Id = 2, Role = "AXMenuItem", Label = "Export", Layer = ElementLayer.Menu };
+                var before = new ScreenObservation { AppName = app, AppId = app, Elements = [more] };
+                for (int i = 0; i < 2; i++) m.Learn([new AgentAction.Click(new Target.Element(1))], before, before with { Elements = [more, export] });
+            }
+            var v = new SettingsView(b.Services with { Interfaces = m });
+            v.Select(SettingsSection.Behavior);
+            await Ui.Settle(); Lay(v);
+            Assert.Contains(L10n.Format("settings.learning.stored", 2, 2), Texts(v));
+            await Click(v, "learning.show");
+            Assert.Contains("More → Export", Texts(v));
+            foreach (var language in new[] { InterfaceLanguage.Polish, InterfaceLanguage.English })
+            {
+                L10n.SetSelection(language);
+                await Ui.Settle(); Lay(v, 640);
+                CheckShown(v, 640, $"learned {language}");
+            }
+            await Click(v, "learning.forget.editor");
+            Assert.Equal(["player"], m.Places.Select(p => p.Name));
+            await Click(v, "learning.forget");
+            Assert.Empty(m.Places);
+            Assert.Contains(L10n.Tr("settings.learning.empty"), Texts(v));
+            Assert.True(b.Services.Settings.LearnInterfaces);
+            await Turn(v, "behavior.learning");
+            Assert.False(b.Services.Settings.LearnInterfaces);
+            v.Detach();
+        }
+        finally { folder.Delete(true); }
+    });
+
     [Fact] public void RecordingConsentsAndTheBarsLookCanBeChanged() => Ui.Run(async b =>
     {
         bool hybrid = true, bar = false, shelf = false, animates = false;

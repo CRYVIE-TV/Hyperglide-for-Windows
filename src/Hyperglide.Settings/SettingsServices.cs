@@ -1,4 +1,5 @@
 using Hyperglide.Backends;
+using Hyperglide.Core;
 using Hyperglide.Settings.UI;
 namespace Hyperglide.Settings;
 
@@ -23,6 +24,8 @@ public sealed record SettingsServices(AppSettings Settings, ISecretStore Secrets
     public IPhoneCalls? Calls { get; init; }
     /// <summary>Erases what was remembered of conversations. Null: the card isn't shown.</summary>
     public Action? ForgetConversations { get; init; }
+    /// <summary>What was learned about apps and sites. Null: the card isn't shown.</summary>
+    public InterfaceMemory? Interfaces { get; init; }
     /// <summary>What the app's own parts keep outside AppSettings. Null: those rows aren't shown.</summary>
     public BarOptions? Bar { get; init; }
 }

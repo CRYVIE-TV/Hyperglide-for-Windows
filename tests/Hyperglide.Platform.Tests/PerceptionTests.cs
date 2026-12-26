@@ -32,6 +32,16 @@ public sealed class PerceptionTests
     }
     private static List<UIElementInfo> Walk(params UiNode[] children) => Walk(out _, new WalkRoot(N("AXWindow", "Main", 0, 0, 1000, 800, children), RootKind.Window));
 
+    [Fact] public void ElementsKnowTheirPageByItsHostOnly()
+    {
+        var list = Walk(N("AXButton", "Reload", 0, 0, 50, 20), N("AXWebArea", "Shop", 0, 50, 900, 700, N("AXButton", "Buy", 0, 60, 50, 20) with { AutomationId = "buy" },
+            N("AXWebArea", "Frame", 0, 100, 300, 300, N("AXButton", "Inside", 0, 110, 50, 20)) with { Host = "ads.example" }) with { Host = "shop.example" },
+            N("AXWebArea", "Unknown", 0, 760, 900, 40, N("AXButton", "Local", 0, 770, 50, 20)));
+        Assert.Equal([("Reload", null, ""), ("Buy", "shop.example", "buy"), ("Inside", "shop.example", ""), ("Local", "", "")], list.Where(e => e.Role == "AXButton").Select(e => (e.Label, e.Page, e.AutomationId)));
+        Assert.Equal("shop.example", UiaClient.HostOf("https://Shop.example/kowalski?q=secret#x"));
+        foreach (var a in new[] { null, "", "about:blank", "file:///C:/Users/x/a.html", "vscode-file://vscode-app/x", "not an address" }) Assert.Null(UiaClient.HostOf(a));
+    }
+
     [Fact] public void ElementsComeInReadingOrderWithoutRepeats()
     {
         var list = Walk(N("AXButton", "Second", 300, 104, 80, 30, N("AXStaticText", "Second", 300, 104, 80, 30)), N("AXButton", "First", 100, 100, 80, 30), N("AXButton", "", 100, 10, 80, 30, N("AXStaticText", "From child", 100, 10, 80, 30)),

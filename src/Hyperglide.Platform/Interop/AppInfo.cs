@@ -9,6 +9,15 @@ public sealed record AppIdentity(int Pid, string AppId, string Name, string? Exe
 {
     private static readonly ConcurrentDictionary<(uint Pid, long Started), AppIdentity> Cache = new();
 
+    private static readonly ConcurrentDictionary<string, string?> Versions = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The first two parts of the program's version. An update shows after the program has started again.</summary>
+    public string? Version => ExePath is null ? null : Versions.GetOrAdd(ExePath + "|" + Pid, _ =>
+    {
+        try { return FileVersionInfo.GetVersionInfo(ExePath) is { FileMajorPart: var major, FileMinorPart: var minor } && major + minor > 0 ? $"{major}.{minor}" : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    });
+
     /// <summary>Null when the process is gone. A protected or elevated process still gives its name.</summary>
     public static AppIdentity? Of(int pid)
     {

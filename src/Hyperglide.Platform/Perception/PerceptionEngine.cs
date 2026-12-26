@@ -73,7 +73,7 @@ public sealed class PerceptionEngine : IPerceptionEngine, IDisposable
 
         var observation = new ScreenObservation
         {
-            AppName = app?.Name ?? (window.IsNull ? "Windows" : "Unknown"), AppId = app?.AppId, Pid = pid, WindowHandle = window, Canvas = canvas, Cursor = Win.Cursor,
+            AppName = app?.Name ?? (window.IsNull ? "Windows" : "Unknown"), AppId = app?.AppId, AppVersion = app?.Version, Pid = pid, WindowHandle = window, Canvas = canvas, Cursor = Win.Cursor,
             WindowTitle = Roles.Clean(Win.Title(window), 200) is { Length: > 0 } title ? title : null, RunningApps = RunningApps(app), AccessibilityAvailable = readable,
             ScreenRecordingAvailable = display is not null && !window.IsNull, Timestamp = DateTimeOffset.Now,
         };

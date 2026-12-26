@@ -88,6 +88,7 @@ public sealed partial class AgentController
     {
         bool full = forceFull || nextScreenInFull;
         nextScreenInFull = false;
+        if (Interfaces is { } known) observation = observation with { Learned = known.Hints(observation) };
         return screenLists.Render(observation, feedback, full, session.KeepsEarlierScreens && contextTokens < ChangeListTokenLimit).Text;
     }
 
@@ -139,6 +140,8 @@ public sealed partial class AgentController
                     StopWith(L10n.Format("agent.stopped.failing", failure.Command, failure.Error));
                     return;
                 }
+                // After a takeover the change on the screen is the user's.
+                if (!stepFailed && !continuation.ExtraFeedback.Contains(TakeoverFeedback)) Interfaces?.Learn(pendingBatch, screenForGate, observation);
                 var progress = ProgressNotes(observation, pendingBatch);
                 pendingBatch = [];
                 if (progress.Stop)
@@ -584,6 +587,7 @@ public sealed partial class AgentController
         {
             if (current.SettleDelayMs > 0) await Delay(TimeSpan.FromMilliseconds(current.SettleDelayMs), cancel);
             if (gen != generation || await SettleAsync(plan, before, batchEnded, null, gen, o => Refusal(o) is null, null, false, cancel) is not { } check) return;
+            Interfaces?.Learn(finished.UIActions, screenForGate, check.Observation);
             if (Refusal(check.Observation) is not { } refusal)
             {
                 FinishTask();

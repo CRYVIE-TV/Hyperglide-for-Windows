@@ -13,6 +13,8 @@ internal sealed record UiNode
     public string? FullValue { get; init; }
     public int? ValueLength { get; init; }
     public string AutomationId { get; init; } = "";
+    /// <summary>Of a web page: its host. The address itself isn't kept.</summary>
+    public string? Host { get; init; }
     public string ClassName { get; init; } = "";
     public string Framework { get; init; } = "";
     public RectD Frame { get; init; }
