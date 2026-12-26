@@ -272,6 +272,24 @@ public partial class ViewTests
         await Click(v, "phone.sip.forget"); Assert.Equal("", b.Calls.Password);
     });
 
+    [Fact] public void TheMailboxIsSetUpConnectedAndDisconnected() => Ui.Run(async b =>
+    {
+        var v = new SettingsView(b.Services);
+        v.Select(SettingsSection.Phone); await Ui.Settle(); Lay(v, 640);
+        Assert.Contains(MailAccount.Address, Texts(v)); Assert.Null(Find<Button>(v, "mail.connect")); CheckShown(v, 640, "mail off");
+        Get<TextBox>(v, "mail.id").Text = "1"; await Ui.Settle(); await Click(v, "mail.save"); Assert.Contains("client id", Texts(v));
+        var secret = Get<PasswordBox>(v, "mail.secret");
+        Get<TextBox>(v, "mail.id").Text = "12345"; secret.Password = "hidden"; await Ui.Settle(); await Click(v, "mail.save"); Lay(v, 640);
+        Assert.Equal(("12345", "hidden"), b.Mail.Client); Assert.Equal("", secret.Password); // Neither is shown again.
+        await Click(v, "mail.connect"); Assert.Equal(1, b.Mail.Connects); Lay(v, 640); CheckShown(v, 640, "mail connecting");
+        await Click(v, "mail.cancel"); Lay(v, 640);
+        b.Mail.Put(MailPhase.Expired, "expired"); await Ui.Settle(); Lay(v, 640); Assert.Contains("expired", Texts(v));
+        b.Mail.Put(MailPhase.Ready); await Ui.Settle(); Lay(v, 640); Assert.Contains(L10n.Tr("settings.mail.ready"), Texts(v)); CheckShown(v, 640, "mail ready");
+        await Click(v, "mail.disconnect"); Lay(v, 640); await Click(v, "mail.forget"); Lay(v, 640);
+        Assert.False(b.Mail.HasClient); Assert.DoesNotContain("settings.mail.", Texts(v));
+        v.Detach();
+    });
+
     [Fact] public void ThePhoneIsTurnedOnPairedAndRemoved() => Ui.Run(async b =>
     {
         var v = new SettingsView(b.Services);

@@ -22,6 +22,8 @@ public sealed record SettingsServices(AppSettings Settings, ISecretStore Secrets
     public IPhoneCenter? Phone { get; init; }
     /// <summary>Calling the user's phone. Null: its card isn't shown.</summary>
     public IPhoneCalls? Calls { get; init; }
+    /// <summary>Jarvis's own mailbox. Null: its card isn't shown.</summary>
+    public IMailbox? Mail { get; init; }
     /// <summary>Erases what was remembered of conversations. Null: the card isn't shown.</summary>
     public Action? ForgetConversations { get; init; }
     /// <summary>What was learned about apps and sites. Null: the card isn't shown.</summary>

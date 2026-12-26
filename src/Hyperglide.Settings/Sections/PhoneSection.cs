@@ -12,6 +12,7 @@ internal sealed class PhoneSection : Section
     private readonly IPhoneCenter? phone;
     private readonly DispatcherTimer expiry = new();
     private readonly IPhoneCalls? calls;
+    private readonly MailCard? mail;
     private PhoneInvite? invite;
     private string password = "", code = "", saveError = "";
 
@@ -19,11 +20,12 @@ internal sealed class PhoneSection : Section
     {
         phone = Services.Phone;
         calls = Services.Calls;
+        if (Services.Mail is { } m) mail = new(Settings, m, Refresh);
         if (calls is not null) calls.Changed += Refresh;
         expiry.Tick += (_, _) => { expiry.Stop(); invite = null; Refresh(); };
         if (phone is not null) phone.Changed += PhoneChanged;
     }
-    public override void Dispose() { expiry.Stop(); if (phone is not null) phone.Changed -= PhoneChanged; if (calls is not null) calls.Changed -= Refresh; password = code = ""; }
+    public override void Dispose() { expiry.Stop(); if (phone is not null) phone.Changed -= PhoneChanged; if (calls is not null) calls.Changed -= Refresh; mail?.Dispose(); password = code = ""; }
     private void PhoneChanged()
     {
         if (phone!.Status is { Phase: not PhonePhase.Ready } or { IsPaired: true }) { invite = null; expiry.Stop(); }
@@ -40,7 +42,7 @@ internal sealed class PhoneSection : Section
 
     public override FrameworkElement Build(Live l)
     {
-        if (phone is not { } p) return calls is { } only ? Ui.Stack(Calls(l, only), Alerts(l)) : Ui.Stack();
+        if (phone is not { } p) return calls is { } only ? Ui.Stack(Calls(l, only), Alerts(l), mail?.Build(l)) : Ui.Stack(mail?.Build(l));
         bool Ready() => p.Status.Phase == PhonePhase.Ready;
         return Ui.Stack(
             l.Card(null, () => L10n.Tr("settings.phone.footer"),
@@ -58,7 +60,7 @@ internal sealed class PhoneSection : Section
                         p.Status.IsPaired ? i.Button(() => L10n.Tr("settings.phone.unpair"), p.Unpair, id: "phone.unpair") : null,
                         i.Button(() => L10n.Tr(invite is null ? "settings.phone.show_code" : "settings.phone.new_code"), ShowCode, invite is null && !p.Status.IsPaired ? Look.Accent : Look.Normal, id: "phone.code"))),
                 invite is { } shown ? Code(shown) : null)),
-            calls is { } c ? Calls(l, c) : null, calls is null ? null : Alerts(l));
+            calls is { } c ? Calls(l, c) : null, calls is null ? null : Alerts(l), mail?.Build(l));
     }
 
     private FrameworkElement Calls(Live l, IPhoneCalls c)

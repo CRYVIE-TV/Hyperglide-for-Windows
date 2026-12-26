@@ -110,6 +110,7 @@ internal sealed class Bench
     public readonly FakeOwner Owner = new();
     public readonly FakePhone Phone = new();
     public readonly FakeCalls Calls = new();
+    public readonly FakeMail Mail = new();
     public readonly FakeMicrophone Microphone = new();
     public readonly FakePermissions Permissions = new();
     public readonly FakeLogin Login = new();
@@ -144,7 +145,7 @@ internal sealed class Bench
         Keys = new(Vault);
         Models = new(Settings, Keys, Access);
         Shortcuts = new(Settings, HotKeys);
-        Services = new(Settings, Vault, Models, Shortcuts, VoiceModels, Microphone, Permissions, Login) { TestObs = (_, _, _) => Task.FromResult<string?>(null), OpenLink = Links.Add, ShowOnboarding = () => { }, Phone = Phone, Calls = Calls, Owner = Owner, Jarvis = Jarvis, TestJarvis = () => Jarvis.Tests++ };
+        Services = new(Settings, Vault, Models, Shortcuts, VoiceModels, Microphone, Permissions, Login) { TestObs = (_, _, _) => Task.FromResult<string?>(null), OpenLink = Links.Add, ShowOnboarding = () => { }, Phone = Phone, Calls = Calls, Mail = Mail, Owner = Owner, Jarvis = Jarvis, TestJarvis = () => Jarvis.Tests++ };
     }
     public void SetCodex(CodexAccountStatus? status, ulong revision = 1) { Codex = new(status, revision, CodexAccountContinuity.First); Access.NotifyAccountChanged(); }
     public void Use(string model) { Settings.Model = model; Settings.AiActivationState = AIActivationState.Activated; Settings.SavedProviders = [.. Settings.SavedProviders, Settings.ProviderId()]; }
@@ -165,6 +166,22 @@ public sealed class FakePhone : IPhoneCenter
     public void HangUp() => Put(Status with { IsConnected = false });
     public bool CanNotify { get; set; }
     public Task<bool> TestNotificationAsync() => Task.FromResult(true);
+}
+
+public sealed class FakeMail : IMailbox
+{
+    public string Address => MailAccount.Address;
+    public MailPhase Phase { get; private set; }
+    public string Problem { get; private set; } = "";
+    public bool HasClient { get; private set; }
+    public (string, string) Client;
+    public int Connects;
+    public void Put(MailPhase phase, string problem = "") { (Phase, Problem) = (phase, problem); Changed?.Invoke(); }
+    public void SaveClient(string id, string secret) { if (id.Length < 4) throw new ArgumentException("client id"); (Client, HasClient) = ((id, secret), true); Changed?.Invoke(); }
+    public Task ConnectAsync() { Connects++; Put(MailPhase.Connecting); return Task.CompletedTask; }
+    public void CancelConnecting() => Put(MailPhase.Off);
+    public Task DisconnectAsync(bool all) { HasClient &= !all; Put(MailPhase.Off); return Task.CompletedTask; }
+    public event Action? Changed;
 }
 
 public sealed class FakeCalls : IPhoneCalls
