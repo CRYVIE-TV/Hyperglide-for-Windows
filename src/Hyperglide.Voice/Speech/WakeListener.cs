@@ -107,6 +107,8 @@ public sealed class WakeListener : IDisposable
 
     public bool IsConversing => conversing;
     public bool WasCalledByName => named;
+    /// <summary>The instruction being handed over is a yes that passed the strict check of the user's voice, as an answer does.</summary>
+    public bool IsSureYes { get; private set; }
     public bool IsTakingCommand => phase == Phase.Command;
     public bool IsAwaitingAnswer => phase == Phase.Answer;
     internal bool IsOpen => microphone is not null;
@@ -513,13 +515,16 @@ public sealed class WakeListener : IDisposable
         var shown = words;
         OnTranscribing?.Invoke(shown);
         var owner = firstPartIsOwner;
+        float[]? whole = null;
         if (owner is null && recorder.Snapshot(null) is { } said)
         {
             owner = IsOwners(said.Audio, overReply ? VoiceCheck.Overlapping : VoiceCheck.Command);
-            Array.Clear(said.Audio);
+            whole = said.Audio;
         }
         var text = await TranscribeAll(shown);
         bool isOwner = owner is null || await owner;
+        bool sureYes = whole is not null && mine == turn && isOwner && SpokenAnswer.Of(WithoutName(text), VoiceLanguages.For(settings) == "pl") == true && await IsOwners(whole, VoiceCheck.Approval);
+        if (whole is not null) Array.Clear(whole);
         if (mine != turn) return;
         if (!isOwner && text.Any(char.IsLetterOrDigit) && !SilencesHim(text))
         {
@@ -538,7 +543,9 @@ public sealed class WakeListener : IDisposable
             resumes = false;
             lastCommand = environment.Now();
             Converse(lastCommand); // First, so that the instruction may end it.
-            OnCommand?.Invoke(text);
+            IsSureYes = sureYes;
+            try { OnCommand?.Invoke(text); }
+            finally { IsSureYes = false; }
             AnswerNext();
             return;
         }
@@ -576,7 +583,9 @@ public sealed class WakeListener : IDisposable
             return;
         }
         // The question itself may say "yes": his own voice must never approve anything.
-        if (over && answer == true && (OwnVoice.Shares(text, read) || start - askedAt < SoonestYes)) return;
+        if (over && answer == true && OwnVoice.Shares(text, read)) return;
+        // Said to someone else just as the question came up. Asked once more instead.
+        if (answer == true && start - askedAt < SoonestYes) { if (!over) OnAnswer?.Invoke(null); return; }
         if (over) speaker?.Stop();
         OnAnswer?.Invoke(answer);
     }

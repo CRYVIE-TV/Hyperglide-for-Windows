@@ -78,8 +78,8 @@ internal sealed partial class Hyperglide
             if (panel.HasPendingConfirmation && !askedMeanwhile)
             {
                 var answer = SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl");
-                // In an open conversation anyone's "yes" would do: it approves only when it was said to him, and never while spoken answers are off.
-                if (answer != true || settings.ConfirmByVoice && wake.WasCalledByName)
+                // In an open conversation anyone's "yes" would do: it approves only when it was said to him in the user's voice, and never while spoken answers are off.
+                if (answer != true || settings.ConfirmByVoice && wake.WasCalledByName && wake.IsSureYes)
                 {
                     if (answer is not null || settings.ConfirmByVoice) { Answered(answer, 0); return; }
                 }

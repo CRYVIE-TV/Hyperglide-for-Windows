@@ -584,6 +584,47 @@ public class WakeListenerTests
     });
 
     [Fact]
+    public void AYesThatBeganWithTheQuestionIsAskedForAgain() => On(async (b, rig) =>
+    {
+        await b.Start();
+        await rig.Listen(1);
+        b.Wake.AwaitAnswer();
+        await rig.Say("dobrze"); // To somebody else in the room.
+        await rig.Listen(1);
+        Assert.Equal(["asks", "answer ?"], b.Log);
+        await rig.Say("tak");
+        await rig.Listen(1);
+        Assert.Equal("answer True", b.Log[^1]);
+        b.Wake.AwaitAnswer();
+        await rig.Say("nie"); // A no may come at any time.
+        await rig.Listen(1);
+        Assert.Equal("answer False", b.Log[^1]);
+    });
+
+    [Fact]
+    public void AYesInAConversationNeedsTheStrictCheckToo() => On(async (b, rig) =>
+    {
+        bool sure = false;
+        var checks = new List<VoiceCheck>();
+        b.Wake.IsOwner = (_, check) => { checks.Add(check); return Task.FromResult(check != VoiceCheck.Approval || sure); };
+        b.Wake.OnCommand = t => b.Log.Add($"{t}: {b.Wake.IsSureYes}");
+        await b.Start();
+        await rig.Say("Jarvis tak");
+        await rig.Listen(3);
+        Assert.EndsWith(": False", b.Log[^1]);
+        sure = true;
+        await rig.Say("Jarvis tak");
+        await rig.Listen(3);
+        Assert.EndsWith(": True", b.Log[^1]);
+        Assert.False(b.Wake.IsSureYes);
+        checks.Clear();
+        await rig.Say("Jarvis otwórz notatnik");
+        await rig.Listen(3);
+        Assert.EndsWith(": False", b.Log[^1]);
+        Assert.DoesNotContain(VoiceCheck.Approval, checks);
+    });
+
+    [Fact]
     public void AQuestionWaitsUntilTheUserHasFinished() => On(async (b, rig) =>
     {
         await b.Start();

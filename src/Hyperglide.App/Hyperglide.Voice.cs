@@ -38,7 +38,7 @@ internal sealed partial class Hyperglide
             if (settings.ConfirmByVoice && panel.HasPendingConfirmation && SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl") is { } answer)
             {
                 panel.SetLiveTranscript(null);
-                Answered(answer, 1.5);
+                Answered(answer && !speech.DeliveredSureYes ? null : answer, 1.5); // A yes that may be someone else's is asked for once more.
                 return;
             }
             hideIfEmpty = false;

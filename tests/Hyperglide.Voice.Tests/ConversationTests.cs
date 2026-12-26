@@ -289,6 +289,25 @@ public class ConversationTests
     });
 
     [Fact]
+    public void AYesIsSureOnlyInTheUsersVoice() => On(async rig =>
+    {
+        bool sure = false;
+        rig.Speech.IsOwner = (_, check) => Task.FromResult(check != VoiceCheck.Approval || sure);
+        var delivered = new List<(string, bool)>();
+        rig.Speech.OnUtterance = t => delivered.Add((t, rig.Speech.DeliveredSureYes));
+        await rig.Start();
+        await rig.Say("tak");
+        await rig.Listen(2);
+        sure = true;
+        await rig.Say("tak");
+        await rig.Listen(2);
+        await rig.Say("napisz list");
+        await rig.Listen(2);
+        Assert.Equal([("tak", false), ("tak", true), ("napisz list", false)], delivered);
+        Assert.False(rig.Speech.DeliveredSureYes);
+    });
+
+    [Fact]
     public void AnUnpluggedMicrophoneIsReplacedAndNothingSaidIsLost() => On(async rig =>
     {
         await rig.Start();
