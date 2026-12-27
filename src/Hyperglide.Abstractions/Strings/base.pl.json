@@ -966,6 +966,8 @@
   "menu.halt": "Zatrzymaj Jarvisa całkowicie",
   "menu.resume": "Wznów Jarvisa",
   "app.halted": "Zatrzymany. Nic nie robię, dopóki nie napiszesz lub nie powiesz „wznów”. Wznowisz też z ikony przy zegarze.",
+  "app.resumed_task": "Wznowiono. Powiedz „wznów” jeszcze raz, żeby dokończyć przerwane zadanie.",
+  "app.finish_task": "Dokończ przerwane zadanie. Najpierw sprawdź, co jest już zrobione, i nie powtarzaj tego.",
   "app.resumed": "Wznowiono. Przerwane zadania same nie ruszą.",
   "app.memory.kept": "Zapamiętane: {0}",
   "app.memory.known": "To już pamiętam.",

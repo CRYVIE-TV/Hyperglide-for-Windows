@@ -7,11 +7,11 @@ internal static partial class WakeWord
 {
     private static readonly HashSet<string> Greetings = [.. "hej hey ej hi hello ok okay okej no dobra sluchaj czesc prosze please".Split(' ')];
     /// <summary>Real words and names that would pass for a misspelling.</summary>
-    private static readonly HashSet<string> Others = ["jovisz", "jovisza", "jarvisov"];
+    private static readonly HashSet<string> Others = ["jovisz", "jovisza", "jarvisov", "zarviesz"];
 
     [GeneratedRegex(@"[\p{L}\p{M}'’]+")] private static partial Regex Word();
     [GeneratedRegex("^jarvis(?:[aesu]|ie)?$")] private static partial Regex Exact();
-    [GeneratedRegex("^(?:j[aeo]r?[vb][ie]{1,2}[sz]|(?:g|ch)arv[ie]{1,2}[sz]|darv[ie]{1,2}[sz])[a-z]{0,2}$")] private static partial Regex Close();
+    [GeneratedRegex("^(?:j[aeo]r?[vb][ie]{1,2}[sz]|(?:g|ch|z)arv[ie]{1,2}[sz]|darv[ie]{1,2}[sz])[a-z]{0,2}$")] private static partial Regex Close();
 
     /// <summary>Letters as they sound to an English reader: "Dżarwis" is "jarvis".</summary>
     private static string Folded(string word) => ConsentGuard.FoldPolishAndLower(word).Replace("'", "").Replace("’", "").Replace("dz", "j").Replace("dj", "j").Replace('w', 'v').Replace('y', 'i');
@@ -56,7 +56,7 @@ public static partial class SpokenAnswer
         "go ahead", "do it", "of course", "confirmed", "confirm", "approved", "approve", "continue", "proceed", "absolutely", "certainly", "sure", "okay", "yes", "ok",
     ];
     private static readonly HashSet<string> No =
-        [.. "nie anuluj anulujemy stop przestan przerwij zostaw odrzuc odmawiam rezygnuje nigdy no not don't dont nope cancel never abort decline deny wait czekaj poczekaj zaczekaj".Split(' ')];
+        [.. "nie anuluj anulujemy stop przestan przerwij zatrzymaj zostaw odrzuc odmawiam rezygnuje nigdy no not don't dont nope cancel never abort decline deny wait czekaj poczekaj zaczekaj".Split(' ')];
     private static readonly HashSet<string> Fillers = [.. "sir please prosze pan panie to a i jarvis dziekuje dzieki thanks thank you".Split(' ')];
     private static readonly HashSet<string> Stops =
         [.. "stop|stops|przestan|przerwij|anuluj|zatrzymaj|zatrzymaj sie|dosc|cicho|cisza|wystarczy|cancel|cancel that|quiet|enough|be quiet|stop it|abort|zamilcz".Split('|')];
@@ -93,7 +93,8 @@ public static partial class SpokenAnswer
     }
 
     /// <summary>"Jarvis, stop": ends what he does or says, and nothing else.</summary>
-    public static bool IsStop(string text) => Stops.Contains(string.Join(' ', Words(text).Where(w => w is not ("sir" or "prosze" or "please"))));
+    public static bool IsStop(string text) => Stops.Contains(string.Join(' ', Words(text).Where(w => w is not ("sir" or "prosze" or "please"))))
+        || ControlRequest.Of(WakeWord.After(text, WakeSensitivity.Normal) ?? text)?.Wish == ControlWish.Stop;
 
     /// <summary>"Zatrzymaj wszystko": the full stop. It counts before anything else, also as the answer to a question.</summary>
     public static bool IsHalt(string text) => ControlRequest.Of(WakeWord.After(text, WakeSensitivity.Normal) ?? text)?.Wish == ControlWish.Halt;

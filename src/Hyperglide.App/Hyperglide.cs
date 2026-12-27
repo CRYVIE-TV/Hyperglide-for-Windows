@@ -99,7 +99,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         {
             OnAsked = text => { actions.Write(LogKind.Asked, text); memory!.Heard(text); NoteTask(text); }, OnReplied = text => { memory!.Said(text); promise.Said(text); desk.Say("jarvis", text); },
             OnTaskStarted = TaskStarted, OnNeedsAISetup = AISetupRequired,
-            OnConnectionChanged = () => { promise.Drop(); overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
+            OnConnectionChanged = () => { interrupted = false; promise.Drop(); overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
         };
 
         // Readable only by this Windows account.
@@ -285,15 +285,21 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     }
 
     /// <summary>Every stop: the bar's button, Escape twice anywhere, the tray. The task and a local command end together.</summary>
-    private void StopTask()
+    private void StopTask() => StopTask(true);
+    private void StopTask(bool tells)
     {
         bool busy = agent.Phase.IsBusy;
+        tells &= busy || commands.IsBusy;
         commands.Cancel();
         if (settings.JarvisMode) fanout.Hush();
-        if (!busy) { promise.Drop(); return; }
-        taskStopped = true;
-        panel.NoteStopRequested();
-        agent.Stop();
+        if (busy)
+        {
+            taskStopped = interrupted = true;
+            panel.NoteStopRequested();
+            agent.Stop();
+        }
+        else promise.Drop();
+        if (tells) TellAloud("Stopped, sir.");
     }
 
     private void NewConversation()
@@ -304,6 +310,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         speaker.Stop();
         if (!clips.IsRecording) SupersedeClip();
         agent.NewConversation();
+        interrupted = false;
         panel.ClearConversation();
         overlay.ClearAnnotations();
         overlay.HideAgentCursor();

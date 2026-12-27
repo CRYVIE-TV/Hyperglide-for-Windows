@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 namespace Hyperglide.Core;
 
-public enum LogKind { Asked, Step, Question, Approved, Declined, Ordered, Failed, Done, TaskFailed, Stopped, Command, Phone, Notice, Memory, Copy, Halted, Resumed }
+public enum LogKind { Asked, Step, Question, Approved, Declined, Ordered, Failed, Done, TaskFailed, Stopped, Command, Phone, Notice, Memory, Copy, Halted, Resumed, Refused }
 
 /// <summary>All Jarvis did, for the user to look up: what was asked for, every step, every question and its answer. Never typed text, and nothing said near a secret.
 /// One file a day, each line encrypted by itself, so that a line written is never written again. No AI model gets it. UI thread.</summary>

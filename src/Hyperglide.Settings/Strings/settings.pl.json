@@ -292,6 +292,7 @@
   "settings.log.kind.memory": "Pamięć",
   "settings.log.kind.copy": "Kopia danych",
   "settings.log.kind.halted": "Zatrzymano Jarvisa",
+  "settings.log.kind.refused": "Odrzucone, bo Jarvis jest zatrzymany",
   "settings.log.kind.resumed": "Wznowiono Jarvisa",
   "settings.learning.header": "Nauka interfejsów",
   "settings.learning.toggle": "Ucz się obsługi aplikacji i stron",

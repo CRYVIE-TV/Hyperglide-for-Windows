@@ -8,6 +8,8 @@ public class WakeWordTests
     [InlineData("Hej Jarvis, włącz muzykę.", "Włącz muzykę.")]
     [InlineData("Jarvis.", "")]
     [InlineData("Dżarwis!", "")]
+    [InlineData("Żarwis.", "")]
+    [InlineData("Zarwiesz noc", null)]
     [InlineData("Javis.", "")]
     [InlineData("Jar vice.", "")]
     [InlineData("Jovis, open notepad", "Open notepad")]
@@ -74,6 +76,9 @@ public class WakeWordTests
         Assert.True(SpokenAnswer.IsStop("Stop.") && SpokenAnswer.IsStop("Przestań") && SpokenAnswer.IsStop("Jarvis, przestań proszę"));
         Assert.True(SpokenAnswer.IsHalt("Zatrzymaj wszystko.") && SpokenAnswer.IsHalt("Dżarwis, stop everything!"));
         Assert.False(SpokenAnswer.IsHalt("Stop.") || SpokenAnswer.IsHalt("Zatrzymaj muzykę"));
+        Assert.True(SpokenAnswer.IsStop("Stop, stop.") && SpokenAnswer.IsStop("Żarwis, przestań pisać") && SpokenAnswer.IsStop("Zatrzymaj zadanie."));
+        Assert.False(OwnVoice.Is("wznów", "Stopped, sir. Say resume when you need me.")); // The user is heard over it,
+        Assert.True(OwnVoice.Is("Resume.", "Stopped, sir. Say resume when you need me.")); // and he doesn't wake himself.
         Assert.False(SpokenAnswer.IsStop("Stop the music") || SpokenAnswer.IsStop("Anuluj spotkanie"));
     }
 }

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Windows.Threading;
 using Hyperglide.Bar;
 using Hyperglide.Core;
 using Hyperglide.Phone;
@@ -27,9 +28,10 @@ internal sealed partial class Hyperglide
     /// <summary>Everything ends now, and nothing begins again until the user says so, not even after a restart. Pressed twice it still only stops.</summary>
     private void Halt()
     {
+        bool isHere = !IsOnPhone && calls.Phase == CallPhase.Idle;
         if (!settings.Halted) actions.Write(LogKind.Halted, "");
         settings.Halted = true;
-        StopTask();
+        StopTask(false);
         agent.Stop();
         executor.CancelAll();
         promise.Drop();
@@ -41,33 +43,62 @@ internal sealed partial class Hyperglide
         if (calls.Phase != CallPhase.Idle) calls.HangUp();
         settings.Flush();
         TellHalted();
+        if (isHere) TellAloud("Stopped, sir. Say resume when you need me.");
     }
     private void TellHalted() { panel.Show(); panel.ShowLocalMessage(L10n.Tr("app.halted")); }
+
+    /// <summary>The last task was stopped and nothing has begun since: "wznów" finishes it.</summary>
+    private bool interrupted;
+    private long refusedAloudAt = -RefusalGap;
+    private const int RefusalGap = 10_000;
+
+    /// <summary>After a stop, once everything it ends has gone quiet. A recording must not hear it: then only the bar tells.</summary>
+    private void TellAloud(string text) => ui.BeginInvoke(DispatcherPriority.Background, () =>
+    {
+        if (disposed || agent.Phase.IsBusy || !settings.JarvisMode && !callTalk.IsOn || clips.IsRecording || studio.IsActive || studio.IsRecording) return;
+        fanout.Say(text);
+    });
 
     private void Resume()
     {
         if (!settings.Halted) return;
         settings.Halted = false;
         actions.Write(LogKind.Resumed, "");
-        Tell(L10n.Tr("app.resumed"), "At your service, sir.");
+        Tell(L10n.Tr(interrupted ? "app.resumed_task" : "app.resumed"), "At your service, sir.");
     }
 
     /// <summary>True: it was for the app itself, or he is stopped and takes nothing else.</summary>
-    private bool TakeControlRequest(string input)
+    private bool TakeControlRequest(string input, InputSource from)
     {
-        var request = ControlRequest.Of(input);
+        var request = ControlRequest.Of(input, settings.Halted || interrupted);
         if (request?.Wish == ControlWish.Halt) { Halt(); return true; }
         if (settings.Halted)
         {
             if (request?.Wish == ControlWish.Resume) { Resume(); return true; }
+            actions.Write(LogKind.Refused, input);
             panel.ClearVoiceTranscribing();
             TellHalted();
             desk.Say("jarvis", L10n.Tr("app.halted"));
-            if (callTalk.IsOn) fanout.Say("I am stopped, sir. Say: resume.");
+            // Not after every word of a conversation in the room.
+            if (callTalk.IsOn || Environment.TickCount64 - refusedAloudAt >= RefusalGap)
+            {
+                refusedAloudAt = Environment.TickCount64;
+                TellAloud("I am stopped, sir. Say: resume.");
+            }
             return true;
         }
         switch (request?.Wish)
         {
+            case ControlWish.Stop when agent.Phase.IsBusy || commands.IsBusy:
+                panel.ClearVoiceTranscribing();
+                StopTask();
+                return true;
+            case ControlWish.Resume when interrupted && !agent.Phase.IsBusy && !commands.IsBusy:
+                source = from;
+                commands.SupersedeInterpretation();
+                SupersedeClip();
+                ToAgent(L10n.Tr("app.finish_task"), from); // Not the old words: an order to send counts once.
+                return true;
             case ControlWish.Remember or ControlWish.Recall when callTalk.IsOn: // Whoever holds the phone.
                 Tell(L10n.Tr("app.memory.not_in_calls"), "That I do only at the computer, sir.");
                 return true;

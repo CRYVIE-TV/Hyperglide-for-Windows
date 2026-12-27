@@ -292,6 +292,7 @@
   "settings.log.kind.memory": "Memory",
   "settings.log.kind.copy": "Copy of the data",
   "settings.log.kind.halted": "Jarvis stopped",
+  "settings.log.kind.refused": "Refused while stopped",
   "settings.log.kind.resumed": "Jarvis resumed",
   "settings.learning.header": "Learning interfaces",
   "settings.learning.toggle": "Learn how apps and sites work",

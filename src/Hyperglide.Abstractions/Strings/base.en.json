@@ -966,6 +966,8 @@
   "menu.halt": "Stop Jarvis completely",
   "menu.resume": "Resume Jarvis",
   "app.halted": "Stopped. Nothing happens until you type or say “resume”. The icon by the clock resumes too.",
+  "app.resumed_task": "Resumed. Say “resume” once more to finish the interrupted task.",
+  "app.finish_task": "Finish the interrupted task. First check what is already done, and don’t repeat it.",
   "app.resumed": "Resumed. Interrupted tasks don’t start again by themselves.",
   "app.memory.kept": "Remembered: {0}",
   "app.memory.known": "I know that already.",

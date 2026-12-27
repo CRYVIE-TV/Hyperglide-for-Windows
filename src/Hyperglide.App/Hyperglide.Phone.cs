@@ -208,6 +208,7 @@ internal sealed partial class Hyperglide
     private void NoteTask(string instruction)
     {
         (taskBegan, taskText, taskStopped, unanswered) = (DateTimeOffset.Now, instruction, false, false);
+        interrupted = false;
         promise.Began();
     }
 

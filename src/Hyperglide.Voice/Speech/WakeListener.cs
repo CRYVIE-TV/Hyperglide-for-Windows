@@ -534,9 +534,11 @@ public sealed class WakeListener : IDisposable
             GiveUp();
             return;
         }
-        text = WithoutName(text);
+        // In an open conversation too the name alone only calls him.
+        bool justName = !(overReply && speaker is not null) && WakeWord.After(text, settings.WakeSensitivity) == "";
+        text = justName ? "" : WithoutName(text);
         if (VoiceLanguages.For(settings) == "pl") text = SpokenAnswer.WithoutMisheardNo(text);
-        bool alone = named, onlyReply = !named && overReply;
+        bool alone = named || justName, onlyReply = !named && overReply;
         Forget();
         words = "";
         if (text.Any(char.IsLetterOrDigit)) 

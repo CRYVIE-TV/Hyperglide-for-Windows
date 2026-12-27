@@ -46,10 +46,31 @@ public sealed class ControlTests : IDisposable
     [InlineData("Zapamiętaj, że wolę krótkie odpowiedzi.", ControlWish.Remember, "wolę krótkie odpowiedzi."), InlineData("Jarvis, remember that I like tea", ControlWish.Remember, "I like tea"), InlineData("zapamiętaj: brat to Marek", ControlWish.Remember, "brat to Marek")]
     [InlineData("zapomnij, że lubię kawę", ControlWish.Forget, "lubię kawę"), InlineData("usuń z pamięci brata", ControlWish.Forget, "brata"), InlineData("Co o mnie pamiętasz?", ControlWish.Recall, ""), InlineData("what do you know about me", ControlWish.Recall, "")]
     [InlineData("zatrzymaj wszystko", ControlWish.Halt, ""), InlineData("Jarvis, stop everything!", ControlWish.Halt, ""), InlineData("wznów", ControlWish.Resume, ""), InlineData("resume", ControlWish.Resume, "")]
+    [InlineData("Zatrzymaj to wszystko.", ControlWish.Halt, ""), InlineData("Zatrzymaj wszystkie zadania", ControlWish.Halt, ""), InlineData("Zatrzymaj wszystko natychmiast!", ControlWish.Halt, ""), InlineData("Zatrzymuj wszystko", ControlWish.Halt, ""), InlineData("Zatrzymaj wszystkich", ControlWish.Halt, ""), InlineData("Stop, stop everything", ControlWish.Halt, "")]
+    [InlineData("Stop, stop.", ControlWish.Stop, ""), InlineData("Stop natychmiast", ControlWish.Stop, ""), InlineData("Zatrzymaj zadanie", ControlWish.Stop, ""), InlineData("Przerwij zadanie", ControlWish.Stop, ""), InlineData("Przestań pisać", ControlWish.Stop, ""), InlineData("Żarwis, przestań to robić", ControlWish.Stop, ""), InlineData("stop typing", ControlWish.Stop, "")]
+    [InlineData("Wznów zadanie.", ControlWish.Resume, ""), InlineData("Kontynuuj", ControlWish.Resume, ""), InlineData("Continuuj.", ControlWish.Resume, ""), InlineData("Działaj dalej", ControlWish.Resume, ""), InlineData("Wznawiaj", ControlWish.Resume, ""), InlineData("Resume the task", ControlWish.Resume, "")]
     public void Understood(string text, ControlWish wish, string rest) => Assert.Equal(new(wish, rest), ControlRequest.Of(text));
     [Theory]
-    [InlineData("zatrzymaj muzykę"), InlineData("pamiętaj, żeby wysłać raport"), InlineData("wznów odtwarzanie"), InlineData("napisz do Ani: zapamiętaj, że jutro wolne"), InlineData("remember the file name")]
+    [InlineData("zatrzymaj muzykę"), InlineData("pamiętaj, żeby wysłać raport"), InlineData("wznów odtwarzanie"), InlineData("To znów zadania."), InlineData("Znów"), InlineData("Stop the music"), InlineData("przestań pisać do Ani"), InlineData("zatrzymaj film"), InlineData("kontynuuj wiersz o morzu"), InlineData("napisz do Ani: zapamiętaj, że jutro wolne"), InlineData("remember the file name")]
     public void LeftToTheAssistant(string text) => Assert.Null(ControlRequest.Of(text));
+
+    [Theory]
+    [InlineData("To znów zadania."), InlineData("W znów."), InlineData("Znów."), InlineData("To znów"), InlineData("Znowu"), InlineData("Wznów")]
+    public void MisheardResumeCountsOnlyForOneWhoWasStopped(string text) => Assert.Equal(new(ControlWish.Resume), ControlRequest.Of(text, true));
+    [Theory]
+    [InlineData("Znów pada deszcz"), InlineData("Która jest godzina?"), InlineData("wznów odtwarzanie"), InlineData("To zadanie")]
+    public void OtherWordsWakeNobodyWhoWasStopped(string text) => Assert.Null(ControlRequest.Of(text, true));
+
+    [Fact] public void FinishingATaskIsNoOrderToSend() => AgentLoop.Run(async l =>
+    {
+        foreach (var language in new[] { InterfaceLanguage.Polish, InterfaceLanguage.English })
+        {
+            L10n.SetSelection(language);
+            await l.Task(L10n.Tr("app.finish_task"));
+            Assert.False(((IActionExecutorDelegate)l.Agent).ExecutorHasOrder(["Ania"]));
+            await l.Finish();
+        }
+    });
 
     // ---- What the model hears
 

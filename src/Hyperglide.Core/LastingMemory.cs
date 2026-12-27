@@ -73,25 +73,32 @@ public sealed class LastingMemory(string path, Func<byte[], byte[]> protect, Fun
     }
 }
 
-public enum ControlWish { Halt, Resume, Remember, Forget, Recall }
+public enum ControlWish { Halt, Stop, Resume, Remember, Forget, Recall }
 
-/// <summary>"Zatrzymaj wszystko", "wznów", "zapamiętaj, że…", "zapomnij, że…", "co o mnie pamiętasz". Whole, plain forms only.</summary>
+/// <summary>"Zatrzymaj wszystko", "przestań pisać", "wznów", "zapamiętaj, że…", "zapomnij, że…", "co o mnie pamiętasz". Whole, plain forms only.</summary>
 public sealed partial record ControlRequest(ControlWish Wish, string Text = "")
 {
     private const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-    private const string Polite = @"^(?:(?:hej\s+)?jarvis\s*,?\s*)?(?:prosz[eę]\s*,?\s*|please\s*,?\s*)?", End = @"\s*(?:,?\s*(?:prosz[eę]|please|sir))?\s*[.!?]*\s*$";
-    [GeneratedRegex(Polite + @"(?:(?:zatrzymaj|przerwij|wstrzymaj|stop|halt)\s+(?:(?:si[eę]\s+)?(?:ca[lł]kowicie|ca[lł]kiem)|wszystko|jarvisa|everything|jarvis|completely))" + End, Loose)] private static partial Regex Halts();
-    [GeneratedRegex(Polite + @"(?:wzn[oó]w(?:\s+(?:prac[eę]|dzia[lł]anie|jarvisa))?|wracaj\s+do\s+pracy|mo[zż]esz\s+(?:ju[zż]\s+)?dzia[lł]a[cć]|resume(?:\s+work)?|back\s+to\s+work)" + End, Loose)] private static partial Regex Resumes();
+    private const string Polite = @"^(?:(?:(?:hej|hey|ok|okej)\s+)?d?[jzż]ar[vw]is\s*[,.!?:]?\s*)?(?:prosz[eę]\s*,?\s*|please\s*,?\s*)?", End = @"\s*(?:,?\s*(?:prosz[eę]|please|sir))?\s*[.!?]*\s*$";
+    private const string Ends = @"(?:zatrzymaj|zatrzymuj|przerwij|wstrzymaj|przesta[nń]|stop|halt)", AtOnce = @"(?:\s+(?:natychmiast|teraz|ju[zż]|now|immediately))?";
+    [GeneratedRegex(Polite + "(?:" + Ends + @"\s*,?\s+)+(?:(?:si[eę]\s+)?(?:ca[lł]kowicie|ca[lł]kiem)|(?:(?:to|ju[zż]|natychmiast)\s+)?wszystko|wszystkie\s+(?:zadania|prace|dzia[lł]ania)|wszystkich|jarvisa|everything|all\s+(?:tasks|work)|jarvis|completely)" + AtOnce + End, Loose)] private static partial Regex Halts();
+    [GeneratedRegex(Polite + "(?:" + Ends + @"[\s,.!]*)+(?:si[eę]|to(?:\s+robi[cć])?|it|that|(?:(?:to|obecne|bie[zż][aą]ce|the|this|current)\s+)?(?:zadanie|zadania|prac[eę]|pisanie|klikanie|task|work)|pisa[cć]|klika[cć]|robi[cć]|dzia[lł]a[cć]|typing|writing|clicking|working)?" + AtOnce + End, Loose)] private static partial Regex Stops();
+    private const string Work = @"(?:\s+(?:to|(?:(?:to|przerwane|the|this)\s+)?(?:zadani[ea]|prac[eę]|dzia[lł]ani[ea]|pisanie|task|work)|jarvisa|pisa[cć]))?";
+    [GeneratedRegex(Polite + @"(?:wzn[oó]w|wznawiaj|wznowi[cć]|[kc]ont[iy]n+u+j|doko[nń]cz|(?:dzia[lł]aj|pracuj|r[oó]b)\s+dalej|wracaj\s+do\s+pracy|mo[zż]esz\s+(?:ju[zż]\s+)?dzia[lł]a[cć]|resume|continue|carry\s+on|back\s+to\s+work)" + Work + End, Loose)] private static partial Regex Resumes();
+    /// <summary>What the speech model makes of "wznów". Words that mean something else elsewhere: only for one who was stopped.</summary>
+    [GeneratedRegex(Polite + @"(?:(?:to|w|z|i|a|no)\s+)*(?:w?zn[oóu]w|znowu|(?<=\bw\s)n[oó]w)" + Work + End, Loose)] private static partial Regex MisheardResumes();
     [GeneratedRegex(Polite + @"(?:(?:zapami[eę]taj|pami[eę]taj)(?:\s+(?:sobie|to))?\s*(?:,?\s*[zż]e\s+|:\s*)|remember(?:\s+that\s+|\s*:\s*))(?<text>.+)$", Loose | RegexOptions.Singleline)] private static partial Regex Remembers();
     [GeneratedRegex(Polite + @"(?:zapomnij\s*(?:,?\s*[zż]e\s+|:\s*|o\s+(?:tym\s*,?\s*[zż]e\s+)?)|(?:usu[nń]|skasuj)\s+z\s+pami[eę]ci\s*(?:,?\s*[zż]e\s+|:\s*)?|forget(?:\s+(?:that|about)\s+|\s*:\s*))(?<text>.+?)" + End, Loose)] private static partial Regex Forgets();
     [GeneratedRegex(Polite + @"(?:co\s+(?:o\s+mnie\s+(?:pami[eę]tasz|wiesz)|pami[eę]tasz\s+o\s+mnie)|poka[zż]\s+(?:(?:mi|swoj[aą])\s+)*pami[eę][cć]|what\s+do\s+you\s+(?:remember|know)\s+about\s+me|show\s+(?:me\s+)?your\s+memory)" + End, Loose)] private static partial Regex Recalls();
 
-    public static ControlRequest? Of(string text)
+    /// <param name="stopped">He, or his last task, was stopped: then also what "wznów" is misheard as.</param>
+    public static ControlRequest? Of(string text, bool stopped = false)
     {
         text = text.Trim();
         if (text.Length > 2000) return null;
         if (Halts().IsMatch(text)) return new(ControlWish.Halt);
-        if (Resumes().IsMatch(text)) return new(ControlWish.Resume);
+        if (Stops().IsMatch(text)) return new(ControlWish.Stop);
+        if (Resumes().IsMatch(text) || stopped && MisheardResumes().IsMatch(text)) return new(ControlWish.Resume);
         if (Recalls().IsMatch(text)) return new(ControlWish.Recall);
         if (Remembers().Match(text) is { Success: true } keep) return new(ControlWish.Remember, keep.Groups["text"].Value.Trim());
         return Forgets().Match(text) is { Success: true } drop ? new(ControlWish.Forget, drop.Groups["text"].Value.Trim()) : null;
