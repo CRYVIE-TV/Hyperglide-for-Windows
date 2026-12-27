@@ -118,6 +118,8 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     private void SettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppSettings.VoiceInputDeviceId) && IsListening) _ = RestartMicrophone();
+        // An instruction that was already finished still goes out; what is being said now doesn't.
+        if (e.PropertyName == nameof(AppSettings.MicrophoneMuted) && settings.MicrophoneMuted) Stop();
     }
 
     private void UserLeft()
@@ -131,7 +133,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
     public void BeginPreRoll()
     {
         DiscardHeld();
-        if (IsListening || speaker?.IsSpeaking == true || !store.IsInstalled(settings.VoiceAccuracy)
+        if (IsListening || settings.MicrophoneMuted || speaker?.IsSpeaking == true || !store.IsInstalled(settings.VoiceAccuracy)
             || VoiceLanguages.For(settings) is null || !environment.MicrophoneAllowed()) return;
         store.Prepare();
         held = OpenHeld(SpeechListeningMode.PushToTalk);
@@ -179,6 +181,7 @@ public sealed class SpeechListener : ISpeechListening, IDisposable
         speaker?.Stop();
         try
         {
+            if (settings.MicrophoneMuted) throw new SpeechException(SpeechProblem.MicrophoneMuted);
             var model = settings.VoiceAccuracy;
             language = VoiceLanguages.For(settings) ?? throw new SpeechException(SpeechProblem.LanguageUnsupported);
             if (!store.IsInstalled(model))

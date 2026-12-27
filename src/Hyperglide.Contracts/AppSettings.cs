@@ -145,6 +145,8 @@ public sealed class AppSettings : INotifyPropertyChanged
     public string VoiceLocale { get => Get(""); set => Put(value); }
     public string VoiceInputDeviceId { get => Get(""); set => Put(value); }
     public string VoiceInputDeviceName { get => Get(""); set => Put(value); }
+    /// <summary>Hyperglide doesn't open this PC's microphone, not even after a restart, until the user takes it back. Other programs keep theirs, and a call has the phone's.</summary>
+    public bool MicrophoneMuted { get => Get(false); set => Put(value); }
     public bool PushToTalk { get => Get(true); set => Put(value); }
     public VoiceCommitMode VoiceCommitMode { get => Get(VoiceCommitMode.Auto); set => Put(value); }
     public double VoiceCommitPause { get => Math.Clamp(Get(0.7), 0.3, 5); set => Put(value); }
@@ -173,11 +175,13 @@ public sealed class AppSettings : INotifyPropertyChanged
     public string ConversationHotKeyText { get => Get(HotKeyCombo.ControlAltD.StorageString); set => Put(value); }
     public string AstraClipHotKeyText { get => Get(HotKeyCombo.ControlAltV.StorageString); set => Put(value); }
     public string HaltHotKeyText { get => Get(HotKeyCombo.ControlAltQ.StorageString); set => Put(value); }
+    public string MuteHotKeyText { get => Get(HotKeyCombo.ControlAltJ.StorageString); set => Put(value); }
     public HotKeyCombo? HotKey(ShortcutRole role) => role switch
     {
         ShortcutRole.Glide => HotKeyCombo.Parse(HotKeyText) ?? HotKeyCombo.ControlAltSpace,
         ShortcutRole.Conversation => HotKeyCombo.Parse(ConversationHotKeyText),
         ShortcutRole.Halt => HotKeyCombo.Parse(HaltHotKeyText),
+        ShortcutRole.Mute => HotKeyCombo.Parse(MuteHotKeyText),
         _ => HotKeyCombo.Parse(AstraClipHotKeyText),
     };
     public void SetHotKey(ShortcutRole role, HotKeyCombo? combo)
@@ -186,6 +190,7 @@ public sealed class AppSettings : INotifyPropertyChanged
         if (role == ShortcutRole.Glide) { if (combo is not null) HotKeyText = s; }
         else if (role == ShortcutRole.Conversation) ConversationHotKeyText = s;
         else if (role == ShortcutRole.Halt) HaltHotKeyText = s;
+        else if (role == ShortcutRole.Mute) MuteHotKeyText = s;
         else AstraClipHotKeyText = s;
     }
 
@@ -218,6 +223,8 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool SayNoticeSender { get => Get(false); set => Put(value); }
     /// <summary>The page for the phone, over Tailscale only.</summary>
     public bool PhoneAccess { get => Get(false); set => Put(value); }
+    /// <summary>The address Tailscale was told to pass on to Hyperglide, until that is taken back. Kept, so that a later start can still do it.</summary>
+    public string PhoneServedAt { get => Get(""); set => Put(value); }
     /// <summary>The Linphone account Jarvis calls from, and the user's own. The password is in the credential store.</summary>
     public string JarvisSipName { get => Get(""); set => Put(value); }
     public string UserSipName { get => Get(""); set => Put(value); }

@@ -90,6 +90,20 @@ internal sealed class UtteranceRecorder
         }
     }
 
+    /// <summary>The latest sound of the current utterance and where it begins, on a grid of <paramref name="step"/>, so that the same moment has the same place next time.</summary>
+    public (float[] Audio, long Start) Recent(double seconds, int step)
+    {
+        lock (gate)
+        {
+            long start = Math.Max(Math.Max(utteranceStart, ring.OldestAvailable), ring.TotalWritten - (long)(seconds * SampleRate));
+            start = (start + step - 1) / step * step;
+            return start < ring.TotalWritten && ring.Samples(start, ring.TotalWritten) is { } audio ? (audio, start) : ([], start);
+        }
+    }
+
+    /// <summary>The utterance turns out to have begun here.</summary>
+    public void BeginAt(long position) { lock (gate) Begin(position, position); }
+
     public void Restart()
     {
         lock (gate) Begin(ring.TotalWritten, null);

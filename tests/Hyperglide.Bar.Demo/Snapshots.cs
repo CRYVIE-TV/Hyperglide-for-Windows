@@ -93,6 +93,16 @@ internal static class Snapshots
         Bar("34-hover", true, p => { p.Show(); Busy(p); p.Model.IsHovered = true; });
         Bar("35-listening-reply", true, p => { p.Show(); Talk(p, ("Jaka jest rozdzielczość ekranu?", "Twój ekran działa teraz w rozdzielczości 2560 × 1440.")); p.SetListening(true); }, 2, "A jaka", "A jaka jest częstotliwość odświeżania");
         Bar("36-steering-voice", true, p => { p.Show(); Busy(p); p.SetListening(true); p.SetLiveTranscript("a potem zamknij to okno"); }, 1);
+        void Mute(CommandPanel p) => p.Model.MicrophoneMuted = true;
+        Bar("m1-resting", true, p => { p.Show(); Mute(p); });
+        Bar("m2-resting-classic", false, p => { p.Show(); Mute(p); });
+        Bar("m3-typing", true, p => { p.FocusInput(); Mute(p); });
+        Bar("m4-typing-classic", false, p => { p.FocusInput(); Mute(p); });
+        Bar("m5-working", true, p => { p.Show(); Busy(p); Mute(p); });
+        Bar("m6-working-classic", false, p => { p.Show(); Busy(p); Mute(p); });
+        Bar("m7-confirm", true, p => { p.Show(); Busy(p); Mute(p); _ = p.AgentConfirmAsync("Przenieść 14 plików do Kosza?"); });
+        Bar("m8-finished-classic", false, p => { p.Show(); Mute(p); p.ShowNotice("Mikrofon wyciszony. Jarvis Cię nie słyszy, inne programy tak. Włączysz go z powrotem: Ctrl+Alt+J."); });
+        Bar("m9-finished", true, p => { p.Show(); Mute(p); p.ShowNotice("Mikrofon wyciszony. Jarvis Cię nie słyszy, inne programy tak. Włączysz go z powrotem: Ctrl+Alt+J."); });
         Bar("37-working-reply", true, p => { p.Show(); Busy(p); p.AgentSaying("Opróżniłem Kosz. Teraz sprawdzam największe pliki w folderze Pobrane…"); });
     }
 

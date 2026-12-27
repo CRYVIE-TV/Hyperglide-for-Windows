@@ -125,6 +125,18 @@ public sealed class SignInTests
         Assert.False(b.Vault.Kept.ContainsKey(GoogleSignIn.TokenName));
     }
 
+    [Theory, InlineData(false), InlineData(true)] public async Task ALostNetworkEndsTheConnectingAndItCanBeTriedAgain(bool hangs)
+    {
+        using var b = new Bench();
+        b.Box.SaveClient(Bench.Id, Bench.Secret);
+        b.Google.Before = r => !r.RequestUri!.AbsoluteUri.EndsWith("/profile") ? null : hangs ? throw new TaskCanceledException("timeout") : throw new HttpRequestException("offline");
+        await b.Box.ConnectAsync();
+        Assert.Equal((MailPhase.Off, L10n.Tr("mail.error.offline")), (b.Box.Phase, b.Box.Problem));
+        Assert.False(b.Vault.Kept.ContainsKey(GoogleSignIn.TokenName));
+        b.Google.Before = _ => null;
+        await b.Box.ConnectAsync(); Assert.Equal((MailPhase.Ready, ""), (b.Box.Phase, b.Box.Problem));
+    }
+
     [Theory, InlineData("abc", Bench.Secret), InlineData(Bench.Id, "short"), InlineData("evil.com/x.apps.googleusercontent.com", Bench.Secret)]
     public void WrongKeysAreNotSaved(string id, string secret)
     {
@@ -260,6 +272,12 @@ public sealed class ReadingTests
         await b.Box.ListAsync("", default);
         var text = await b.Box.ReadAsync(1, default);
         Assert.Contains("Good day", text); Assert.DoesNotContain("evil()", text); Assert.DoesNotContain("p{}", text);
+    }
+
+    [Theory, InlineData("utf-7"), InlineData("made-up"), InlineData("iso-8859-2")] public void ACharsetThatIsNotKnownHidesNoMail(string charset)
+    {
+        var mail = JsonSerializer.SerializeToElement(new { id = "m", payload = new { mimeType = "text/plain", headers = new[] { new { name = "Content-Type", value = "text/plain; charset=" + charset } }, body = new { data = Data("Good day") } } });
+        Assert.Contains("Good day", new Received(mail).Whole(1, ""));
     }
 
     [Fact] public async Task AnswersGoToTheSenderInTheSameThread()

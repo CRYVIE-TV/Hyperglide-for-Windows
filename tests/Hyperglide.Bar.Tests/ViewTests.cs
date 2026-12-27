@@ -46,6 +46,10 @@ public class ViewTests
     private static readonly (string, Action<Rig>)[] States =
     [
         ("resting", r => r.Panel.Show()),
+        ("muted", r => { r.Panel.Show(); r.Panel.ToggleMute(); }),
+        ("muted typing", r => { r.Panel.FocusInput(); r.Panel.ToggleMute(); }),
+        ("muted working", r => { r.Panel.Show(); r.Start("x"); r.Panel.ToggleMute(); }),
+        ("muted finished", r => { r.Panel.Show(); r.Start("x"); r.Finish("Gotowe."); r.Panel.ToggleMute(); }),
         ("typing", r => r.Panel.FocusInput()),
         ("dial", r => { r.Panel.FocusInput(); r.Model.ShowsEffortDial = true; }),
         ("hint", r => { r.Panel.SetSetupHint("Wybierz AI, żeby zacząć.", "Wybierz AI", () => { }); r.Panel.FocusInput(); }),

@@ -34,6 +34,8 @@ internal sealed class SpeechAudioSink
 
     /// <summary>What the loudspeakers play is taken out of the sound before it comes here.</summary>
     public bool CancelsEcho { get; init; }
+    /// <summary>In dBFS: softer than this is silence.</summary>
+    public float Quietest { get; init; } = VoiceMeter.Quietest;
     public VoiceActivity Activity { get { lock (gate) return meter.Activity; } }
     /// <summary>More voice than a click or a cough.</summary>
     public bool HasMeaningfulSpeech => Activity.VoicedSeconds >= UtteranceEnd.ShortestSpeech.TotalSeconds - 0.001;
@@ -64,7 +66,7 @@ internal sealed class SpeechAudioSink
         {
             float[]? silence = muted?.Invoke() == true ? new float[interleaved.Length] : null;
             if (silence is not null) interleaved = silence;
-            var windows = VoiceMeter.Levels(interleaved, channels, rate);
+            var windows = VoiceMeter.Levels(interleaved, channels, rate, Quietest);
             int? voicedFrame = null;
             float level;
             lock (gate)
@@ -84,7 +86,7 @@ internal sealed class SpeechAudioSink
                     smoothed += (raw - smoothed) * (raw > smoothed ? 0.6f : 0.25f);
                     offset += frames;
                 }
-                level = smoothed;
+                level = Math.Max(0, smoothed + (Quietest - VoiceMeter.Quietest) / 50); // Shown on the usual scale.
             }
             if (tail is { } t)
             {

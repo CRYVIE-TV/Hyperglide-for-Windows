@@ -134,7 +134,8 @@ public sealed class PhoneCalls(AppSettings settings, ISecretStore secrets, Func<
     public void Listen()
     {
         (string, string)? wanted = !disposed && settings.ReceiveCalls && settings.TalkInCalls && IsReady ? (Name(settings.JarvisSipName)!, Name(settings.UserSipName)!) : null;
-        if (wanted == listensFor) return;
+        // Without a password nothing is wanted any more, but the old one may still be signed in.
+        if (wanted == listensFor && (wanted is not null || listening is null)) return;
         listensFor = wanted;
         listening?.Cancel();
         listening = null;

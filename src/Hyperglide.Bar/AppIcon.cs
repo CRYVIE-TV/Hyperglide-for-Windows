@@ -40,7 +40,15 @@ public static class AppIcon
     }
 
     /// <summary>The tray's icon in the taskbar's text color; a moving pointer in the accent while a task runs.</summary>
-    internal static BitmapSource Tray(int pixels, bool busy, bool lightTaskbar) => Render(pixels, d =>
+    internal static BitmapSource Tray(int pixels, bool busy, bool lightTaskbar, bool muted = false) => Render(pixels, d =>
+    {
+        DrawTray(d, pixels, busy, lightTaskbar);
+        if (!muted) return;
+        double u = pixels / 16.0;
+        var red = new SolidColorBrush(lightTaskbar ? Color.FromRgb(0xC4, 0x1E, 0x1E) : Color.FromRgb(0xFF, 0x4D, 0x4D));
+        d.DrawLine(new Pen(red, 2.6 * u) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, new(2 * u, 14 * u), new(14 * u, 2 * u));
+    });
+    private static void DrawTray(DrawingContext d, int pixels, bool busy, bool lightTaskbar)
     {
         double s = pixels / 16.0;
         var ink = new SolidColorBrush(lightTaskbar ? Color.FromRgb(0x1C, 0x1C, 0x1C) : Colors.White);
@@ -65,7 +73,7 @@ public static class AppIcon
         d.DrawLine(pen, new(1.8 * s, 4.5 * s), new(3.4 * s, 4.5 * s));
         d.DrawLine(pen, new(1.1 * s, 8 * s), new(3.4 * s, 8 * s));
         d.DrawLine(pen, new(2.2 * s, 11.5 * s), new(3.4 * s, 11.5 * s));
-    });
+    }
 
     private static BitmapSource Render(int pixels, Action<DrawingContext> draw)
     {

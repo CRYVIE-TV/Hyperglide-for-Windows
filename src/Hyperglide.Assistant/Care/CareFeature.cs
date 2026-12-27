@@ -193,7 +193,7 @@ public sealed partial class CareFeature : AssistantFeature
 
     // ---- Unasked words
 
-    /// <summary>At most one at a time, each problem once, and only what a check since the start has seen.</summary>
+    /// <summary>At most one at a time, each problem once and again when it becomes urgent, and only what a check since the start has seen.</summary>
     private void SpeakUp()
     {
         if (Host.IsHalted || Host.IsOnCall || current.Count == 0) return;
@@ -202,11 +202,11 @@ public sealed partial class CareFeature : AssistantFeature
         var today = DateOnly.FromDateTime(now.LocalDateTime);
         int told = Data.ToldDay == today ? Data.ToldCount : 0;
         if (told >= MostUrgent) return;
-        var next = current.Values.Where(f => CareJudge.IsAnnounced(f.Kind) && IsSure(f, now) && Data.Notes[f.Key].ToldAt is null).OrderByDescending(f => f.IsUrgent).ThenBy(f => f.Kind).FirstOrDefault();
+        var next = current.Values.Where(f => CareJudge.IsAnnounced(f.Kind) && IsSure(f, now) && Data.Notes[f.Key] is var n && (n.ToldAt is null || f.IsUrgent && !n.ToldUrgent)).OrderByDescending(f => f.IsUrgent).ThenBy(f => f.Kind).FirstOrDefault();
         if (next is null || !next.IsUrgent && (told >= MostNotes || lastTold is { } word && now >= word && now - word < Between)) return;
         if (Host.IsAway) { if (!next.IsUrgent) return; }
         else if (Host.MustBeQuiet || Host.IsBusy || Host.Idle >= Here || !HasTurn() || !next.IsUrgent && IsNight()) return;
-        Data.Notes[next.Key].ToldAt = now;
+        (Data.Notes[next.Key].ToldAt, Data.Notes[next.Key].ToldUrgent) = (now, next.IsUrgent);
         (Data.ToldDay, Data.ToldCount, lastTold) = (today, told + 1, now);
         store.Save();
         if (Host.IsAway) Host.Alert("care " + next.Key, L10n.Tr("care.alert.title"), next.Text, next.Aloud);

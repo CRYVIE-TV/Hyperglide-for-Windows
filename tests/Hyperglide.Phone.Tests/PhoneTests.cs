@@ -73,11 +73,12 @@ public sealed class PhoneTests
     private sealed class FakeTailscale
     {
         public string State = "Running", Serve = "{}";
-        public bool Certificates = true;
+        public bool Certificates = true, IsGone;
         public readonly List<string> Calls = [];
         public Tailscale Make() => new((args, _) =>
         {
             var line = string.Join(' ', args); Calls.Add(line);
+            if (IsGone) return Task.FromResult<Tailscale.Result?>(new(1, "", "failed to connect to local tailscaled"));
             if (line == "status --json") return Done($$"""{"BackendState":"{{State}}","Self":{"DNSName":"{{Host}}.","UserID":7},"User":{"7":{"LoginName":"{{Owner}}"} },"CertDomains":{{(Certificates ? $"[\"{Host}\"]" : "null")}} }""");
             if (line == "serve status --json") return Done(Serve);
             Serve = line.EndsWith(" off") ? "{}" : Serving(args[^1]);
@@ -286,6 +287,28 @@ public sealed class PhoneTests
             Assert.Contains($"{port}", f.Serve);
         }
         Assert.Equal("{}", f.Serve);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhatWasServedIsTakenBackAlsoWhenTailscaleWasOffMeanwhile(bool restarts)
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var f = new FakeTailscale(); int port = FreePort(); var settings = new AppSettings(null);
+        var center = new PhoneCenter(settings, new Secrets(), f.Make(), port);
+        await center.SetOnAsync(true); Assert.Equal(PhonePhase.Ready, center.Status.Phase);
+        f.IsGone = true;
+        await center.CheckAsync(); Assert.Equal(PhonePhase.TailscaleOff, center.Status.Phase);
+        await center.SetOnAsync(false);
+        Assert.Equal(PhonePhase.Off, center.Status.Phase); Assert.Contains($"{port}", f.Serve);
+        if (restarts) { center.Dispose(); center = new(settings, new Secrets(), f.Make(), port); }
+        f.IsGone = false;
+        center.Launch();
+        for (int i = 0; i < 500 && settings.PhoneServedAt.Length > 0; i++) await Task.Delay(10);
+        Assert.Equal(("{}", ""), (f.Serve, settings.PhoneServedAt));
+        f.Calls.Clear(); center.Launch(); Assert.Empty(f.Calls); // Off and clean: Tailscale is left alone.
+        center.Dispose();
     }
 
     [Fact]

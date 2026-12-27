@@ -26,12 +26,16 @@ public sealed class ResearchTests : IDisposable
     public void Dispose() { research.Dispose(); host.Dispose(); }
 
     private void Says(params string[] replies) { int i = 0; host.Ai = (_, _) => replies[Math.Min(i++, replies.Length - 1)]; }
-    private async Task<(string Shown, string? Aloud, bool Failed)> AskAsync(string words = "look up the highest mountain in Poland")
+    /// <summary>On one thread, like in the app: elsewhere the answer could be told before "I am looking it up".</summary>
+    private Task<(string Shown, string? Aloud, bool Failed)> AskAsync(string words = "look up the highest mountain in Poland")
     {
-        Assert.True(research.Take(words, InputSource.Typed));
-        await research.Running;
-        research.Tick();
-        return host.Told[^1];
+        TrialsThread.Run(async () =>
+        {
+            Assert.True(research.Take(words, InputSource.Typed));
+            await research.Running;
+            research.Tick();
+        });
+        return Task.FromResult(host.Told[^1]);
     }
     private const string Search = "use web.search \"highest mountain Poland\"", ReadRysy = "use web.read \"" + Rysy + "\"";
 

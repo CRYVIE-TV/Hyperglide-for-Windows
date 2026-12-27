@@ -232,7 +232,10 @@ public sealed class VoiceModelStore : IVoiceModelStore, IDisposable
                 // More room around a short word often settles the language.
                 var padded = new float[samples.Length + Resampler.SpeechRate];
                 samples.CopyTo(padded, Resampler.SpeechRate / 2);
+                var first = ScriptGuard.Latinized(text, language);
                 text = ScriptGuard.Latinized(await current.DecodeAsync(padded, language, CancellationToken.None), language);
+                // Or the second reading loses the word: "Джарвис" the first time, nothing the second.
+                if (!text.Any(char.IsLetterOrDigit) || WakeWord.After(first, WakeSensitivity.Normal) is not null && WakeWord.After(text, WakeSensitivity.Normal) is null) text = first;
             }
             return new ModelTranscript.Text(HallucinationGuard.Clean(text, VoiceMeter.VoicedSeconds(samples)));
         }

@@ -29,6 +29,7 @@ internal static class TrayMenu
             new(L10n.Tr("menu.stop_task"), a.Stop, busy || a.CanStop()),
             new(L10n.Tr("menu.new_thread"), a.NewConversation, !busy),
             new(L10n.Tr("menu.wake_word"), () => settings.WakeWord = !settings.WakeWord, Checked: settings.WakeWord),
+            new(L10n.Tr("menu.mute") + Key(ShortcutRole.Mute), () => settings.MicrophoneMuted = !settings.MicrophoneMuted, Checked: settings.MicrophoneMuted),
             TrayItem.Separator,
         };
         if (extras is { IsHalted: { } halted, SetHalted: { } set })
@@ -63,7 +64,8 @@ internal static class TrayMenu
         return items;
     }
 
-    public static string Tip(bool busy, bool presenting) => busy ? L10n.Tr("menu.status.working") : presenting ? L10n.Tr("menu.status.presentation") : Brand.Name;
+    public static string Tip(bool busy, bool presenting, bool muted = false) => (busy ? L10n.Tr("menu.status.working") : presenting ? L10n.Tr("menu.status.presentation") : Brand.Name)
+        + (muted ? " · " + L10n.Tr("app.sphere.muted") : "");
 
     /// <summary>Fits the shell's fixed buffers without splitting a character.</summary>
     public static string Fit(string s, int max)
@@ -122,7 +124,7 @@ public sealed class TrayIcon : ITrayIcon
     private readonly NativeWindow window;
     private readonly uint taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
     private readonly DispatcherTimer retry = new() { Interval = TimeSpan.FromSeconds(2) };
-    private (int Size, bool Busy, bool Light) drawn;
+    private (int Size, bool Busy, bool Light, bool Muted) drawn;
     private nint icon, balloon;
     private bool busy, added, menuOpen, disposed;
 
@@ -137,8 +139,10 @@ public sealed class TrayIcon : ITrayIcon
         retry.Tick += (_, _) => Update();
         if (studio is not null) studio.Changed += Update;
         L10n.Changed += Update;
+        settings.PropertyChanged += SettingChanged;
         Update();
     }
+    private void SettingChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(AppSettings.MicrophoneMuted)) Update(); }
 
     internal bool IsAdded => added;
     public void SetBusy(bool on) { if (busy != on) { busy = on; Update(); } }
@@ -159,11 +163,11 @@ public sealed class TrayIcon : ITrayIcon
     private void Update()
     {
         if (disposed) return;
-        var look = (GetSystemMetricsForDpi(49, Dpi), busy, LightTaskbar);
+        var look = (GetSystemMetricsForDpi(49, Dpi), busy, LightTaskbar, settings.MicrophoneMuted);
         nint old = 0;
-        if (icon == 0 || look != drawn) { old = icon; drawn = look; icon = MakeIcon(AppIcon.Tray(look.Item1, busy, look.Item3)); }
+        if (icon == 0 || look != drawn) { old = icon; drawn = look; icon = MakeIcon(AppIcon.Tray(look.Item1, busy, look.Item3, look.MicrophoneMuted)); }
         var d = Fresh(0x1 | 0x2 | 0x4 | 0x80); // Message, icon, tip, and the standard tooltip.
-        (d.Message, d.Icon, d.Tip) = (Callback, icon, TrayMenu.Fit(TrayMenu.Tip(busy, studio?.IsActive == true), 127));
+        (d.Message, d.Icon, d.Tip) = (Callback, icon, TrayMenu.Fit(TrayMenu.Tip(busy, studio?.IsActive == true, settings.MicrophoneMuted), 127));
         if (!added || !Shell_NotifyIconW(1, ref d))
         {
             Shell_NotifyIconW(2, ref d); // A stale one of this window.
@@ -243,6 +247,7 @@ public sealed class TrayIcon : ITrayIcon
         retry.Stop();
         if (studio is not null) studio.Changed -= Update;
         L10n.Changed -= Update;
+        settings.PropertyChanged -= SettingChanged;
         var d = Fresh(0);
         Shell_NotifyIconW(2, ref d);
         window.Dispose();

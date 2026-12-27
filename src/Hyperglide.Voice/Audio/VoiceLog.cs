@@ -7,6 +7,8 @@ public static class VoiceLog
     private static readonly Lock Gate = new();
     private static readonly Dictionary<string, string> Last = [];
 
+    internal static void Note(string text) => Written?.Invoke(text);
+
     /// <summary>Written only when it differs from the last time: a microphone is tried again and again.</summary>
     internal static void State(string what, string text)
     {

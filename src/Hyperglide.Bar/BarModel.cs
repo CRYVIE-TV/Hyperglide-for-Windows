@@ -61,10 +61,10 @@ public sealed partial class BarModel
     private const int MessageLimit = 200;
     private readonly List<BarMessage> messages = [];
     private (BarMessage Message, bool Join)? preview;
-    private string input = "", modelId = "", effort = "", hotKeyName = "";
+    private string input = "", modelId = "", effort = "", hotKeyName = "", muteKeyName = "";
     private AgentPhase phase = AgentPhase.Idle;
     private bool isListening, isPushToTalkSession, confirmationRefused, confirmationPrivate, confirmationHears, panelIsKey, isHovered, taskDragged,
-        escapeArmed, errorDismissed, pushToTalk = true, hybridBar, historyExpanded, newThreadNotice, isOnScreen, showsEffortDial;
+        escapeArmed, errorDismissed, pushToTalk = true, hybridBar, historyExpanded, newThreadNotice, isOnScreen, showsEffortDial, microphoneMuted;
     private string? liveTranscript, activity, confirmation, setupHint, setupHintActionTitle, checkingModelId, settlingTranscript;
     private Guid? confirmationId;
     private TurnMetrics? metrics;
@@ -119,6 +119,8 @@ public sealed partial class BarModel
     public bool ErrorDismissed { get => errorDismissed; set => Set(ref errorDismissed, value); }
     public double? TaskStartedAt { get => taskStartedAt; set => Set(ref taskStartedAt, value); }
     public string HotKeyName { get => hotKeyName; set => Set(ref hotKeyName, value); }
+    public string MuteKeyName { get => muteKeyName; set => Set(ref muteKeyName, value); }
+    public bool MicrophoneMuted { get => microphoneMuted; set => Set(ref microphoneMuted, value); }
     public bool PushToTalk { get => pushToTalk; set => Set(ref pushToTalk, value); }
     public bool HybridBar { get => hybridBar; set => Set(ref hybridBar, value); }
     public bool HistoryExpanded { get => historyExpanded; set => Set(ref historyExpanded, value); }

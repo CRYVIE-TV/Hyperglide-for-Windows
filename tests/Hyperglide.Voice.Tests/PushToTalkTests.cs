@@ -209,6 +209,11 @@ public class PushToTalkTests
     public void NoAccessOrALanguageTheModelLacksIsSaid() => On(async rig =>
     {
         rig.Speech.BeginPreRoll();
+        rig.Settings.MicrophoneMuted = true;
+        rig.Speech.BeginPreRoll();
+        Assert.False(rig.Speech.IsCapturing);
+        Assert.Equal(SpeechProblem.MicrophoneMuted, (await Assert.ThrowsAsync<SpeechException>(() => rig.Speech.StartAsync(SpeechListeningMode.PushToTalk))).Problem);
+        rig.Settings.MicrophoneMuted = false;
         rig.MicrophoneAllowed = false; // Switched off since the key went down.
         Assert.Equal(SpeechProblem.MicrophoneDenied, (await Assert.ThrowsAsync<SpeechException>(() => rig.Speech.StartAsync(SpeechListeningMode.PushToTalk))).Problem);
         Assert.Equal(0, rig.OpenInputs);

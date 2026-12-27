@@ -59,7 +59,7 @@ internal sealed partial class Received
         catch (FormatException) { return ""; }
         var type = part.TryGetProperty("headers", out var all) ? all.EnumerateArray().Where(h => Text(h, "name").Equals("Content-Type", StringComparison.OrdinalIgnoreCase)).Select(h => Text(h, "value")).FirstOrDefault() ?? "" : "";
         try { if (Charset().Match(type) is { Success: true } m) return Encoding.GetEncoding(m.Groups[1].Value).GetString(bytes); }
-        catch (ArgumentException) { }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException) { } // Unknown, or one that .NET refuses, like utf-7.
         return Encoding.UTF8.GetString(bytes);
     }
 

@@ -1,7 +1,7 @@
 using System.Windows.Input;
 namespace Hyperglide;
 
-public enum ShortcutRole { Glide, Conversation, AstraClip, Halt }
+public enum ShortcutRole { Glide, Conversation, AstraClip, Halt, Mute }
 
 /// <summary>A global shortcut: a Windows virtual key plus modifiers. Stored as "&lt;vk&gt;:&lt;KeyModifiers&gt;".</summary>
 public sealed record HotKeyCombo(int VirtualKey, KeyModifiers Modifiers)
@@ -12,12 +12,15 @@ public sealed record HotKeyCombo(int VirtualKey, KeyModifiers Modifiers)
     public static readonly HotKeyCombo ControlAltV = new('V', CA);
     /// <summary>Q writes nothing with AltGr on a Polish keyboard.</summary>
     public static readonly HotKeyCombo ControlAltQ = new('Q', CA);
+    /// <summary>J for Jarvis; Ctrl+Alt+M is often taken, and Discord mutes with Ctrl+Shift+M.</summary>
+    public static readonly HotKeyCombo ControlAltJ = new('J', CA);
 
     public static IReadOnlyList<HotKeyCombo> Suggestions(ShortcutRole role) => role switch
     {
         ShortcutRole.Glide => [ControlAltSpace, new(0x20, KeyModifiers.Control | KeyModifiers.Shift), new('G', CA), new(0x20, KeyModifiers.Win | KeyModifiers.Alt)],
         ShortcutRole.Conversation => [ControlAltD, new('D', CA | KeyModifiers.Shift), new('R', CA), new(0x7D, 0)],
         ShortcutRole.Halt => [ControlAltQ, new('Q', CA | KeyModifiers.Shift), new(0x13, CA), new(0x7B, CA)],
+        ShortcutRole.Mute => [ControlAltJ, new('M', CA | KeyModifiers.Shift), new('J', CA | KeyModifiers.Shift), new('W', CA)],
         _ => [ControlAltV, new('A', CA | KeyModifiers.Shift), new('V', CA | KeyModifiers.Shift), new(0x7C, 0)],
     };
     public static string RoleName(ShortcutRole role) => role switch
@@ -25,6 +28,7 @@ public sealed record HotKeyCombo(int VirtualKey, KeyModifiers Modifiers)
         ShortcutRole.Glide => ProductName.Display,
         ShortcutRole.Conversation => L10n.Tr("shortcut.role.conversation"),
         ShortcutRole.Halt => L10n.Tr("menu.halt"),
+        ShortcutRole.Mute => L10n.Tr("menu.mute"),
         _ => L10n.Tr("shortcut.role.astra_clip"),
     };
     public static bool CanBeCleared(ShortcutRole role) => role != ShortcutRole.Glide;

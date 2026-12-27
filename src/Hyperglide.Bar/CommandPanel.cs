@@ -95,6 +95,8 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         (this.settings, this.catalog, this.studio, this.preferences, this.clock) = (settings, catalog, studio, preferences, clock);
         Model.Anchor = settings.BarAnchor;
         Model.HotKeyName = settings.HotKey(ShortcutRole.Glide)?.DisplayName ?? "";
+        Model.MuteKeyName = settings.HotKey(ShortcutRole.Mute)?.DisplayName ?? "";
+        Model.MicrophoneMuted = settings.MicrophoneMuted;
         Model.PushToTalk = settings.PushToTalk;
         Model.VoicePause = settings.VoiceCommitPause;
         Model.HybridBar = preferences.HybridBar;
@@ -180,6 +182,8 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         {
             case nameof(AppSettings.Model) or nameof(AppSettings.AiActivationState): SetModel(settings.BarModelId); break;
             case nameof(AppSettings.HotKeyText): Model.HotKeyName = settings.HotKey(ShortcutRole.Glide)?.DisplayName ?? ""; break;
+            case nameof(AppSettings.MuteHotKeyText): Model.MuteKeyName = settings.HotKey(ShortcutRole.Mute)?.DisplayName ?? ""; break;
+            case nameof(AppSettings.MicrophoneMuted): Model.MicrophoneMuted = settings.MicrophoneMuted; break;
             case nameof(AppSettings.PushToTalk): Model.PushToTalk = settings.PushToTalk; break;
             case nameof(AppSettings.VoiceCommitPause): Model.VoicePause = settings.VoiceCommitPause; break;
             case nameof(AppSettings.BarAnchor) when Model.Anchor != settings.BarAnchor:
@@ -348,6 +352,8 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         ToggleVoiceFromKeyboard();
     }
 
+    /// <summary>Only Hyperglide's own use of the microphone.</summary>
+    internal void ToggleMute() => settings.MicrophoneMuted = !settings.MicrophoneMuted;
     internal void ToggleVoice() => Delegate?.PanelToggledVoice();
     internal void ToggleVoiceFromKeyboard()
     {

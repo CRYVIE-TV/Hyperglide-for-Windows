@@ -1,7 +1,7 @@
 {
   "app.hint.in_settings_menubar": "w ustawieniach Hyperglide (ikona w zasobniku → Ustawienia).",
   "settings.section.permissions.subtitle": "Dostęp do mikrofonu i aplikacje uruchomione jako administrator.",
-  "settings.section.shortcuts.subtitle": "Cztery skróty działają w całym systemie. Pozostałe są dostępne w aktywnym pasku.",
+  "settings.section.shortcuts.subtitle": "Pięć skrótów działa w całym systemie. Pozostałe są dostępne w aktywnym pasku.",
   "settings.section.behavior.subtitle": "Język interfejsu, start z systemem, kursor, zrzuty ekranu, rysunki i OBS Studio.",
   "settings.section.voice.subtitle": "Sposób rozmowy, koniec wypowiedzi i wybór mikrofonu.",
   "settings.section.transcription.title": "Transkrypcja",

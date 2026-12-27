@@ -96,6 +96,7 @@ internal sealed partial class Hyperglide
             if (result is SpeechCommitResult.Transcribing { Preview: var preview }) panel.BeginVoiceTranscribing(preview);
             return;
         }
+        if (TellMuted()) return;
         PerfTrace.Shared.BeginCapture(PerfMode.Conversation);
         speaker.Stop();
         manualVoiceStarting = true;
@@ -270,6 +271,13 @@ internal sealed partial class Hyperglide
             commands.Targets.HoldEnded();
             speech.CancelPendingDeliveries();
             speech.Stop();
+            return;
+        }
+        if (TellMuted())
+        {
+            PerfTrace.Shared.DiscardCapture();
+            ptt.ListeningFailed(id);
+            commands.Targets.HoldEnded();
             return;
         }
         wake.CancelCommand();

@@ -8,7 +8,7 @@ namespace Hyperglide.Phone;
 public sealed class PhoneCenter : IPhoneCenter, IDisposable
 {
     public const int Port = 47831;
-    private static readonly TimeSpan LookAgain = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan LookAgain = TimeSpan.FromSeconds(20), ClearAgain = TimeSpan.FromMinutes(1);
     private readonly AppSettings settings;
     private readonly PhoneAccess access;
     private readonly Tailscale tailscale;
@@ -34,7 +34,7 @@ public sealed class PhoneCenter : IPhoneCenter, IDisposable
         ui = SynchronizationContext.Current ?? new();
         access = new(() => secrets.Read(name), text => secrets.Write(name, text), () => secrets.Delete(name));
         access.Changed += () => ui.Post(_ => { ForgetPush(); line?.End("pin"); Changed?.Invoke(); }, null);
-        again = new(_ => ui.Post(_ => { if (!disposed && settings.PhoneAccess) _ = CheckAsync(); }, null));
+        again = new(_ => ui.Post(_ => { if (!disposed && HasWork) _ = CheckAsync(); }, null));
     }
 
     public PhoneStatus Status => new(phase, host, access.IsPaired, line is { IsEnded: false });
@@ -42,7 +42,9 @@ public sealed class PhoneCenter : IPhoneCenter, IDisposable
     /// <summary>The phone's page opened its line; the one before has been hung up.</summary>
     public event Action<PhoneLine>? Connected;
 
-    public void Launch() { if (settings.PhoneAccess) _ = CheckAsync(); }
+    /// <summary>Also when it is off: an address that couldn't be taken back would lead whoever takes the port later to the phone.</summary>
+    private bool HasWork => settings.PhoneAccess || settings.PhoneServedAt.Length > 0;
+    public void Launch() { if (HasWork) _ = CheckAsync(); }
 
     public Task SetOnAsync(bool on)
     {
@@ -63,7 +65,8 @@ public sealed class PhoneCenter : IPhoneCenter, IDisposable
                 access.DropCode();
                 bool served = server is not null || phase != PhonePhase.Off;
                 await CloseAsync();
-                if (served && host.Length > 0) await tailscale.StopServingAsync(host, port);
+                if (served && host.Length > 0) settings.PhoneServedAt = host;
+                await StopServingAsync();
                 Set(PhonePhase.Off);
                 return;
             }
@@ -81,17 +84,24 @@ public sealed class PhoneCenter : IPhoneCenter, IDisposable
         finally
         {
             changing.Release();
-            if (!disposed) again.Change(settings.PhoneAccess ? LookAgain : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            if (!disposed) again.Change(settings.PhoneAccess ? LookAgain : HasWork ? ClearAgain : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         }
+    }
+
+    /// <summary>Tried again later when Tailscale isn't running now.</summary>
+    private async Task StopServingAsync()
+    {
+        if (settings.PhoneServedAt is { Length: > 0 } at && await tailscale.StopServingAsync(at, port)) settings.PhoneServedAt = "";
     }
 
     private async Task<PhonePhase> OpenAsync()
     {
+        settings.PhoneServedAt = host; // First: whatever happens now, it is taken back.
         if (server is null)
         {
             var next = new PhoneServer(access, host, owner, port, l => ui.Post(_ => Take(l), null));
             try { await next.StartAsync(); }
-            catch (Exception e) when (e is IOException or SocketException) { await next.DisposeAsync(); await tailscale.StopServingAsync(host, port); return PhonePhase.PortTaken; } // Whoever has it must not get the phone's page.
+            catch (Exception e) when (e is IOException or SocketException) { await next.DisposeAsync(); await StopServingAsync(); return PhonePhase.PortTaken; } // Whoever has it must not get the phone's page.
             server = next;
         }
         var served = await tailscale.ServeAsync(host, port);
@@ -186,7 +196,7 @@ public sealed class PhoneCenter : IPhoneCenter, IDisposable
         line?.End();
         if (server is { } old) { server = null; Task.Run(async () => await old.DisposeAsync()).Wait(TimeSpan.FromSeconds(3)); }
         // Or any program that takes the port later would answer the phone under Hyperglide's address. The next start brings it back.
-        if (phase == PhonePhase.Ready)
-            try { Task.Run(() => tailscale.StopServingAsync(host, port)).Wait(TimeSpan.FromSeconds(3)); } catch (AggregateException) { }
+        if (settings.PhoneServedAt is { Length: > 0 } at)
+            try { if (Task.Run(() => tailscale.StopServingAsync(at, port)) is var stopping && stopping.Wait(TimeSpan.FromSeconds(3)) && stopping.Result) settings.PhoneServedAt = ""; } catch (AggregateException) { }
     }
 }

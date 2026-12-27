@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Fixed: buttons that name a payment only after another word (“Agree and pay”, “Book now”, “Zamówienie z obowiązkiem zapłaty”) were clicked without the question that “Pay now” gets.
+- Fixed: a reminder that came while nobody was at the PC was shown for a few seconds and lost. It now comes again when you are back, or goes to the phone once you are away.
+- Fixed: “co drugi dzień o 8”, “monthly at 9” or “next week at 9” made one reminder for the next day. The assistant now works such days out and asks.
+- Fixed: a disk that Windows had warned about, or that ran hot, was not mentioned again when it began to fail or got much hotter.
+- Fixed: on the page for the phone, a talk ended at one end only when the line had dropped, and the phone's microphone stayed on when the page was left while it was being opened.
+- Fixed: muting in the middle of the microphone test or of the voice sample left the microphone open until its end.
+- Fixed: a quiet “Jarvis” in a noisy room wasn't heard.
+- Fixed: going back to the oldest of ten copies deleted the settings and the memory instead of bringing them back. An empty copy no longer changes anything either.
+- Fixed: after the password of Jarvis' Linphone account was removed, he stayed signed in and still took calls until the next start.
+- Fixed: when Tailscale was off while access from the phone was switched off, its address went on leading to this PC's port. It is now taken back once Tailscale runs again, also after a restart.
+- Fixed: when the network failed at the end of connecting his mailbox, Settings went on saying “connecting”. An email in a character set Windows refuses (utf-7) can be read.
+- Fixed: Jarvis often missed his name. Only the opening of what was said used to be read, once, and cut at a fixed moment, so in the middle of a talk (on Discord, say) he was deaf until half a second of silence. Now every phrase is listened to, up to three times. "Hey Jarvis" works, the name also counts when the model writes it in Cyrillic, and a microphone turned down low is heard. Talk about Jarvis still doesn't call him. The log tells when the name was heard, and when it was turned away as another voice.
+- New: mute the microphone for Jarvis alone, with Ctrl+Alt+J, the button in the bar, the tray menu or Settings › Voice. Hyperglide then closes the microphone, also after a restart, while Discord and other programs keep theirs. The bar shows it in red, the tray icon is crossed out, and the sphere stays in sight with “Microphone muted”. Calls on the phone aren’t affected.
 - Settings › About says that this is an unofficial port.
 - Requests to OpenRouter name this project and its address, no longer the original one.
 - Everything read aloud is now read by Jarvis, in English. The voices of Windows are gone, also from calls: they read Polish texts, and all replies when Jarvis was off. While replies are read aloud, the AI writes them in English; a text that comes in Polish all the same stays on the screen, and he says so. He still understands Polish.

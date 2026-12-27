@@ -5,13 +5,16 @@ namespace Hyperglide.Voice;
 /// <summary>Finds "Jarvis" in what the speech model heard. A lone name often comes back misspelled ("Javis", "Darwis", "Jar vice").</summary>
 internal static partial class WakeWord
 {
-    private static readonly HashSet<string> Greetings = [.. "hej hey ej hi hello ok okay okej no dobra sluchaj czesc prosze please".Split(' ')];
+    private static readonly HashSet<string> Greetings = [.. "hej hey ej hi hello ok okay okej no dobra sluchaj czesc prosze please kej key".Split(' ').Select(Folded)];
     /// <summary>Real words and names that would pass for a misspelling.</summary>
     private static readonly HashSet<string> Others = ["jovisz", "jovisza", "jarvisov", "zarviesz"];
 
     [GeneratedRegex(@"[\p{L}\p{M}'’]+")] private static partial Regex Word();
     [GeneratedRegex("^jarvis(?:[aesu]|ie)?$")] private static partial Regex Exact();
-    [GeneratedRegex("^(?:j[aeo]r?[vb][ie]{1,2}[sz]|(?:g|ch|z)arv[ie]{1,2}[sz]|darv[ie]{1,2}[sz])[a-z]{0,2}$")] private static partial Regex Close();
+    [GeneratedRegex("^(?:j[aeo]r?[vb][ie]{1,2}[sz]|(?:g|k|c?h|cz|z)arv[ie]{1,2}[sz]|darv[ie]{1,2}[sz])[a-z]{0,2}$")] private static partial Regex Close();
+
+    /// <summary>What a quickly spoken lone name comes back as, when that is all there is.</summary>
+    [GeneratedRegex("^(?:(?:hej|hey) )?(?:j|jar|jad|jell) (?:out )?of this$")] private static partial Regex Garbled();
 
     /// <summary>Letters as they sound to an English reader: "Dżarwis" is "jarvis".</summary>
     private static string Folded(string word) => ConsentGuard.FoldPolishAndLower(word).Replace("'", "").Replace("’", "").Replace("dz", "j").Replace("dj", "j").Replace('w', 'v').Replace('y', 'i');
@@ -21,6 +24,7 @@ internal static partial class WakeWord
     public static string? After(string text, WakeSensitivity sensitivity)
     {
         var words = Word().Matches(text);
+        if (sensitivity != WakeSensitivity.Low && words.Count <= 5 && Garbled().IsMatch(string.Join(' ', words.Select(w => w.Value.ToLowerInvariant())))) return "";
         for (int i = 0; i < words.Count; i++)
         {
             var word = Folded(words[i].Value);
@@ -35,6 +39,15 @@ internal static partial class WakeWord
             var rest = text[(name.Index + name.Length)..].TrimStart(' ', ',', '.', '!', '?', ':', ';', '-', '–', '—', '…').Trim();
             return rest.Length == 0 ? "" : char.ToUpper(rest[0]) + rest[1..];
         }
+    }
+
+    /// <summary>The same where he may be called in the middle of a talk: the name opens any of the sentences that were heard.</summary>
+    public static string? Called(string text, WakeSensitivity sensitivity)
+    {
+        if (After(text, sensitivity) is { } rest) return rest;
+        for (int i = 1; i < text.Length; i++)
+            if (text[i - 1] is '.' or '?' or '!' or '…' && After(text[i..], sensitivity) is { } later) return later;
+        return null;
     }
 
     private static bool Is(string word, WakeSensitivity sensitivity) => sensitivity switch

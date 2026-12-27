@@ -156,6 +156,7 @@ public sealed class OwnerVoice : IOwnerVoice, IDisposable
     public async Task<VoiceSampleResult> RecordAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel)
     {
         if (IsRecording || State.Phase != VoiceModelPhase.Ready) return VoiceSampleResult.Failed;
+        using var unmuted = new WhileUnmuted(settings, cancel);
         if (!environment.MicrophoneAllowed()) throw new SpeechException(SpeechProblem.MicrophoneDenied);
         IsRecording = true;
         var recorder = new UtteranceRecorder();
@@ -168,10 +169,11 @@ public sealed class OwnerVoice : IOwnerVoice, IDisposable
         IOpenMicrophone? microphone = null;
         try
         {
-            microphone = await held.Opened.WaitAsync(cancel);
-            await environment.Sleep(duration.TotalSeconds).WaitAsync(cancel);
+            microphone = await held.Opened.WaitAsync(unmuted.Token);
+            await environment.Sleep(duration.TotalSeconds).WaitAsync(unmuted.Token);
             microphone.Flush();
             audio = recorder.TakeUtterance();
+            held.Close(); // The rest needs no microphone.
             voice = Voiced(audio ?? []);
             if (voice.Length < LeastSpeech * Resampler.SpeechRate) return VoiceSampleResult.TooLittle;
             var prints = new List<float[]>();
@@ -193,6 +195,7 @@ public sealed class OwnerVoice : IOwnerVoice, IDisposable
             owner = whole;
             return VoiceSampleResult.Saved;
         }
+        catch (OperationCanceledException) when (unmuted.WasMuted) { throw new SpeechException(SpeechProblem.MicrophoneMuted); }
         finally
         {
             running = IsRecording = false;
@@ -254,7 +257,12 @@ public sealed class OwnerVoice : IOwnerVoice, IDisposable
             Array.Clear(voice);
             if (print is null || print.Length != mine.Length) return check != VoiceCheck.Approval;
             float likeness = Likeness(print, mine);
-            if (likeness < Mark(seconds) + check switch { VoiceCheck.Overlapping => -0.15f, VoiceCheck.Opening => -0.08f, VoiceCheck.Approval => 0.08f, _ => 0 }) return false;
+            float needed = Mark(seconds) + check switch { VoiceCheck.Overlapping => -0.15f, VoiceCheck.Opening => -0.08f, VoiceCheck.Approval => 0.08f, _ => 0 };
+            if (likeness < needed)
+            {
+                if (check != VoiceCheck.Overlapping) VoiceLog.Note(FormattableString.Invariant($"voice check ({check}): not the user's, {likeness:0.00} of {needed:0.00} in {seconds:0.0} s"));
+                return false;
+            }
             // A few syllables are a little like anyone.
             return replies.All(r => Likeness(print, r) is var his && (his < 0.3f || his <= likeness));
         }

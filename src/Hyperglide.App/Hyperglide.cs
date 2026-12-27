@@ -386,6 +386,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         shortcuts.SetHandlers(ShortcutRole.Glide, HotKeyPressed, () => Handle(ptt.HotkeyReleased()));
         shortcuts.SetHandlers(ShortcutRole.Conversation, ConversationPressed, () => { });
         shortcuts.SetHandlers(ShortcutRole.Halt, Halt, () => { });
+        shortcuts.SetHandlers(ShortcutRole.Mute, () => settings.MicrophoneMuted = !settings.MicrophoneMuted, () => { });
         shortcuts.SetHandlers(ShortcutRole.AstraClip, ClipPressed, clips.End);
         shortcuts.AstraClipWanted = settings.HoldsAstraClipShortcut;
         // A press in progress on a released or replaced shortcut can't be released any more: end it.
@@ -437,6 +438,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             case nameof(AppSettings.SphereSide): case nameof(AppSettings.SphereOpacity): case nameof(AppSettings.SphereStays): case nameof(AppSettings.AvatarStays):
             case nameof(AppSettings.SphereX): case nameof(AppSettings.SphereY): case nameof(AppSettings.SphereScreen): if (!sphereMoves) SpherePlaced(); break;
             case nameof(AppSettings.VoiceInputDeviceId): MicrophonePicked(); break;
+            case nameof(AppSettings.MicrophoneMuted): MuteSwitched(); break;
             case nameof(AppSettings.VoiceCommitPause): panel.SetVoicePause(settings.VoiceCommitPause); break;
             case nameof(AppSettings.PushToTalk): if (!settings.PushToTalk && ptt.IsSessionActive) Handle(ptt.Cancel()); break;
         }

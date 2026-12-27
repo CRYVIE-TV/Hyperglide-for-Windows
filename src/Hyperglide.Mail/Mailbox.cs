@@ -54,7 +54,8 @@ public sealed class Mailbox : IMailbox, IMailing, IDisposable
             }, mine.Token);
             Put(MailPhase.Ready);
         }
-        catch (OperationCanceledException) { Put(MailPhase.Off); }
+        catch (OperationCanceledException) { Put(MailPhase.Off, mine.IsCancellationRequested ? "" : L10n.Tr("mail.error.offline")); }
+        catch (Exception e) when (e is HttpRequestException or IOException) { Put(MailPhase.Off, L10n.Tr("mail.error.offline")); }
         catch (Exception e) when (e is MailException or InvalidOperationException or ArgumentException or System.Net.Sockets.SocketException) { Put(MailPhase.Off, e.Message); }
         finally { connecting = null; mine.Dispose(); }
     }

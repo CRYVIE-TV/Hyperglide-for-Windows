@@ -10,5 +10,7 @@
     <Using Include="Xunit" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\Hyperglide.Phone\Hyperglide.Phone.csproj" />
+    <None Include="page.cjs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Hyperglide.Phone\Web\app.js" Link="app.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

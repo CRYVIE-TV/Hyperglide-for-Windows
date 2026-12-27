@@ -333,6 +333,18 @@ public class ConversationTests
     });
 
     [Fact]
+    public void MutingEndsTheConversationAndWhatIsBeingSaidIsNotSent() => On(async rig =>
+    {
+        await rig.Start();
+        await rig.Say("napisz list");
+        rig.Settings.MicrophoneMuted = true;
+        await rig.Run(5);
+        Assert.Equal((false, 0), (rig.Speech.IsListening, rig.OpenInputs));
+        Assert.Empty(rig.Texts);
+        Assert.Empty(rig.Errors);
+    });
+
+    [Fact]
     public void AnotherInputInSettingsIsUsedAtOnce() => On(async rig =>
     {
         await rig.Start();

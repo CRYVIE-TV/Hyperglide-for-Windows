@@ -3,7 +3,7 @@ using Hyperglide.Settings;
 using Hyperglide.Settings.UI;
 namespace Hyperglide.App;
 
-// Which microphone listens, and a window that can't be drawn.
+// Which microphone listens, whether it may, and a window that can't be drawn.
 internal sealed partial class Hyperglide
 {
     private static readonly TimeSpan MicrophoneHintShown = TimeSpan.FromMinutes(2);
@@ -38,6 +38,35 @@ internal sealed partial class Hyperglide
         microphoneHint = new(DispatcherPriority.Background, ui) { Interval = MicrophoneHintShown };
         microphoneHint.Tick += (_, _) => ShowMicrophoneHint(null);
         microphoneHint.Start();
+    }
+
+    /// <summary>The listeners have closed or opened the microphone themselves; here is what the user sees of it.</summary>
+    private void MuteSwitched()
+    {
+        bool muted = settings.MicrophoneMuted;
+        AppLog.Write(muted ? "microphone: muted" : "microphone: no longer muted");
+        if (muted && !IsOnPhone)
+        {
+            Handle(ptt.Cancel());
+            voiceGate.Claim();
+            manualVoiceStarting = pttOpenedPanel = false;
+            panel.SetListening(false);
+            panel.SetLiveTranscript(null);
+        }
+        // The question is still there, and may be answered aloud again.
+        else if (!muted && panel.HasPendingConfirmation && settings.ConfirmByVoice && !IsOnPhone) wake.AwaitAnswer();
+        SphereLooks();
+        if (!panel.IsVisible) panel.ShowNotice(MuteText(muted ? "voice.muted.on" : "voice.muted.off"));
+    }
+
+    private string MuteText(string key) => L10n.Format(key, settings.HotKey(ShortcutRole.Mute)?.DisplayName ?? L10n.Tr("voice.muted.tray"));
+
+    /// <summary>True: the user wants to talk, but has muted the microphone. That is told, never undone unasked.</summary>
+    private bool TellMuted()
+    {
+        if (!settings.MicrophoneMuted) return false;
+        if (panel.IsVisible) panel.ShowLocalMessage(MuteText("voice.muted.tell")); else panel.ShowNotice(MuteText("voice.muted.tell"));
+        return true;
     }
 
     /// <summary>Whatever is picked in Settings is meant.</summary>

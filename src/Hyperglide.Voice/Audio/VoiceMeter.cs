@@ -44,7 +44,7 @@ internal sealed class VoiceMeter(float maxInitialNoiseFloor = 1)
     }
 
     /// <summary>The level of each window. The loudest channel counts: an interface can carry the microphone on any.</summary>
-    public static List<(float Level, int Frames)> Levels(ReadOnlySpan<float> interleaved, int channels, int rate)
+    public static List<(float Level, int Frames)> Levels(ReadOnlySpan<float> interleaved, int channels, int rate, float quietest = Quietest)
     {
         var levels = new List<(float, int)>();
         int frames = interleaved.Length / channels, window = WindowFrames(rate);
@@ -60,14 +60,15 @@ internal sealed class VoiceMeter(float maxInitialNoiseFloor = 1)
                 for (int i = start; i < end; i++) { float s = interleaved[i * channels + c]; power += s * s; }
                 peak = Math.Max(peak, power);
             }
-            levels.Add((Normalized(MathF.Sqrt(peak / (end - start))), end - start));
+            levels.Add((Normalized(MathF.Sqrt(peak / (end - start)), quietest), end - start));
             start = end;
         }
         return levels;
     }
 
+    public const float Quietest = -50;
     /// <summary>RMS on a −50…0 dBFS scale: room noise sits near 0, normal speech around the middle.</summary>
-    private static float Normalized(float rms) => rms > 0 ? Math.Clamp((20 * MathF.Log10(rms) + 50) / 50, 0, 1) : 0;
+    private static float Normalized(float rms, float quietest) => rms > 0 ? Math.Clamp((20 * MathF.Log10(rms) - quietest) / 50, 0, 1) : 0;
 
     /// <summary>Seconds of voice in a finished recording.</summary>
     public static double VoicedSeconds(ReadOnlySpan<float> samples, int rate = Resampler.SpeechRate)

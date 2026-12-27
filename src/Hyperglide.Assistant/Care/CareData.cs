@@ -17,6 +17,8 @@ internal sealed class CareNote
     public CareProblem Kind { get; set; }
     public DateTimeOffset SeenAt { get; set; }
     public DateTimeOffset? ToldAt { get; set; }
+    /// <summary>Told as an urgent one: it doesn't get worse than that.</summary>
+    public bool ToldUrgent { get; set; }
     public DateTimeOffset? GoneAt { get; set; }
 }
 /// <summary>An autostart entry Jarvis switched off, with Windows' mark from before.</summary>

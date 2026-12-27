@@ -30,6 +30,7 @@ public sealed class MicrophoneCheck : IMicrophoneCheck
     public async Task<string?> RunAsync(TimeSpan duration, Action<float> onLevel, CancellationToken cancel)
     {
         if (isCapturing()) throw new SpeechException(SpeechProblem.EngineFailed, L10n.Tr("mic_check.busy"));
+        using var unmuted = new WhileUnmuted(settings, cancel);
         if (!environment.MicrophoneAllowed()) throw new SpeechException(SpeechProblem.MicrophoneDenied);
         store.Prepare();
         IsRunning = true;
@@ -42,11 +43,12 @@ public sealed class MicrophoneCheck : IMicrophoneCheck
         float[]? audio;
         try
         {
-            microphone = await held.Opened.WaitAsync(cancel);
-            await environment.Sleep(duration.TotalSeconds).WaitAsync(cancel);
+            microphone = await held.Opened.WaitAsync(unmuted.Token);
+            await environment.Sleep(duration.TotalSeconds).WaitAsync(unmuted.Token);
             microphone.Flush();
             audio = sink.HasMeaningfulSpeech ? recorder.TakeUtterance() : null;
         }
+        catch (OperationCanceledException) when (unmuted.WasMuted) { throw new SpeechException(SpeechProblem.MicrophoneMuted); }
         finally
         {
             running = IsRunning = false;

@@ -40,7 +40,8 @@ public sealed class DataCopies(string root, string version, Func<DateTimeOffset>
     public bool MakeIfDue() => All.FirstOrDefault() is not { } last ? Make(CopyReason.Daily) : last.Version != version ? Make(CopyReason.Update) : now() - last.At < TimeSpan.FromDays(1) || Make(CopyReason.Daily);
 
     /// <summary>False when it couldn't be made. When nothing has changed, the newest one does.</summary>
-    public bool Make(CopyReason reason)
+    /// <param name="spared">The name of a copy that must not make room for the new one.</param>
+    public bool Make(CopyReason reason, string? spared = null)
     {
         string? folder = null;
         try
@@ -60,7 +61,7 @@ public sealed class DataCopies(string root, string version, Func<DateTimeOffset>
             }
             // Last: without it the copy doesn't count.
             FileRetry.WriteThrough(Path.Combine(folder, About), JsonSerializer.SerializeToUtf8Bytes(new Facts(now(), version, reason)));
-            foreach (var old in all.Skip(Most - 1)) Directory.Delete(Path.Combine(Folder, old.Name), true);
+            foreach (var old in all.Where(c => c.Name != spared).Skip(all.Any(c => c.Name == spared) ? Most - 2 : Most - 1)) Directory.Delete(Path.Combine(Folder, old.Name), true);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return folder is not null && File.Exists(Path.Combine(folder, About)); }
@@ -90,9 +91,11 @@ public sealed class DataCopies(string root, string version, Func<DateTimeOffset>
             if (!File.Exists(note)) return null;
             var name = File.ReadAllText(note).Trim();
             File.Delete(note); // First: a failure must not come back at every start.
-            if (All.FirstOrDefault(c => c.Name == name) is not { } copy || !Make(CopyReason.BeforeRestore)) return false;
+            if (All.FirstOrDefault(c => c.Name == name) is not { } copy) return false;
             var from = Path.Combine(Folder, copy.Name);
             var back = Items(from);
+            // With nothing in it, all there is now would be deleted for nothing.
+            if (back.Count == 0 || !Make(CopyReason.BeforeRestore, copy.Name)) return false;
             foreach (var item in back)
             {
                 var to = Path.Combine(root, item);

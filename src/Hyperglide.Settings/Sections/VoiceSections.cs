@@ -36,6 +36,8 @@ internal sealed class VoiceSection : Section
                 Mode(l, true, Bar, () => L10n.Tr(s.PushToTalk ? "settings.voice.mode.ptt_title" : "settings.voice.mode.open_bar_title"), () => L10n.Tr(s.PushToTalk ? "settings.voice.mode.ptt_detail" : "settings.voice.mode.open_bar_detail")),
                 Mode(l, false, () => "Ctrl+D", () => L10n.Tr("settings.voice.mode.talk_title"),
                     () => L10n.Format("settings.voice.mode.talk_detail", s.HotKey(ShortcutRole.Conversation) is { } k ? L10n.Format("settings.voice.mode.talk_global_hint", k.DisplayName) : "")),
+                l.ToggleRow(() => L10n.Tr("menu.mute"), () => s.MicrophoneMuted, v => s.MicrophoneMuted = v, "voice.mute",
+                    () => L10n.Format("settings.voice.mute_detail", s.HotKey(ShortcutRole.Mute)?.DisplayName ?? L10n.Tr("settings.shortcuts.recorder.off"))),
                 l.ToggleRow(() => L10n.Tr("settings.voice.push_to_talk"), () => s.PushToTalk, v => s.PushToTalk = v, "voice.ptt", () => L10n.Tr("settings.voice.modes_footer")),
                 l.ToggleRow(() => L10n.Tr("settings.voice.speak_replies"), () => s.SpeakReplies, ReadAloud, "voice.speak", () => L10n.Tr("settings.voice.speak_replies.detail"))),
             Services.Jarvis is { } jarvis ? JarvisCard(l, jarvis) : new StackPanel(),

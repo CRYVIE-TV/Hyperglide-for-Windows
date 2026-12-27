@@ -110,7 +110,7 @@ internal sealed partial class Hyperglide
     private void SphereLooks() => sphere.Send(SphereSettings());
     private AvatarMessage SphereSettings() => new()
     {
-        Kind = "look", Side = settings.SphereSide, Opacity = settings.SphereOpacity, Stays = IsAvatar ? settings.AvatarStays || sphereHasPanel : settings.SphereStays, Click = IsAvatar, Calm = !barPreferences.Animations, Visible = !isDark,
+        Kind = "look", Side = settings.SphereSide, Opacity = settings.SphereOpacity, Stays = settings.MicrophoneMuted || (IsAvatar ? settings.AvatarStays || sphereHasPanel : settings.SphereStays), Click = IsAvatar, Calm = !barPreferences.Animations, Visible = !isDark,
         X = settings.SphereX, Y = settings.SphereY, Screen = settings.SphereScreen.Length > 0 ? settings.SphereScreen : null,
     };
 
@@ -146,6 +146,8 @@ internal sealed partial class Hyperglide
         {
             AvatarMood.Asking => L10n.Tr("app.sphere.asking"), AvatarMood.Phone => L10n.Tr("app.sphere.phone"), AvatarMood.Failed => L10n.Tr("app.sphere.failed"), _ => null,
         };
+        // He stays in sight with it: whoever talks to him has to see why he doesn't answer.
+        if (settings.MicrophoneMuted && mood != AvatarMood.Phone) caption ??= L10n.Tr("app.sphere.muted");
         if (sphereShown == (mood, caption, busy)) return;
         sphereShown = (mood, caption, busy);
         sphere.Send(new() { Kind = "mood", Mood = mood, Caption = caption, Busy = busy });

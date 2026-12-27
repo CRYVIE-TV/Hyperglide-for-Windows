@@ -193,13 +193,13 @@ internal sealed class BarView : Grid
 
         object? row = voice ? null : s switch
         {
-            BarSurface.Resting => ("resting", m.HybridBar, m.NewThreadNotice, m.SetupHint is not null && m.CheckingModelId is null),
+            BarSurface.Resting => ("resting", m.HybridBar, m.NewThreadNotice, m.SetupHint is not null && m.CheckingModelId is null, m.MicrophoneMuted),
             BarSurface.Listening => m.IsPushToTalkSession ? "pill" : "dictation",
             BarSurface.Transcribing => "transcribing",
             BarSurface.Clip => ("clip", m.ClipStatus?.Stage),
             BarSurface.Error when m.PanelIsKey => null,
             BarSurface.Typing or BarSurface.Conversation => null,
-            _ => ("status", s, m.Phase.Kind, m.CompactTask, m.Outcome, m.LatestReply is not null, m.Phase.IsBusy),
+            _ => ("status", s, m.Phase.Kind, m.CompactTask, m.Outcome, m.LatestReply is not null, m.Phase.IsBusy, m.MicrophoneMuted),
         };
         top.Show(row, () => s switch
         {
@@ -216,9 +216,9 @@ internal sealed class BarView : Grid
         bool hasField = s is BarSurface.Typing or BarSurface.Conversation or BarSurface.Steering || (m.PanelIsKey && s is (BarSurface.Error or BarSurface.Confirming));
         bool tools = m.ShowsComposerToolbar;
         // One field for every surface: rebuilding its row would drop the caret.
-        field.Show(hasField ? (first ? s == BarSurface.Error ? 2 : 1 : 0, tools, listening) : null, () => FieldRow(first, s == BarSurface.Error, !tools));
+        field.Show(hasField ? (first ? s == BarSurface.Error ? 2 : 1 : 0, tools, listening, !tools && m.MicrophoneMuted) : null, () => FieldRow(first, s == BarSurface.Error, !tools));
 
-        toolbar.Show(tools || voice ? (hybrid, voice && listening, m.EffortOptions.Count > 0, tools) : null, () => Toolbar(hybrid, voice && listening));
+        toolbar.Show(tools || voice ? (hybrid, voice && listening, m.EffortOptions.Count > 0, tools, m.MicrophoneMuted) : null, () => Toolbar(hybrid, voice && listening));
         dial.Show((tools || voice) && m.ShowsEffortDial && m.EffortOptions.Count > 0 ? m.ModelId : null, Dial);
         check.Show(m.ShowsModelCheck ? m.CheckingModelId : null, () => (Checking(m.CheckingModelId!), null));
 
@@ -403,10 +403,10 @@ internal sealed class BarView : Grid
 
     private (UIElement, Action?) Resting()
     {
-        bool plain = m.HybridBar || m.NewThreadNotice;
-        var text = Look.Text(m.NewThreadNotice ? L10n.Tr("bar.resting.new_thread") : m.HybridBar ? L10n.Tr("bar.resting.talk_or_type") : Brand.Name, plain ? 13 : 12, Look.Secondary, plain ? FontWeights.Medium : FontWeights.SemiBold);
-        UIElement mic = m.HybridBar ? Disc("\uE720", 25, L10n.Tr("bar.resting.talk_title"), L10n.Format("bar.resting.talk_hint", m.PauseText), panel.ToggleVoice) : Mic(24);
-        var (row, live) = Row(RestingHeight - 2, m.NewThreadNotice ? GlyphKind.Check : m.SetupHint is not null && m.CheckingModelId is null ? GlyphKind.Ring : GlyphKind.Ember, text, Look.Row(5, Settings(), mic), true, 6);
+        bool muted = m.MicrophoneMuted && !m.NewThreadNotice, plain = m.HybridBar || m.NewThreadNotice || muted;
+        var text = Look.Text(muted ? L10n.Tr("bar.mute.resting") : m.NewThreadNotice ? L10n.Tr("bar.resting.new_thread") : m.HybridBar ? L10n.Tr("bar.resting.talk_or_type") : Brand.Name, plain ? 13 : 12, muted ? Look.Red : Look.Secondary, plain ? FontWeights.Medium : FontWeights.SemiBold);
+        UIElement mic = m.HybridBar && !m.MicrophoneMuted ? Disc("\uE720", 25, L10n.Tr("bar.resting.talk_title"), L10n.Format("bar.resting.talk_hint", m.PauseText), panel.ToggleVoice) : Mic(24);
+        var (row, live) = Row(RestingHeight - 2, m.NewThreadNotice ? GlyphKind.Check : m.SetupHint is not null && m.CheckingModelId is null ? GlyphKind.Ring : GlyphKind.Ember, text, Look.Row(m.MicrophoneMuted ? 5 : 2, Settings(), MuteWhileOn(24), mic), true, 6);
         Look.Tip(text, m.HotKeyName.Length == 0 ? Brand.Name : $"{Brand.Name} ({m.HotKeyName})");
         return (row, live);
     }
@@ -517,9 +517,10 @@ internal sealed class BarView : Grid
             var stop = compact ? Disc(null, 28, L10n.Tr("bar.status.stop_task"), L10n.Tr("bar.status.stop_task_hint"), panel.Stop)
                 : new BarButton(Look.Row(6, new Border { Width = 8, Height = 8, CornerRadius = new(1.5), Background = Look.Red, VerticalAlignment = VerticalAlignment.Center }, Look.Text(L10n.Tr("bar.stop.button"), 12.5, Look.Red, FontWeights.SemiBold)),
                     panel.Stop, L10n.Tr("bar.stop.a11y"), L10n.Tr("bar.stop.help"), radius: 14, fill: Look.Tint(Look.Red, 0.18), hoverFill: Look.Tint(Look.Red, 0.28), height: 28, padding: new(11, 0, 11, 1), border: Look.HighContrast ? Look.Primary : null);
-            trailing = Look.Row(compact ? 9 : Gap, time.Value.Text, stop);
+            trailing = Look.Row(compact ? 9 : Gap, time.Value.Text, m.MicrophoneMuted && !steering ? Mic(26) : null, stop);
         }
-        else if (m.Surface == BarSurface.Finished) trailing = Look.Row(4, m.LatestReply is null ? null : Copy(() => m.LatestReply?.Text), Settings(), Mic(26));
+        else if (m.Surface == BarSurface.Finished) trailing = Look.Row(4, m.LatestReply is null ? null : Copy(() => m.LatestReply?.Text), Settings(), MuteWhileOn(26), m.MicrophoneMuted ? Muted() : Mic(26));
+        else if (m.MicrophoneMuted) trailing = Mic(26);
         var (row, live) = Row((steering ? SteeringTopHeight : RowHeight) - 2, glyph, text, trailing, m.Surface != BarSurface.Confirming);
         return (row, () =>
         {
@@ -565,7 +566,7 @@ internal sealed class BarView : Grid
                 BarSurface.Confirming => "bar.prompt.confirm_steer",
                 BarSurface.Steering => "bar.prompt.steer",
                 BarSurface.Conversation => "bar.prompt.followup",
-                BarSurface.Typing when m.UsesHybridCard => "bar.prompt.talk_or_type",
+                BarSurface.Typing when m.UsesHybridCard && !m.MicrophoneMuted => "bar.prompt.talk_or_type",
                 _ => "bar.prompt.what_to_do",
             });
             Look.Name(input, prompt);
@@ -594,8 +595,21 @@ internal sealed class BarView : Grid
 
     private BarButton Settings() => IconButton("\uE713", 14, () => panel.Delegate?.PanelRequestedSettings(), L10n.Tr("bar.toolbar.settings_a11y"), L10n.Tr("bar.toolbar.settings_help"));
 
+    private string MuteTip(string key) => L10n.Tr(key) + (m.MuteKeyName.Length == 0 ? "" : $" ({m.MuteKeyName})");
+    /// <summary>Mutes the microphone for Hyperglide alone. Null while it is muted: then a red one stands where talking would begin.</summary>
+    private BarButton? MuteWhileOn(double diameter) => m.MicrophoneMuted ? null : IconButton("\uEC54", 14, panel.ToggleMute, L10n.Tr("bar.mute.a11y"), MuteTip("bar.mute.help"), diameter);
+    /// <summary>Says in red and in words that he can't hear, and takes it back.</summary>
+    private BarButton Muted(double? diameter = null)
+    {
+        var icon = Look.Icon("\uF781", 13, Look.Red);
+        double height = diameter ?? 26;
+        return new(diameter is null ? Look.Row(6, icon, Look.Text(L10n.Tr("bar.mute.label"), 12, Look.Red, FontWeights.SemiBold)) : icon, panel.ToggleMute, L10n.Tr("bar.mute.off_a11y"), MuteTip("bar.mute.off_help"),
+            radius: height / 2, fill: Look.Tint(Look.Red, 0.18), hoverFill: Look.Tint(Look.Red, 0.28), width: diameter ?? double.NaN, height: height, padding: diameter is null ? new(10, 0, 10, 1) : default, border: Look.HighContrast ? Look.Primary : null);
+    }
+
     private BarButton Mic(double diameter)
     {
+        if (m.MicrophoneMuted) return Muted(diameter);
         var key = m.PushToTalk ? m.HotKeyName : "";
         return IconButton("\uE720", 14, panel.ToggleVoice, L10n.Tr("bar.mic.a11y"), L10n.Tr("bar.mic.help_base") + (key.Length == 0 ? "" : L10n.Format("bar.mic.help_ptt", key)), diameter);
     }
@@ -670,7 +684,8 @@ internal sealed class BarView : Grid
         GlyphView? glyph = listening ? new(m, panel.Meter, hybrid: true) : null;
         FrameworkElement talk;
         StackPanel? shortcut = null;
-        if (hybrid)
+        if (m.MicrophoneMuted) talk = Muted();
+        else if (hybrid)
         {
             shortcut = Look.Row(6, Look.Icon("\uE8BD", 13, Look.Tertiary), Keycap(L10n.Tr("bar.key.conversation")));
             shortcut.Margin = new(4, 0, 2, 0);
@@ -684,7 +699,7 @@ internal sealed class BarView : Grid
             talk = new BarButton(Look.Row(6, Look.Icon("\uE720", 13, Look.Primary), Look.Text(L10n.Tr("bar.toolbar.talk_label"), 12, Look.Primary, FontWeights.Medium), Look.Text(L10n.Tr("bar.key.conversation"), 11, Look.Tertiary)), panel.ToggleVoice,
                 L10n.Tr("bar.hybrid.disc.start_a11y"), L10n.Format("bar.composer.talk_help_simple", m.PauseText), radius: 13, fill: Look.Fill(0.08), hoverFill: Look.Fill(0.14), height: 26, padding: new(9, 0, 9, 1), border: Look.HighContrast ? Look.Primary : null);
 
-        var controls = Look.Split(Look.Row(hybrid ? 2 : 6, model, effort), new Border(), Look.Row(6, Settings(), shelf, shortcut, talk, send));
+        var controls = Look.Split(Look.Row(hybrid ? 2 : 6, model, effort), new Border(), Look.Row(6, Settings(), shelf, MuteWhileOn(26), shortcut, talk, send));
         controls.Height = hybrid ? 52 : 36;
         controls.Margin = hybrid ? new(13, 0, 15, 4) : new(TextX - 9, 0, ControlTrailing - 1, 6);
         Look.Name(controls, L10n.Tr("bar.composer.task_options_a11y"));

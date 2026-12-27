@@ -84,7 +84,7 @@ internal static class OverlaySnapshots
             for (int row = 0; row < 2; row++)
             {
                 double x = 10;
-                foreach (var image in new[] { AppIcon.Tray(16, false, row == 1), AppIcon.Tray(16, true, row == 1), AppIcon.Tray(24, false, row == 1), AppIcon.Tray(24, true, row == 1), AppIcon.Image(16), AppIcon.Image(24) })
+                foreach (var image in new[] { AppIcon.Tray(16, false, row == 1), AppIcon.Tray(16, true, row == 1), AppIcon.Tray(24, false, row == 1), AppIcon.Tray(24, true, row == 1), AppIcon.Tray(16, false, row == 1, true), AppIcon.Tray(24, false, row == 1, true), AppIcon.Tray(24, true, row == 1, true), AppIcon.Image(16), AppIcon.Image(24) })
                 {
                     var g = new DrawingGroup();
                     RenderOptions.SetBitmapScalingMode(g, BitmapScalingMode.NearestNeighbor);

@@ -1,7 +1,7 @@
 {
   "app.hint.in_settings_menubar": "in Hyperglide Settings (tray icon → Settings).",
   "settings.section.permissions.subtitle": "Microphone access and apps that run as administrator.",
-  "settings.section.shortcuts.subtitle": "Four shortcuts work everywhere in Windows. The rest work in the active bar.",
+  "settings.section.shortcuts.subtitle": "Five shortcuts work everywhere in Windows. The rest work in the active bar.",
   "settings.section.behavior.subtitle": "Interface language, starting with Windows, pointer, screenshots, drawings, and OBS Studio.",
   "settings.section.voice.subtitle": "How to talk, when an utterance ends, and which microphone listens.",
   "settings.section.transcription.title": "Transcription",

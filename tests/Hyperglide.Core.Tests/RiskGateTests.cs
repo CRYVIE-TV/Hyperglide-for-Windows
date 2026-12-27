@@ -23,6 +23,20 @@ public class RiskGateTests
         Assert.Null(Ask(new Move(El(1)), s));
     }
 
+    [Theory]
+    [InlineData("Confirm and pay"), InlineData("Agree and pay"), InlineData("Agree & Pay"), InlineData("Review and pay"), InlineData("Order and pay"), InlineData("Book now"), InlineData("Start subscription")]
+    [InlineData("Continue to payment"), InlineData("Zamówienie z obowiązkiem zapłaty"), InlineData("Rezerwuję i płacę"), InlineData("Akceptuję i płacę"), InlineData("Potwierdzam & płacę"), InlineData("Pay now"), InlineData("Kupuję i płacę")]
+    public void AButtonThatCostsMoneyAsksWhereverItSaysSo(string label)
+    {
+        Assert.NotNull(Ask(Click(1), Screen("Chrome", "chrome", Element(1, label))));
+        Assert.Equal(ConsentOperation.Pay, RiskGate.ClassifyOperation(label));
+    }
+
+    [Theory]
+    [InlineData("Find a place"), InlineData("Save this place"), InlineData("How to pay"), InlineData("Payment methods"), InlineData("Play and pause"), InlineData("Back to payment"), InlineData("Bookmarks"), InlineData("Booking details")]
+    [InlineData("Not now and pay later"), InlineData("Historia płatności"), InlineData("Miejsce i płaca"), InlineData("Start"), InlineData("Continue"), InlineData("Search and filter"), InlineData("Teachers ask for better pay and conditions")]
+    public void WordsLikeAPaymentDontAsk(string label) => Assert.Null(Ask(Click(1), Screen("Chrome", "chrome", Element(1, label))));
+
     [Fact]
     public void PointClickOnARiskyButton()
     {

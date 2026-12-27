@@ -50,6 +50,29 @@ public sealed class InitiativeWordsTests
         Assert.Equal(about, add.Text);
     }
 
+    /// <summary>The assistant reads these, and asks. One reminder tomorrow would be wrong.</summary>
+    [Theory]
+    [InlineData("przypominaj mi o podlewaniu kwiatów co drugi dzień o 8"), InlineData("przypominaj mi o czynszu co miesiąc o 9"), InlineData("przypominaj mi o śmieciach co tydzień o 9"), InlineData("przypominaj mi o lekach dwa razy dziennie o 8")]
+    [InlineData("przypomnij mi o leku co 8 godzin o 6"), InlineData("przypomnij mi o wizycie w przyszłym tygodniu o 9"), InlineData("przypomnij mi o urlopie w przyszłym miesiącu o 9"), InlineData("przypomnij mi o praniu w weekend o 10")]
+    [InlineData("przypomnij mi o czynszu piętnastego o 9"), InlineData("przypomnij mi o czynszu dwudziestego piątego o 9"), InlineData("przypomnij mi o czynszu 15-go o 9"), InlineData("przypomnij mi o prezentach w Wigilię o 18"), InlineData("przypomnij mi o przeglądzie w listopadzie o 9")]
+    [InlineData("remind me to pay the rent monthly at 9"), InlineData("remind me to call Bob next week at 9"), InlineData("remind me to pay the rent on the 15th at 9"), InlineData("remind me to pay the rent on the fifteenth at 9"), InlineData("remind me to call mom this weekend at 10")]
+    [InlineData("remind me to call Bob on Christmas Eve at 5 pm"), InlineData("remind me to vote in November at 9 am"), InlineData("remind me to take the pills twice a day at 8"), InlineData("remind me to water the plants every other day at 8")]
+    public void DaysItCantReadAreLeftToTheAssistant(string text) => Assert.Null(Of(text));
+
+    [Theory]
+    [InlineData("remind me to call Ann after lunch at 2 pm", "2026-03-04 14:00", "call Ann after lunch")]
+    [InlineData("remind me to ask whether Bob may come in at 5 pm", "2026-03-04 17:00", null)]
+    [InlineData("remind me to book the second room at 3 pm", "2026-03-04 15:00", "book the second room")]
+    [InlineData("przypomnij mi o kupnie drugiego biletu o 15", "2026-03-04 15:00", "o kupnie drugiego biletu")]
+    [InlineData("przypomnij mi o świetnym filmie o 20", "2026-03-04 20:00", "o świetnym filmie")]
+    [InlineData("przypomnij mi o rocznicy Ani o 17", "2026-03-04 17:00", "o rocznicy Ani")]
+    public void WordsThatOnlyLookLikeDaysDontStandInTheWay(string text, string at, string? about)
+    {
+        var add = Assert.IsType<ScheduleWish.Add>(Of(text));
+        Assert.Equal(at, Local(add.When.Once!.Value));
+        if (about is not null) Assert.Equal(about, add.Text);
+    }
+
     [Theory]
     [InlineData("codziennie o 18 sprawdź miejsce na dysku", "18:00", 7, "sprawdź miejsce na dysku", true)]
     [InlineData("sprawdź miejsce na dysku codziennie o 18", "18:00", 7, "sprawdź miejsce na dysku", true)]

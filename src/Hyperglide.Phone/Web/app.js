@@ -107,6 +107,7 @@ function connect() {
     $("dot").className = "";
     $("ask").hidden = true;
     asked = null; // The same question must show again on the next line.
+    talkConfirmed = false; // The PC knows nothing of the talk until the next line asks for it again.
     hush();
     if (["pin", "hangup", "elsewhere"].includes(e.reason)) endTalk();
     if (e.reason === "pin") { session = null; start().then(() => problem(t($("pair").hidden ? "pinAgain" : "NotPaired"))); return; }
@@ -132,7 +133,7 @@ let asked = null, askedTimer = 0;
 function showState(m) {
   $("stop").hidden = !m.busy;
   $("status").textContent = t(m.talking ? (m.busy ? "working" : "listening") : m.busy ? "working" : "connected");
-  if (wantsTalk && !m.talking && talkConfirmed) { endTalk(); $("status").textContent = t("talkEnded"); }
+  if (wantsTalk && !m.talking && talkConfirmed) { send({ type: "talk", on: false }); endTalk(); $("status").textContent = t("talkEnded"); }
   talkConfirmed = m.talking;
   if (m.asks?.id === asked) return;
   asked = m.asks?.id ?? null;
@@ -153,21 +154,36 @@ $("stop").addEventListener("click", () => send({ type: "stop" }));
 // ---- Talking
 
 const voiceRate = 24000;
-let wantsTalk = false, talkConfirmed = false, sound = null, microphone = null, playAt = 0, playing = new Set(), awake = null;
+let wantsTalk = false, talkConfirmed = false, sound = null, microphone = null, playAt = 0, playing = new Set(), awake = null, opening = 0;
 function showTalk() { $("talk").textContent = t(wantsTalk ? "talkOff" : "talkOn"); $("talk").className = wantsTalk ? "on" : ""; }
 showTalk();
+// False when the talk ended, or the microphone was asked for again, while this one was being opened: nothing of it stays on.
 async function openMicrophone() {
+  const turn = ++opening;
+  try { return await openFor(turn); }
+  catch (e) { if (turn !== opening) return false; throw e; }
+}
+async function openFor(turn) {
   microphone?.getTracks().forEach(track => track.stop());
-  microphone = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  const opened = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  if (turn !== opening) { opened.getTracks().forEach(track => track.stop()); return false; }
+  microphone = opened;
   if (sound) await sound.close().catch(() => { });
+  if (turn !== opening) return false;
   const mine = sound = new AudioContext();
   await mine.audioWorklet.addModule("/sound.js");
+  if (turn !== opening) return false;
   const node = new AudioWorkletNode(mine, "microphone", { numberOfOutputs: 1 });
   node.port.onmessage = e => { if (wantsTalk && talkConfirmed && line?.readyState === WebSocket.OPEN && line.bufferedAmount < 64000) line.send(e.data); };
   mine.createMediaStreamSource(microphone).connect(node);
   node.connect(mine.destination); // Silent; without it Safari doesn't run it.
   await mine.resume();
+  const lit = await navigator.wakeLock?.request("screen").catch(() => null);
+  if (turn !== opening) { lit?.release().catch(() => { }); return false; }
+  awake?.release().catch(() => { });
+  awake = lit;
   playAt = 0;
+  return true;
 }
 async function startTalk() {
   $("talk").disabled = true;
@@ -175,15 +191,14 @@ async function startTalk() {
   try {
     if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
     wantsTalk = true;
-    await openMicrophone();
-    awake = await navigator.wakeLock?.request("screen").catch(() => null);
-    send({ type: "talk", on: true });
-  } catch (e) { endTalk(); problem(t(e.name === "NotAllowedError" ? "noMicrophone" : "failed")); }
+    if (await openMicrophone()) send({ type: "talk", on: true });
+  } catch (e) { send({ type: "talk", on: false }); endTalk(); problem(t(e.name === "NotAllowedError" ? "noMicrophone" : "failed")); }
   $("talk").disabled = false;
   showTalk();
 }
 function endTalk() {
   wantsTalk = talkConfirmed = false;
+  opening++;
   hush();
   microphone?.getTracks().forEach(track => track.stop());
   microphone = null;
@@ -233,6 +248,6 @@ document.addEventListener("visibilitychange", async () => {
   if (session && !line) { retry = 0; connect(); }
   if (!wantsTalk) return;
   // The phone takes the microphone and the lit screen away while the page is hidden.
-  try { await openMicrophone(); awake = await navigator.wakeLock?.request("screen").catch(() => null); } catch { send({ type: "talk", on: false }); endTalk(); }
+  try { if (await openMicrophone() && !talkConfirmed) send({ type: "talk", on: true }); } catch { send({ type: "talk", on: false }); endTalk(); }
 });
 start();

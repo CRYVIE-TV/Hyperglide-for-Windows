@@ -295,6 +295,25 @@ public sealed class CareTests : IDisposable
         host.IsAway = false; await Pass(6);
         Assert.Empty(host.Told); Assert.Single(host.Alerts);
     }
+    [Theory, InlineData(false), InlineData(true)] public async Task AProblemThatBecomesUrgentIsToldOnceMore(bool away)
+    {
+        pc.AllDisks[0] = pc.AllDisks[0] with { Health = DiskHealth.Warning }; await Pass(40);
+        Assert.Single(host.Told);
+        host.Now += TimeSpan.FromDays(3); host.IsAway = away;
+        pc.AllDisks[0] = pc.AllDisks[0] with { Health = DiskHealth.Failing }; await Pass(120);
+        Assert.Equal(away ? (1, 1) : (2, 0), (host.Told.Count, host.Alerts.Count));
+        Assert.Contains("failing", away ? host.Alerts[0].Spoken : host.Told[^1].Aloud);
+        // Milder and worse again is nothing new.
+        host.IsAway = false;
+        foreach (var h in new[] { DiskHealth.Warning, DiskHealth.Failing }) { pc.AllDisks[0] = pc.AllDisks[0] with { Health = h }; await Pass(120); }
+        Assert.Equal(away ? 1 : 2, host.Told.Count);
+    }
+    [Fact] public async Task ADiskThatGetsMuchHotterIsToldOnceMore()
+    {
+        pc.AllDisks[0] = pc.AllDisks[0] with { Temperature = 71 }; await Pass(20); Assert.Single(host.Told);
+        foreach (int degrees in new[] { 78, 90, 75, 91 }) { pc.AllDisks[0] = pc.AllDisks[0] with { Temperature = degrees }; await Pass(20); }
+        Assert.Equal(2, host.Told.Count); Assert.Contains("90", host.Told[^1].Shown);
+    }
     [Fact] public async Task NoMoreThanAFewNotesADay()
     {
         pc.AllDisks = [.. Enumerable.Range(0, 9).Select(i => new DiskState(i, "Disk " + i, 72, DiskHealth.Healthy))];

@@ -84,6 +84,8 @@ internal static class RiskTerms
         ["complete", "purchase"], ["complete", "order"], ["confirm", "order"], ["confirm", "payment"],
         ["confirm", "purchase"], ["submit", "order"], ["submit", "payment"], ["authorize", "payment"],
         ["authorise", "payment"], ["send", "payment"], ["send", "money"], ["subscribe"], ["donate"],
+        ["book", "now"], ["start", "subscription"], ["start", "my", "subscription"], ["start", "your", "subscription"],
+        ["continue", "to", "payment"], ["proceed", "to", "payment"], ["continue", "to", "pay"], ["proceed", "to", "pay"],
         // PL
         ["kup"], ["kupic"], ["kupuje"], ["kupuj"], ["zaplac"], ["zaplacic"], ["place"], ["plac"],
         ["oplac"], ["oplacic"], ["zamow"], ["zamowic"], ["zamawiam"], ["zloz", "zamowienie"],
@@ -97,6 +99,15 @@ internal static class RiskTerms
         ["zatwierdz", "przelew"], ["zatwierdz", "i", "zaplac"],
         ["subskrybuj"], ["wykup"], ["wykupic"], ["wesprzyj"], ["wplac"], ["wplacic"],
         ["zrealizuj", "platnosc"], ["dokonaj", "platnosci"], ["zamawiam", "i", "place"], ["kupuje", "i", "place"],
+        ["rezerwuje"], ["rezerwuj", "teraz"], ["zarezerwuj", "teraz"], ["rozpocznij", "subskrypcje"],
+    ];
+
+    /// <summary>What costs money wherever it stands in the label: "Agree and pay", "Zamówienie z obowiązkiem zapłaty".</summary>
+    public static readonly string[][] PaymentParts =
+    [
+        ["and", "pay"], ["and", "buy"], ["and", "purchase"], ["and", "subscribe"], ["and", "donate"],
+        ["i", "place"], ["i", "zaplac"], ["i", "zaplacic"], ["i", "oplac"], ["i", "kup"], ["i", "kupuje"], ["i", "zamow"], ["i", "zamawiam"],
+        ["oraz", "place"], ["oraz", "zaplac"], ["obowiazkiem", "zaplaty"],
     ];
 
     /// <summary>Windows warned about a program and it is started all the same.</summary>

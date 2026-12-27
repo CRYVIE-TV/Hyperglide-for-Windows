@@ -33,6 +33,8 @@ internal sealed class Waiting
     public bool IsAlerted { get; set; }
     public bool IsNudged { get; set; }
     public bool IsSpoken { get; set; }
+    /// <summary>It was shown when nobody may have been looking: it comes again once the user is back.</summary>
+    public bool IsShown { get; set; }
     /// <summary>He has begun to prepare it: never a second time.</summary>
     public bool IsTried { get; set; }
     /// <summary>How often it was missed.</summary>
@@ -199,7 +201,7 @@ internal sealed class Schedule
         }
         if (host.IsOnCall) return; // Whoever holds the phone may not be the user.
         if (host.IsAway) { Alert(all); return; }
-        var reminders = all.Where(w => w.Kind == WaitKind.Reminder).OrderBy(w => w.At).ToList();
+        var reminders = all.Where(w => w.Kind == WaitKind.Reminder && (!w.IsShown || turns.IsAtHand)).OrderBy(w => w.At).ToList();
         if (reminders.Count > 0) { Remind(reminders, now); return; }
         if (!turns.IsFree) return;
         if (all.FirstOrDefault(w => w.Kind == WaitKind.Result) is { } result)
@@ -245,10 +247,13 @@ internal sealed class Schedule
             }
             return;
         }
-        Drop(reminders);
-        foreach (var w in reminders) host.Log(LogKind.Schedule, L10n.Format("initiative.log.reminded", w.Text));
+        var aloud = reminders.All(w => w.IsSpoken) ? null : Aloud(reminders);
+        foreach (var w in reminders.Where(w => !w.IsShown)) host.Log(LogKind.Schedule, L10n.Format("initiative.log.reminded", w.Text));
+        // The bar goes away by itself. Whoever has only just got up finds it again, or hears of it on the phone.
+        if (turns.IsAtHand) Drop(reminders);
+        else { foreach (var w in reminders) w.IsShown = w.IsSpoken = true; Save(); }
         bool late = now - reminders[0].At > TimeSpan.FromMinutes(2);
-        turns.Tell(string.Join("\n", reminders.Select(w => L10n.Format("initiative.reminder", w.Text) + (late ? " (" + Said.Written(w.At, now, zone()) + ")" : ""))), reminders.All(w => w.IsSpoken) ? null : Aloud(reminders));
+        turns.Tell(string.Join("\n", reminders.Select(w => L10n.Format("initiative.reminder", w.Text) + (late ? " (" + Said.Written(w.At, now, zone()) + ")" : ""))), aloud);
     }
     private static string Aloud(IReadOnlyList<Waiting> reminders) => reminders.Count > 1 ? $"You have {Said.Count(reminders.Count, "reminder")}, sir. They are on the screen."
         : reminders[0].IsEnglish ? $"Here is your reminder, sir: {reminders[0].Text.TrimEnd('.')}." : "Here is your reminder, sir. It is on the screen.";

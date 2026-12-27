@@ -88,7 +88,7 @@ public static partial class RiskGate
     public static ConsentOperation ClassifyOperation(string label)
     {
         var w = Words(label);
-        return PaymentPhrases.Any(w.StartsWithWords) ? ConsentOperation.Pay
+        return PaymentPhrases.Any(w.StartsWithWords) || Pays(label) ? ConsentOperation.Pay
             : PublishPhrases.Any(w.StartsWithWords) ? ConsentOperation.Publish
             : DeletePhrases.Any(w.StartsWithWords) ? ConsentOperation.Delete
             : SendPhrases.Any(w.StartsWithWords) ? ConsentOperation.Send : ConsentOperation.Submit;
@@ -142,7 +142,7 @@ public static partial class RiskGate
     public static bool IsSameStep(string confirmText, RiskQuestion question)
     {
         List<string> said = Words(confirmText), step = Words(question.Step);
-        string[][][] kinds = [[.. SendPhrases, .. PublishPhrases], PaymentPhrases, DeletePhrases, RunPhrases];
+        string[][][] kinds = [[.. SendPhrases, .. PublishPhrases], [.. PaymentPhrases, .. PaymentParts], DeletePhrases, RunPhrases];
         static bool Names(List<string> words, string[][] kind) => Enumerable.Range(0, words.Count).Any(i => kind.Any(words[i..].StartsWithWords));
         var named = kinds.Where(k => Names(said, k)).ToList();
         return named.Count > 0 ? named.Any(k => Names(step, k)) : step.Except(WaiverStopwords).Any(w => w.Length > 2 && said.Contains(w));
@@ -173,12 +173,16 @@ public static partial class RiskGate
         if (!CommittingRoles.Contains(element.Role) || element.IsTextInput) return null;
         var words = Words(element.Label);
         // Short labels only: a long link text that merely mentions "delete" is not a Delete button.
-        return words.Count is > 0 and <= 5 && RiskyPhrases.Any(words.StartsWithWords) ? ObservationFormatter.Clean(element.Label, 40) : null;
+        return words.Count is > 0 and <= 5 && (RiskyPhrases.Any(words.StartsWithWords) || Pays(element.Label)) ? ObservationFormatter.Clean(element.Label, 40) : null;
     }
 
     /// <summary>Pages draw buttons that say of themselves only that they are text or a picture. Shorter labels than on a real button: most text isn't one.</summary>
     public static bool LooksLikeRiskyButton(UIElementInfo element) =>
-        element.Role is "AXStaticText" or "AXGroup" or "AXImage" && !element.IsTextInput && Words(element.Label) is { Count: > 0 and <= 3 } words && RiskyPhrases.Any(words.StartsWithWords);
+        element.Role is "AXStaticText" or "AXGroup" or "AXImage" && !element.IsTextInput && Words(element.Label) is { Count: > 0 and <= 3 } words && (RiskyPhrases.Any(words.StartsWithWords) || Pays(element.Label));
+
+    /// <summary>A payment that the label names only after another word. "&amp;" counts as "and" and as "i".</summary>
+    private static bool Pays(string label) => new[] { " and ", " i " }.Select(joint => Words(label.Replace("&", joint)))
+        .Any(words => !BackOutPhrases.Any(words.StartsWithWords) && Enumerable.Range(0, words.Count).Any(i => PaymentParts.Any(words[i..].StartsWithWords)));
 
     /// <summary>The name of a file that runs when it is opened in File Explorer or on the desktop.</summary>
     public static bool IsProgramFile(string? appId, string label) => KnownApps.Canonical(appId) == "explorer" && ProgramFile().IsMatch(label);

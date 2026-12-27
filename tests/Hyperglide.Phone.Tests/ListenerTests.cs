@@ -285,6 +285,27 @@ public sealed class ListenerTests
         public void Delete(string name) => all.Remove(name);
     }
 
+    [Fact]
+    public async Task WithoutThePasswordNoCallIsTakenAnyMore()
+    {
+        await using var s = new Service();
+        var settings = new AppSettings(null) { JarvisSipName = "jarvis", UserSipName = "jan", ReceiveCalls = true, TalkInCalls = true };
+        using var calls = new PhoneCalls(settings, new Secrets(), _ => Task.FromResult<float[]?>([0]))
+        {
+            CanTalk = () => true, OnTalk = (_, _) => { }, ListenAfter = TimeSpan.Zero,
+            MakeListener = l => new("jarvis", Secret, "jan") { Connect = s.Open, StunServer = null, OnCall = l.OnCall, OnAnswered = l.OnAnswered, OnEnded = l.OnEnded, OnRingBack = l.OnRingBack, OnState = l.OnState },
+        };
+        async Task Until(CallReception state) { for (int i = 0; i < 500 && calls.Reception != state; i++) await Task.Delay(10); Assert.Equal(state, calls.Reception); }
+        calls.SavePassword(Secret);
+        await Until(CallReception.Ready);
+        calls.SavePassword("");
+        Assert.Equal(CallReception.Off, calls.Reception);
+        calls.SavePassword(Secret); // And back again.
+        await Until(CallReception.Ready);
+        settings.ReceiveCalls = false; calls.Listen();
+        Assert.Equal(CallReception.Off, calls.Reception);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

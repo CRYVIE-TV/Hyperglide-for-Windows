@@ -368,6 +368,25 @@ public class AudioTests
     }
 
     [Fact]
+    public void MutedInTheMiddleTheMicrophoneCheckEndsAtOnce() => Ui.Run(async () =>
+    {
+        var clock = new Clock();
+        var settings = new AppSettings(null) { VoiceLocale = "pl-PL" };
+        int read = 0;
+        var store = new VoiceModelStore(settings, new() { IsInstalled = _ => true, Loader = (_, _) => Task.FromResult<IVoiceEngine>(new FakeEngine(_ => { read++; return Task.FromResult("words"); })) });
+        FakeMicrophone? microphone = null;
+        var check = new MicrophoneCheck(settings, store, () => false, new() { OpenMicrophone = (_, sink, _) => microphone = new(sink), MicrophoneAllowed = () => true, MicrophoneQueue = new FakeQueue(), Now = () => clock.Now, Sleep = clock.Sleep });
+        var run = check.RunAsync(TimeSpan.FromSeconds(6), _ => { }, default);
+        await Ui.Settle();
+        microphone!.Feed(Sine(300, 16_000, 1, 0.4f));
+        settings.MicrophoneMuted = true; // No time goes by.
+        Assert.Equal(SpeechProblem.MicrophoneMuted, (await Assert.ThrowsAsync<SpeechException>(() => run)).Problem);
+        Assert.True(microphone.IsClosed);
+        Assert.False(check.IsRunning);
+        Assert.Equal(0, read);
+    });
+
+    [Fact]
     public void TheMicrophoneCheckReturnsTheWordsAndClosesTheInput() => Ui.Run(async () =>
     {
         var clock = new Clock();

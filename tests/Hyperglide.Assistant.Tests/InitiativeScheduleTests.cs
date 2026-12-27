@@ -139,6 +139,31 @@ public sealed class InitiativeScheduleTests : IDisposable
         Host.IsAway = false; rig.Settle();
         Assert.Equal(before + 1, Host.Told.Count);
     }
+    [Fact] public void AReminderNobodySawComesAgainWhenTheUserIsBack()
+    {
+        rig.Say("przypomnij mi za 20 minut o praniu");
+        int before = Host.Told.Count;
+        Host.Idle = TimeSpan.FromMinutes(5); Host.Now += TimeSpan.FromMinutes(20); rig.Settle(); rig.Settle();
+        Assert.Equal(before + 1, Host.Told.Count); // Once, for whoever only sits there and reads.
+        Assert.NotNull(Host.Told[^1].Aloud);
+        rig.Restart(); rig.Settle();
+        Assert.Equal(before + 1, Host.Told.Count);
+        Host.Idle = default; rig.Settle(); rig.Settle();
+        Assert.Equal(before + 2, Host.Told.Count);
+        Assert.Contains("praniu", Host.Told[^1].Shown); Assert.Null(Host.Told[^1].Aloud);
+        Assert.Empty(Host.Alerts);
+    }
+    [Fact] public void AReminderNobodySawReachesThePhoneOnceTheUserIsAway()
+    {
+        rig.Say("przypomnij mi za 20 minut o praniu");
+        int before = Host.Told.Count;
+        Host.Idle = TimeSpan.FromMinutes(5); Host.Now += TimeSpan.FromMinutes(20); rig.Settle();
+        Assert.Empty(Host.Alerts);
+        Host.Idle = TimeSpan.FromMinutes(11); Host.IsAway = true; rig.Settle();
+        Assert.Contains("praniu", Assert.Single(Host.Alerts).Body);
+        (Host.Idle, Host.IsAway) = (default, false); rig.Settle(); rig.Settle();
+        Assert.Single(Host.Alerts); Assert.Equal(before + 2, Host.Told.Count);
+    }
     [Fact] public void AFilmHoldsAReminderBackButSaysThatOneWaits()
     {
         rig.Say("przypomnij mi za 20 minut o praniu");

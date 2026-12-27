@@ -46,6 +46,13 @@ internal static partial class ScheduleWords
     [GeneratedRegex(@"(?:\b(?:i|oraz|a|potem|and|then)|,)\s+(?:(?:teraz|potem|zaraz|now|then|also)\s+)?(?:" + Does + "|" + Writes + @")\s", Plain)] private static partial Regex More();
     [GeneratedRegex(@",|:|""|\b(?:ze|czy|gdy|kiedy|jesli|ktor\w+|that|if|whether|when|which|who)\b", Plain)] private static partial Regex Clauses();
     [GeneratedRegex(@"\b(?:jutr\w*|pojutrz\w*|dzis\w*|dzisiejsz\w*|tomorrow|today|tonight|codzien\w*|daily|every|poniedzial\w*|wtor(?:ek|k)\w*|srod\w*|czwart(?:ek|k)\w*|piat(?:ek|k)\w*|sobot\w*|niedziel\w*|(?:mon|tues|wednes|thurs|fri|satur|sun)day\w*)\b", Plain)] internal static partial Regex OfDays();
+    /// <summary>Words of time that aren't read here: "co drugi dzień", "next week", "on the 15th", "w Wigilię". Taken for a part of what it is about, they would make one reminder at the wrong day.</summary>
+    [GeneratedRegex(@"\b(?:co\s+(?:drug\w+|trzeci\w*|czwart\w+|\d+|pare|kilka|dwa|dwie|trzy|cztery|piec|szesc|osiem|dwanascie|pol|godzin\w*|kwadrans|tydzien|miesiac|kwartal|rok)|raz(?:y)?\s+(?:dziennie|na\s+(?:dzien|tydzien|miesiac|kwartal|rok|dwa|trzy|\d+)|w\s+(?:tygodniu|miesiacu|roku))|(?:co)?(?:tygodniowo|miesiecznie|rocznie|kwartalnie)"
+        + @"|(?:hour|week|fortnight|month|quarter|year)ly|annually|(?:once|twice|times)\s+(?:a|an|per)\s+\w+|(?:przyszl|nastepn|najblizsz)\w+\s+(?:tydzien|tygodni\w*|miesiac\w*|rok\w*|weekend\w*)|w\s+tym\s+(?:tygodniu|miesiacu|roku)|w\s+tygodniu|we?\s+(?:ten\s+)?weekend\w*|(?:next|this|coming)\s+(?:week|month|year)|(?:(?:next|this|coming)|(?:at|on|over)\s+the)\s+weekend"
+        + @"|we?\s+(?:styczniu|lutym|marcu|kwietniu|maju|czerwcu|lipcu|sierpniu|wrzesniu|pazdzierniku|listopadzie|grudniu)|in\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)|(?:koniec|koncu|poczatku|poczatek|polowie)\s+(?:tygodnia|miesiaca|roku)|(?:end|beginning|start|middle)\s+of\s+(?:the\s+)?(?:week|month|year)"
+        + @"|on\s+the\s+(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|(?:four|fif|six|seven|eigh|nin|ten|eleven|twelf|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twentie|thirtie)th|(?:twenty|thirty)[\s-]\w+)|dnia\s+\d{1,2}|\d{1,2}\s?-?\s?(?:go|ego)|(?:" + OrdinalDay + @"|dwudziestego\s+" + OrdinalDay + @"|trzydziestego\s+pierwszego)(?:\s+dnia)?$"
+        + @"|(?:we?|na|przed|po)\s+(?:wigili\w+|sylwest\w+|wielkanoc\w*|swieta|swietach|majowk\w+|boz\w+\s+narodzeni\w+|now\w+\s+rok\w*)|(?:on|at|by|before|after|this|next)\s+(?:christmas|easter|new\s+year\w*|halloween|thanksgiving))\b", Plain)] private static partial Regex OtherTimes();
+    private const string OrdinalDay = "(?:pierwszego|drugiego|trzeciego|czwartego|piatego|szostego|siodmego|osmego|dziewiatego|dziesiatego|jedenastego|dwunastego|trzynastego|czternastego|pietnastego|szesnastego|siedemnastego|osiemnastego|dziewietnastego|dwudziestego|trzydziestego)";
 
     private const string Drop = "(?:usun|skasuj|anuluj|odwolaj|wykasuj|cancel|delete|remove)", Its = @"(?:(?:moje|to|the|my|that)\s+)?", OfSchedule = @"(?:\s+(?:z|w|from|in|on)\s+(?:(?:the|my)\s+)?(?:harmonogramu|harmonogramie|schedule))";
     [GeneratedRegex(Polite + @"(?:(?:pokaz|podaj|wyswietl|przeczytaj|wymien|otworz)\s+(?:(?:mi|moj|moje|swoj|caly|wszystkie|zaplanowane)\s+)*(?:harmonogram|przypomnienia|liste\s+przypomnien)|(?:jakie|ile)\s+(?:(?:mam|masz|sa)\s+)?(?:ustawione\s+|zaplanowane\s+)?przypomnie(?:nia|n)(?:\s+(?:mam|masz|sa))?(?:\s+(?:ustawione|zaplanowane))?|(?:co|jakie\s+wpisy)\s+(?:mam|masz|jest|sa)\s+w\s+harmonogramie|co\s+masz\s+zaplanowane|(?:moje\s+)?przypomnienia|lista\s+przypomnien"
@@ -115,7 +122,7 @@ internal static partial class ScheduleWords
         if (Last(flat, start, reader) is not { } last) return null;
         int end = last.Start;
         while (end > start && flat[end - 1] is ' ' or ',') end--;
-        return Subject(text, flat, start, end, false) is not { } what || HasTime(flat, what.Start, end, reader) || OfDays().IsMatch(flat[what.Start..end]) ? null : Make(false, what.Text, !isPolish, last.When);
+        return Subject(text, flat, start, end, false) is not { } what || HasTime(flat, what.Start, end, reader) || OfDays().IsMatch(flat[what.Start..end]) || OtherTimes().IsMatch(flat[what.Start..end]) ? null : Make(false, what.Text, !isPolish, last.When);
     }
 
     private static ScheduleWish.Add Make(bool isWork, string text, bool isEnglish, When when) => new(isWork, FlatText.Single(text.Trim(' ', ',', ':', '"', '„', '”', '“')), isEnglish, when);

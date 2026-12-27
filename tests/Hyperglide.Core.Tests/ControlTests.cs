@@ -133,6 +133,24 @@ public sealed class ControlTests : IDisposable
         var bad = Copies().All[0]; Assert.Equal(CopyReason.BeforeRestore, bad.Reason);
         now = now.AddMinutes(5); Copies().AskToRestore(bad); Assert.True(Copies().RestoreIfAsked()); Assert.Equal("bad", File.ReadAllText(At("settings.json")));
     }
+    [Theory, InlineData(0), InlineData(DataCopies.Most - 2), InlineData(DataCopies.Most - 1)]
+    public void ACopyOfAnyAgeComesBackAlsoWhenThereIsNoRoomLeft(int index)
+    {
+        Directory.CreateDirectory(At("Memory"));
+        for (int i = 0; i < DataCopies.Most; i++) { File.WriteAllText(At("settings.json"), $"{i}"); File.WriteAllText(At("Memory", "facts.bin"), $"{i}"); Assert.True(Copies().Make(CopyReason.Daily)); now = now.AddDays(1); }
+        File.WriteAllText(At("settings.json"), "now"); File.WriteAllText(At("Memory", "facts.bin"), "now");
+        var all = Copies().All; Assert.Equal(DataCopies.Most, all.Count);
+        Copies().AskToRestore(all[index]); Assert.True(Copies().RestoreIfAsked());
+        Assert.Equal($"{DataCopies.Most - 1 - index}", File.ReadAllText(At("settings.json"))); Assert.Equal($"{DataCopies.Most - 1 - index}", File.ReadAllText(At("Memory", "facts.bin")));
+        Assert.Equal(DataCopies.Most, Copies().All.Count); Assert.Contains(Copies().All, c => c.Name == all[index].Name);
+        Assert.Equal("now", File.ReadAllText(At("Backups", Copies().All[0].Name, "settings.json")));
+    }
+    [Fact] public void AnEmptyCopyDeletesNothing()
+    {
+        File.WriteAllText(At("settings.json"), "here"); Copies().MakeIfDue(); var copy = Copies().All[0];
+        File.Delete(At("Backups", copy.Name, "settings.json"));
+        Copies().AskToRestore(copy); Assert.False(Copies().RestoreIfAsked()); Assert.Equal("here", File.ReadAllText(At("settings.json")));
+    }
     [Fact] public void OnlyCopiesOfItsOwnComeBack()
     {
         File.WriteAllText(At("settings.json"), "here"); Copies().MakeIfDue();

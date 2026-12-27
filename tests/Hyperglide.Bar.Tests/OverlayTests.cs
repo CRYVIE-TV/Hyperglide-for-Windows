@@ -353,7 +353,7 @@ public class TrayTests : IDisposable
         bool login = false;
         List<TrayItem> Build(bool busy = false) => TrayMenu.Build(Actions(), settings, studio, bar, new(() => log.Add("clear"), () => login, v => login = v, () => log.Add("licenses")), busy);
         var menu = Build();
-        Assert.Equal(["Otwórz Hyperglide", "Rozpocznij rozmowę", "Półka Hyperglide", "Zatrzymaj zadanie", "Nowy wątek", "Reaguj na słowo „Jarvis”", null, "Tryb prezentacji", "Dźwięki push-to-talk", "Wyczyść adnotacje", null,
+        Assert.Equal(["Otwórz Hyperglide", "Rozpocznij rozmowę", "Półka Hyperglide", "Zatrzymaj zadanie", "Nowy wątek", "Reaguj na słowo „Jarvis”", "Wycisz mikrofon Jarvisa", null, "Tryb prezentacji", "Dźwięki push-to-talk", "Wyczyść adnotacje", null,
             "Wygląd paska", "Uruchamiaj z systemem Windows", "Ustawienia…", "Konfiguracja i uprawnienia…", "Licencje", null, "Zakończ Hyperglide"], menu.Select(i => i.Title?.Split('\t')[0]));
         Assert.EndsWith("\t" + settings.HotKey(ShortcutRole.Glide)!.DisplayName, menu[0].Title);
         TrayItem Find(string title, bool busy = false) => Build(busy).SelectMany(i => i.Items ?? [i]).First(i => i.Title?.StartsWith(title) == true);
@@ -365,6 +365,10 @@ public class TrayTests : IDisposable
         Find("Zakończ rozmowę").Run!();
         Find("Reaguj").Run!();
         Assert.True(settings.WakeWord && Find("Reaguj").Checked);
+        Find("Wycisz").Run!();
+        Assert.True(settings.MicrophoneMuted && Find("Wycisz").Checked && Find("Wycisz").Title!.EndsWith("\tCtrl+Alt+J"));
+        Find("Wycisz").Run!();
+        Assert.False(settings.MicrophoneMuted);
         Find("Tryb prezentacji").Run!();
         Assert.True(settings.PresentationMode && Find("Tryb prezentacji").Checked);
         Find("Klasyczny").Run!();
@@ -378,7 +382,7 @@ public class TrayTests : IDisposable
     public void OptionalEntriesAreLeftOut()
     {
         var menu = TrayMenu.Build(Actions(), settings, null, null, new(), false);
-        Assert.Equal(11, menu.Count);
+        Assert.Equal(12, menu.Count);
         Assert.DoesNotContain(menu.Zip(menu.Skip(1)), p => p.First.Title is null && p.Second.Title is null);
     }
 
@@ -389,6 +393,7 @@ public class TrayTests : IDisposable
         var cut = TrayMenu.Fit(string.Concat(Enumerable.Repeat("🙂", 100)), 64);
         Assert.True(cut.Length <= 64 && cut.EndsWith('…') && !char.IsHighSurrogate(cut[^2]));
         Assert.Equal("Hyperglide pracuje", TrayMenu.Tip(true, true));
+        Assert.Equal("Hyperglide pracuje · Mikrofon wyciszony", TrayMenu.Tip(true, true, true));
     }
 
     [Fact]
@@ -405,6 +410,7 @@ public class TrayTests : IDisposable
                 Assert.Equal(AppIcon.Sizes, frames.Select(f => f.PixelWidth).Order());
                 Assert.NotEqual(Pixels(AppIcon.Tray(16, false, false)), Pixels(AppIcon.Tray(16, false, true)));
                 Assert.NotEqual(Pixels(AppIcon.Tray(16, false, false)), Pixels(AppIcon.Tray(16, true, false)));
+                Assert.NotEqual(Pixels(AppIcon.Tray(16, true, false)), Pixels(AppIcon.Tray(16, true, false, true)));
             }
             finally { File.Delete(path); }
         });

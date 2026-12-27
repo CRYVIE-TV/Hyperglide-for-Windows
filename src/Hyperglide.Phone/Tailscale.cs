@@ -42,10 +42,16 @@ public sealed class Tailscale(Func<string[], CancellationToken, Task<Tailscale.R
         return await ServingAsync(host, port, cancel) ?? ServeResult.Failed;
     }
 
-    /// <summary>Takes back only what ServeAsync set up.</summary>
-    public async Task StopServingAsync(string host, int port, CancellationToken cancel = default)
+    /// <summary>Takes back only what ServeAsync set up. False: Tailscale didn't answer, so it may still be there.</summary>
+    public async Task<bool> StopServingAsync(string host, int port, CancellationToken cancel = default)
     {
-        if (await ServingAsync(host, port, cancel) == ServeResult.Serving) await run(["serve", "--https=443", "off"], cancel);
+        var now = await ServingAsync(host, port, cancel);
+        if (now == ServeResult.Serving)
+        {
+            await run(["serve", "--https=443", "off"], cancel);
+            now = await ServingAsync(host, port, cancel);
+        }
+        return now is not (ServeResult.Serving or ServeResult.Failed);
     }
 
     /// <summary>What the address leads to now; null: nowhere.</summary>
