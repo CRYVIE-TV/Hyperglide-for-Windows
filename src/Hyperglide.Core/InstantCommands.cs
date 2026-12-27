@@ -200,7 +200,7 @@ public static class InstantCommands
         "the", "my", "a", "an", "this", "that", "it", "new", "and", "then", "in", "on",
         "with", "for", "to", "from", "of", "all", "last", "latest", "first", "next",
         "previous", "settings", "preferences", "file", "folder", "tab", "window", "email",
-        "message", "link", "page", "document",
+        "message", "link", "page", "document", "procedure",
         // Polish pronouns, determiners, ordinals, conjunctions, prepositions, generic UI nouns
         "ten", "ta", "te", "to", "tym", "tej", "tego", "moj", "moja", "moje", "moim", "mojej", "mojego",
         "twoj", "twoja", "twoje", "nasz", "nasza", "nasze", "jakis", "jakas", "jakies",

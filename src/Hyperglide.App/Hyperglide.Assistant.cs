@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Hyperglide.Assistant;
 using Hyperglide.Backends;
+using Hyperglide.Commands;
 using Hyperglide.Core;
 using Hyperglide.Phone;
 using Hyperglide.Platform;
@@ -30,6 +31,8 @@ internal sealed partial class Hyperglide
         agent.OpenWork = () => features?.Get<Assistant.LongTasks.LongTasksFeature>().StillOpen();
         if (features is null) return;
         features.Get<Assistant.Tools.ToolsFeature>().Calendar = calendar;
+        // A procedure must not take over the words of a built-in command.
+        features.Get<Assistant.Procedures.ProceduresFeature>().IsCommand = words => LocalCommand.Recognize(words) is not null;
         FeatureLinks.Connect(features);
         features.Launched();
     }
