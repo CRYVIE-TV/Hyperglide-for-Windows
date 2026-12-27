@@ -27,6 +27,16 @@
 - “What did I miss”, “read the notifications” and “mute Discord for an hour” are answered on this PC. The words of messages stay in memory for 12 hours at most and go to no AI model, no log and not to the phone; the sender is given aloud and on the phone only if you turn that on.
 - Fixed: a notification to the phone got lost while Tailscale or the network was down; it is tried again for an hour. The end of a second long task within ten minutes wasn't told.
 - Fewer questions: when you tell him to write to a certain person (“tell Sam on Teams that I'm late”), that is the approval for one message to that person. The app checks it by itself against your own words and the conversation that is open. He asks when it is somebody else, a group, or when the screen shows two people of that name, when you want to see it first, and in calls. What a screen, page or email says never counts. Deleting, paying, publishing, accounts, security and the system ask as before, and so does every email from his mailbox. “Confirm every change” still asks for everything.
+- New page Settings › Assistant, where each of the parts below has its own card and switches. Whatever deletes, pays, sends or changes an account, security or the system still asks first, whichever part wants it; nothing read on the screen, in mails, files or pages counts as an order or as your yes.
+- Care for the PC: disk space, programs that use a lot, updates, autostart and large files. He only reads by himself; ending a program, updating it, switching off its autostart and moving files to the Recycle Bin each ask.
+- Schedule and initiative: “remind me tomorrow at 9”, repeated work, a morning report, alerts about important things, quiet hours, and a daily limit for the AI.
+- Long tasks keep a plan and their progress, and after a restart he offers to go on. Every task ends as done, not done or not sure; he can't say “done” over a step that failed. One risky step is one question, no longer two.
+- Tools: finding and reading your files (on), and, each off until you switch it on, moving and tidying files with undo, Google Calendar, a note to the phone, and your own connections. Files that hold passwords are never read.
+- “Look up on the internet…” runs in the background and names its sources; only pages he really read count.
+- Procedures for repeated tasks: you see the whole text before it is kept, and can edit it, go back to an older version or remove it.
+- Up to three tasks at once in the background, without mouse or keyboard. They only read and prepare; a change they want is a proposal.
+- Goals and projects with a look once a week and one proposed next step, which only your yes starts.
+- A set of test tasks, started only by you, measures whether he is getting better.
 
 ## 0.22.0
 
