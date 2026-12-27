@@ -27,11 +27,17 @@ internal sealed partial class Hyperglide
     {
         agent.IsNote = Assistant.LongTasks.LongTasksFeature.IsNote;
         agent.OpenWork = () => features?.Get<Assistant.LongTasks.LongTasksFeature>().StillOpen();
-        features?.Launched();
+        if (features is null) return;
+        FeatureLinks.Connect(features);
+        features.Launched();
     }
 
-    private void NoteAiUse(AiPurpose purpose, TurnResult turn) =>
+    private void NoteAiUse(AiPurpose purpose, TurnResult turn)
+    {
+        // A request the service refused used nothing up.
+        if (turn is { IsError: true, InputTokens: null or 0, OutputTokens: null or 0 }) return;
         features?.AiUsed(new(purpose, DateTimeOffset.Now, turn.InputTokens is null && turn.CacheReadTokens is null ? null : (turn.InputTokens ?? 0) + (turn.CacheReadTokens ?? 0) + (turn.CacheCreationTokens ?? 0), turn.OutputTokens, turn.CostUSD));
+    }
 
     /// <summary>A session of its own with the selected model; the agent's conversation never learns of it.</summary>
     private IModelSession NewTalkSession(string prompt) => settings.ApiPreset() is not { } preset

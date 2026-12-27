@@ -18,12 +18,12 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 |---|---|---|---|---|---|
 | 0 | główny | Fundament | – | gotowe | 338065e |
 | 1 | a | 3 Nadzór nad komputerem | Care | gotowe | f2d3f3b |
-| 1 | b | 4 Limit AI, harmonogram, raport, alerty | Initiative | przegląd | 3e060e9 na etap/b |
-| 1 | c | 12 Zadania testowe | Trials | przegląd | 45b7585 na etap/c |
-| 2 | a | 5 Długie zadania | LongTasks | w toku na etap/a | |
-| 2 | a | 6 Sprawdzanie siebie (+ Core/AgentController*) | Checks | w toku na etap/a | |
-| 2 | b | 8 Narzędzia (+ Hyperglide.Mail dla kalendarza) | Tools | czeka | |
-| 2 | c | 10 Szukanie informacji ze źródłami | Research | czeka | |
+| 1 | b | 4 Limit AI, harmonogram, raport, alerty | Initiative | gotowe | 9527650 |
+| 1 | c | 12 Zadania testowe | Trials | gotowe | 17c1a59 |
+| 2 | a | 5 Długie zadania | LongTasks | przegląd | 0666754 na etap/a |
+| 2 | a | 6 Sprawdzanie siebie (+ Core/AgentController*) | Checks | przegląd | 3fe596e na etap/a |
+| 2 | b | 8 Narzędzia (+ Hyperglide.Mail dla kalendarza) | Tools | w toku na etap/b | |
+| 2 | c | 10 Szukanie informacji ze źródłami | Research | w toku na etap/c | |
 | 3 | a | 7 Procedury | Procedures | czeka | |
 | 3 | b | 11 Zadania w tle | Background | czeka | |
 | 3 | c | 9 Cele i projekty | Goals | czeka | |
@@ -35,3 +35,8 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 
 ## Do zrobienia po wszystkim (wymaga użytkownika)
 - Zgoda na instalację, próba na żywo wszystkich etapów, cofanie wersji.
+
+## Znalezione po drodze, do zrobienia przez agenta głównego
+- Podwójne pytanie: `confirm` modelu, a zaraz po nim ryzykowny przycisk przy ważnych polach daje dwa pytania (`AgentController.Enqueue` dokłada własne `Confirm`, więc `ActionExecutor.NextActionAsks` nie łączy ich w jedno). W toku razem z przeglądem etapów 5 i 6.
+- `AssistantTool.Question` jest synchroniczne: `care.end` i `care.recycle` mogą wstrzymać interfejs do 3 s przed pytaniem.
+- Części asystenta łączy ze sobą tylko `src/Hyperglide.Assistant/FeatureLinks.cs` (agent główny), np. raport poranny bierze stan komputera z etapu 3.
