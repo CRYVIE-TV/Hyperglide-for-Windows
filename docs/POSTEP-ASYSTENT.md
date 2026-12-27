@@ -17,7 +17,7 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 | Fala | Agent | Etap | Folder | Stan | Commit |
 |---|---|---|---|---|---|
 | 0 | główny | Fundament | – | gotowe | 338065e |
-| 1 | a | 3 Nadzór nad komputerem | Care | przegląd | 7c84f2b na etap/a |
+| 1 | a | 3 Nadzór nad komputerem | Care | gotowe | „The PC is looked after” |
 | 1 | b | 4 Limit AI, harmonogram, raport, alerty | Initiative | przegląd | 3e060e9 na etap/b |
 | 1 | c | 12 Zadania testowe | Trials | przegląd | 45b7585 na etap/c |
 | 2 | a | 5 Długie zadania | LongTasks | czeka | |
