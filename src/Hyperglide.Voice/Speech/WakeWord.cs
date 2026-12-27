@@ -95,6 +95,9 @@ public static partial class SpokenAnswer
     /// <summary>"Jarvis, stop": ends what he does or says, and nothing else.</summary>
     public static bool IsStop(string text) => Stops.Contains(string.Join(' ', Words(text).Where(w => w is not ("sir" or "prosze" or "please"))));
 
+    /// <summary>"Zatrzymaj wszystko": the full stop. It counts before anything else, also as the answer to a question.</summary>
+    public static bool IsHalt(string text) => ControlRequest.Of(WakeWord.After(text, WakeSensitivity.Normal) ?? text)?.Wish == ControlWish.Halt;
+
     /// <summary>The user has nothing more to say: the conversation ends, a task goes on.</summary>
     public static bool IsFarewell(string text) => Farewells.Contains(string.Join(' ', Words(text).Where(w => w is not ("sir" or "prosze" or "please" or "dziekuje" or "dzieki" or "thanks" or "thank" or "you"))));
 

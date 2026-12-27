@@ -74,6 +74,7 @@ internal sealed partial class Hyperglide
         };
         wake.OnCommand = text =>
         {
+            if (SpokenAnswer.IsHalt(text) && !callTalk.IsLocked) { ClearVoice(); Halt(); return; }
             if (AnsweredOnPhone(text)) { ClearVoice(); return; }
             if (panel.HasPendingConfirmation && !askedMeanwhile)
             {
@@ -115,6 +116,7 @@ internal sealed partial class Hyperglide
             Submit(text, InputSource.Voice, wakeTarget);
         };
         wake.OnAwaitingAnswer = panel.SetHearsAnswer;
+        wake.OnHalt = Halt;
         wake.OnAnswer = answer => Answered(answer, 0);
 
         fanout.OnAsking = () =>

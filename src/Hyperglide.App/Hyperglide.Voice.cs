@@ -35,6 +35,7 @@ internal sealed partial class Hyperglide
         speech.OnUtterance = text =>
         {
             if (string.IsNullOrWhiteSpace(text)) return;
+            if (SpokenAnswer.IsHalt(text)) { hideIfEmpty = false; panel.SetLiveTranscript(null); Halt(); return; }
             if (settings.ConfirmByVoice && panel.HasPendingConfirmation && SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl") is { } answer)
             {
                 panel.SetLiveTranscript(null);

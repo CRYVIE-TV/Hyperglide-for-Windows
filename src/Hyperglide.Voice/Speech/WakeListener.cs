@@ -93,6 +93,8 @@ public sealed class WakeListener : IDisposable
     public Action? OnGaveUp { get; set; }
     /// <summary>Yes, no, or null for something else.</summary>
     public Action<bool?>? OnAnswer { get; set; }
+    /// <summary>The full stop, said instead of an answer.</summary>
+    public Action? OnHalt { get; set; }
     /// <summary>Whether an answer is being listened for.</summary>
     public Action<bool>? OnAwaitingAnswer { get; set; }
 
@@ -568,7 +570,8 @@ public sealed class WakeListener : IDisposable
         decoding = true;
         var said = recorder.Snapshot(null)?.Audio;
         var text = await Transcribe("");
-        var answer = SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl");
+        bool halt = SpokenAnswer.IsHalt(text);
+        bool? answer = halt ? false : SpokenAnswer.Of(text, VoiceLanguages.For(settings) == "pl");
         // Anyone may say no. A yes has to be the user's, and what others talk about is no answer at all.
         bool owner = answer == false || said is null || !text.Any(char.IsLetterOrDigit) || await IsOwners(said, answer == true ? VoiceCheck.Approval : VoiceCheck.Command);
         if (said is not null) Array.Clear(said);
@@ -587,7 +590,7 @@ public sealed class WakeListener : IDisposable
         // Said to someone else just as the question came up. Asked once more instead.
         if (answer == true && start - askedAt < SoonestYes) { if (!over) OnAnswer?.Invoke(null); return; }
         if (over) speaker?.Stop();
-        OnAnswer?.Invoke(answer);
+        if (halt && OnHalt is { } stop) stop(); else OnAnswer?.Invoke(answer);
     }
 
     private async Task<string> TranscribeAll(string shown)

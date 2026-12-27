@@ -72,6 +72,8 @@ public class WakeWordTests
         Assert.True(SpokenAnswer.IsHush("Cicho!") && SpokenAnswer.IsHush("Chijo.") && SpokenAnswer.IsHush("Tijo.") && SpokenAnswer.IsHush("Ticho") && SpokenAnswer.IsHush("Shicho.") && SpokenAnswer.IsHush("Chico.") && SpokenAnswer.IsHush("Jarvis, wystarczy"));
         Assert.False(SpokenAnswer.IsHush("Stop.") || SpokenAnswer.IsHush("Ścisz muzykę"));
         Assert.True(SpokenAnswer.IsStop("Stop.") && SpokenAnswer.IsStop("Przestań") && SpokenAnswer.IsStop("Jarvis, przestań proszę"));
+        Assert.True(SpokenAnswer.IsHalt("Zatrzymaj wszystko.") && SpokenAnswer.IsHalt("Dżarwis, stop everything!"));
+        Assert.False(SpokenAnswer.IsHalt("Stop.") || SpokenAnswer.IsHalt("Zatrzymaj muzykę"));
         Assert.False(SpokenAnswer.IsStop("Stop the music") || SpokenAnswer.IsStop("Anuluj spotkanie"));
     }
 }
@@ -96,7 +98,7 @@ public class WakeListenerTests
             Wake = new(Rig.Settings, Rig.Store, Rig.Environment, Speaker, away)
             {
                 IsMicrophoneTaken = () => Taken, OnCalled = () => Log.Add("called"), OnNameAlone = () => Log.Add("alone"), OnCommand = t => Log.Add("> " + t),
-                OnGaveUp = () => Log.Add("gave up"), OnAnswer = a => Log.Add("answer " + (a?.ToString() ?? "?")), OnAwaitingAnswer = on => Log.Add(on ? "asks" : "asked"),
+                OnGaveUp = () => Log.Add("gave up"), OnHalt = () => Log.Add("halt"), OnAnswer = a => Log.Add("answer " + (a?.ToString() ?? "?")), OnAwaitingAnswer = on => Log.Add(on ? "asks" : "asked"),
             };
             Ui.Own(Speaker); Ui.Own(away); Ui.Own(Wake);
         }
@@ -263,6 +265,9 @@ public class WakeListenerTests
         await rig.Say("nie");
         await rig.Listen(1.5);
         Assert.Equal("answer False", b.Log[^1]);
+        await rig.Say("zatrzymaj wszystko"); // Stops everything instead of being asked "yes or no".
+        await rig.Listen(1.5);
+        Assert.Equal("halt", b.Log[^1]);
     });
 
     [Fact]
