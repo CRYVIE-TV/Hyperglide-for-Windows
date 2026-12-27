@@ -15,7 +15,7 @@ internal sealed partial class Hyperglide : ILocalCommandHost
         input = input.Trim();
         if (input.Length == 0) return;
         desk.Say("you", input);
-        if (TakeControlRequest(input, from) || TakeNoticeRequest(input) || TakeCallRequest(input) is not { } left) return;
+        if (TakeControlRequest(input, from) || features?.Take(input, from) == true || TakeNoticeRequest(input) || TakeCallRequest(input) is not { } left) return;
         input = left;
         source = from;
         PerfTrace.Shared.Submitted(from == InputSource.Voice, input.Length);
@@ -60,6 +60,8 @@ internal sealed partial class Hyperglide : ILocalCommandHost
     private void ToAgent(string text, InputSource from)
     {
         if (from == InputSource.Voice) panel.VoiceCommitted(text);
+        // A running task may end; a new one needs the day's limit.
+        if (!agent.Phase.IsBusy && features?.RefusesAi(Assistant.AiPurpose.Task) is { } limit) { promise.Drop(); Tell(limit, "I have reached today's limit, sir.", true); return; }
         if (agent.Phase.IsBusy) actions.Write(LogKind.Asked, text);
         if (agent.Phase.IsBusy) memory.Heard(text); // Joins the running task, which was noted when it started.
         agent.Submit(text, from);

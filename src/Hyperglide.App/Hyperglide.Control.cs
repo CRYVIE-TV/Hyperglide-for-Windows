@@ -37,6 +37,8 @@ internal sealed partial class Hyperglide
         agent.Stop();
         executor.CancelAll();
         promise.Drop();
+        halting.Cancel();
+        features?.Halted();
         if (clips.Status != AstraClipStatus.Idle) CancelClip();
         CancelVoice();
         speaker.Stop();
@@ -65,6 +67,7 @@ internal sealed partial class Hyperglide
     {
         if (!settings.Halted) return;
         settings.Halted = false;
+        halting = new();
         actions.Write(LogKind.Resumed, "");
         Tell(L10n.Tr(interrupted ? "app.resumed_task" : "app.resumed"), "At your service, sir.");
     }

@@ -114,7 +114,7 @@ public sealed partial class AgentController
                     return;
                 }
                 lastScreenFingerprint = ScreenFingerprint.Of(observation);
-                text = TurnMessage.Facts(FactsToTell(conversationTurns == 0)) + TurnMessage.Task(instruction, ScreenText(observation, executor.TakeFeedback(), true), conversationTurns == 0 ? Recall(instruction) : null) + Situation();
+                text = TurnMessage.Facts(FactsToTell(conversationTurns == 0)) + TurnMessage.Context(Context(instruction)) + TurnMessage.Task(instruction, ScreenText(observation, executor.TakeFeedback(), true), conversationTurns == 0 ? Recall(instruction) : null) + Situation();
                 break;
             case Outgoing.Steer:
                 if (pendingSteer is not { } steer) return;
@@ -159,6 +159,7 @@ public sealed partial class AgentController
         }
 
         if (executor.TakeMail() is { } mail) text = TurnMessage.Mail(mail) + text;
+        if (executor.TakeToolAnswers() is { } answers) text = TurnMessage.Tool(answers) + text;
         try { session.Send(text, observation.ScreenshotJpeg, null); }
         catch (Exception e) when (ClassifyError(e) == ModelSessionErrorKind.AccountChanged)
         {
@@ -378,7 +379,7 @@ public sealed partial class AgentController
                 {
                     Enqueue(action);
                     // The model has to see it before anything else makes sense, its `done` included.
-                    if (action is AgentAction.ListMail or AgentAction.ReadMail) (turn.SawLook, turn.ClosedBy) = (true, "look");
+                    if (action is AgentAction.ListMail or AgentAction.ReadMail or AgentAction.Use) (turn.SawLook, turn.ClosedBy) = (true, "look");
                 }
                 break;
             case ParseResult.Prose prose:
@@ -418,7 +419,7 @@ public sealed partial class AgentController
             executor.Enqueue(new AgentAction.Confirm(question.Text));
         // What strangers wrote reaches a model only when the user spoke of it.
         if (action is AgentAction.ListMail or AgentAction.ReadMail && !MailAccount.IsMentioned(words)) executor.Enqueue(new AgentAction.Confirm(L10n.Tr("agent.mail.ask")));
-        if (action.IsMail) turn.LastConfirm = null;
+        if (action.IsMail || action is AgentAction.Use) turn.LastConfirm = null;
         if (action is AgentAction.Confirm confirm) turn.LastConfirm = confirm.Question;
         else if (action.TouchesUI)
         {

@@ -26,6 +26,7 @@
     <ProjectReference Include="..\Hyperglide.Bar\Hyperglide.Bar.csproj" />
     <ProjectReference Include="..\Hyperglide.Settings\Hyperglide.Settings.csproj" />
     <ProjectReference Include="..\Hyperglide.Mail\Hyperglide.Mail.csproj" />
+    <ProjectReference Include="..\Hyperglide.Assistant\Hyperglide.Assistant.csproj" />
     <ProjectReference Include="..\Hyperglide.Phone\Hyperglide.Phone.csproj" />
     <ProjectReference Include="..\Hyperglide.Start\Hyperglide.Start.csproj" />
     <ProjectReference Include="..\Hyperglide.Avatar\Hyperglide.Avatar.csproj" />

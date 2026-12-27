@@ -3,6 +3,7 @@
     <Project Path="src/Hyperglide.Avatar/Hyperglide.Avatar.csproj" />
     <Project Path="src/Hyperglide.Abstractions/Hyperglide.Abstractions.csproj" />
     <Project Path="src/Hyperglide.App/Hyperglide.App.csproj" />
+    <Project Path="src/Hyperglide.Assistant/Hyperglide.Assistant.csproj" />
     <Project Path="src/Hyperglide.Backends/Hyperglide.Backends.csproj" />
     <Project Path="src/Hyperglide.Bar/Hyperglide.Bar.csproj" />
     <Project Path="src/Hyperglide.Commands/Hyperglide.Commands.csproj" />
@@ -18,6 +19,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Hyperglide.Avatar.Tests/Hyperglide.Avatar.Tests.csproj" />
     <Project Path="tests/Hyperglide.Abstractions.Tests/Hyperglide.Abstractions.Tests.csproj" />
+    <Project Path="tests/Hyperglide.Assistant.Tests/Hyperglide.Assistant.Tests.csproj" />
     <Project Path="tests/Hyperglide.Backends.Tests/Hyperglide.Backends.Tests.csproj" />
     <Project Path="tests/Hyperglide.Bar.Tests/Hyperglide.Bar.Tests.csproj" />
     <Project Path="tests/Hyperglide.Commands.Tests/Hyperglide.Commands.Tests.csproj" />

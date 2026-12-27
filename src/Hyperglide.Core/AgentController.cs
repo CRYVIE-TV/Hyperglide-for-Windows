@@ -187,6 +187,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
     public Func<string, string?> Recall { get; set; } = _ => null;
     /// <summary>What the user had him remember for good: told once in a conversation, and again when it has changed.</summary>
     public Func<string?> Facts { get; set; } = () => null;
+    /// <summary>What the assistant's other parts tell the model about a task that begins.</summary>
+    public Func<string, string?> Context { get; set; } = _ => null;
     /// <summary>The model proposes something to remember; whether it is kept is decided there.</summary>
     public Action<AgentAction.Remember>? OnRemember { get; set; }
     private string? toldFacts;
@@ -394,8 +396,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
     {
         // The last moment before the effect, after any wait. Refusing cancels the queue, this action included.
         if (RefuseIfBlocked(action) || StopIfConnectionChanged()) return;
-        if ((action.TouchesUI || action is AgentAction.SendMail) && !runsInstantly) steps.Add(description);
-        if (action.TouchesUI || action.IsMail) OnLog?.Invoke(LogKind.Step, action is AgentAction.Type or AgentAction.Set or AgentAction.Key ? action.UiDescriptionWithoutText() : description);
+        if ((action.TouchesUI || action is AgentAction.SendMail or AgentAction.Use) && !runsInstantly) steps.Add(description);
+        if (action.TouchesUI || action.IsMail || action is AgentAction.Use) OnLog?.Invoke(LogKind.Step, action is AgentAction.Type or AgentAction.Set or AgentAction.Key ? action.UiDescriptionWithoutText() : description);
         ui.AgentActivity(description);
     }
 
@@ -410,7 +412,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
             return;
         }
         instantRunFailed = true;
-        if ((action.TouchesUI || action is AgentAction.SendMail) && !runsInstantly && steps.Count > 0) steps[^1] += " (failed)";
+        if ((action.TouchesUI || action is AgentAction.SendMail or AgentAction.Use) && !runsInstantly && steps.Count > 0) steps[^1] += " (failed)";
         // The executor drops the rest of the batch; the model hears about it through TakeFeedback in the next screen, and this turn's
         // `done` doesn't count.
         if (BatchDrop.FailureDropsRest(action)) batchFailure ??= new(action.ShortDescription(), error);

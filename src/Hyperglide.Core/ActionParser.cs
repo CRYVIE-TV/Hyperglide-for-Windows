@@ -140,6 +140,20 @@ public static partial class ActionParser
                 return open ? Bad(UnterminatedQuoteReason) : fact.Text.Length == 0 || string.IsNullOrEmpty(quote) ? Bad(RememberUsage) : Do(new AgentAction.Remember(fact.Text, quote, replaces));
             }
 
+            case "use":
+            {
+                // A name with a dot; "Use the menu…" is prose.
+                if (c.Peek() is not { Quoted: false } tool || !Regex.IsMatch(tool.Text, @"^[A-Za-z]+\.[A-Za-z_]+$")) return new ParseResult.Prose(line);
+                c.Next();
+                var arguments = new List<string>();
+                while (c.Next() is { } argument)
+                {
+                    if (argument.Unterminated) return Bad(UnterminatedQuoteReason);
+                    arguments.Add(argument.Text);
+                }
+                return Do(new AgentAction.Use(tool.Text.ToLowerInvariant(), arguments.ToValueList()));
+            }
+
             case "mail" or "email" or "e-mail": return ParseMail(first, c, line);
 
             case "confirm" or "ask" or "approve" or "askuser" or "ask_user":

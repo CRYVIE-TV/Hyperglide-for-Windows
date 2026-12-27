@@ -1189,6 +1189,7 @@
  "executor.activity.key": "Press {0}",
  "executor.activity.open": "Open {0}",
  "executor.activity.mail_send": "Prepare an email: {0}",
+ "executor.activity.use": "Use the tool {0}",
  "executor.activity.mail_list": "Look through Jarvis’s mailbox",
  "executor.activity.mail_read": "Read mail {0}",
  "agent.mail.ask": "Nothing you said mentions mail. Read Jarvis’s mailbox and give the messages to the AI model?",

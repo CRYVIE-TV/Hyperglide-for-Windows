@@ -79,7 +79,7 @@ internal sealed class SettingsView : UserControl
     {
         SettingsSection.Ai => new AiSection(context, Center), SettingsSection.Voice => new VoiceSection(context), SettingsSection.Transcription => new TranscriptionSection(context),
         SettingsSection.Commands => new CommandsSection(context), SettingsSection.Shortcuts => new ShortcutsSection(context), SettingsSection.AstraClips => new AstraClipsSection(context, Center),
-        SettingsSection.Behavior => new BehaviorSection(context), SettingsSection.Phone => new PhoneSection(context), SettingsSection.Control => new ControlSection(context), SettingsSection.Permissions => new PermissionsSection(context), _ => new AboutSection(context),
+        SettingsSection.Behavior => new BehaviorSection(context), SettingsSection.Phone => new PhoneSection(context), SettingsSection.Control => new ControlSection(context), SettingsSection.Assistant => new AssistantSection(context), SettingsSection.Permissions => new PermissionsSection(context), _ => new AboutSection(context),
     };
 
     // ---- Shell

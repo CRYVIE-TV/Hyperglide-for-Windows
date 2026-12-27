@@ -1,0 +1,5 @@
+{
+  "assistant.tool.ask": "Użyć narzędzia {0} z: {1}?",
+  "assistant.ai.none": "Żaden model AI nie jest włączony.",
+  "assistant.ai.ended": "AI nie dało odpowiedzi."
+}

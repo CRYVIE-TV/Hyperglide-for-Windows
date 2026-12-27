@@ -120,7 +120,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     public void CancelAll()
     {
         instantTarget = null;
-        owedQuestion = readMail = null;
+        owedQuestion = readMail = toolAnswers = null;
         generation++;
         queue.Clear();
         working = false;
@@ -142,8 +142,11 @@ public sealed partial class ActionExecutor : IActionExecuting
         return items;
     }
 
+    public IToolRunner? Tools { get; set; }
+    private string? toolAnswers;
+    public string? TakeToolAnswers() => Interlocked.Exchange(ref toolAnswers, null);
     public string? TakeMail() => Interlocked.Exchange(ref readMail, null);
-    public void TaskEnded() => (focusBeforeKey, typedLine, readMail) = (null, default, null);
+    public void TaskEnded() => (focusBeforeKey, typedLine, readMail, toolAnswers) = (null, default, null, null);
 
     // ---- Queue
 
@@ -198,7 +201,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         catch (Exception e)
         {
             // Nothing else is expected, but one bad call into another app must not end the worker.
-            var message = WithPartialText(e is FailedException or InputException or LaunchException or MailException ? e.Message : $"{e.GetType().Name}: {e.Message}");
+            var message = WithPartialText(e is FailedException or InputException or LaunchException or MailException or ToolException ? e.Message : $"{e.GetType().Name}: {e.Message}");
             AddFeedback(message);
             if (BatchDrop.FailureDropsRest(action)) DropRest(() => drop.StartFailed(action.ShortDescription(), queue.Select(q => q.Action)));
             Delegate?.ExecutorDidFail(action, message);
@@ -282,6 +285,14 @@ public sealed partial class ActionExecutor : IActionExecuting
                 await AskAsync(ready.Question, cancel);
                 await Mailbox.SendAsync(ready);
                 AddFeedback("the email was sent");
+                break;
+            }
+            case AgentAction.Use use:
+            {
+                Announce(action, action.UiActivityDescription(), cancel);
+                var runner = Tools ?? throw new FailedException("there are no tools");
+                var answer = $"{use.Tool}:\n{await Now(runner.RunAsync(use.Tool, use.Arguments, q => AskAsync(q, cancel), cancel), cancel)}";
+                toolAnswers = toolAnswers is null ? answer : toolAnswers + "\n\n" + answer;
                 break;
             }
             case AgentAction.ListMail list:

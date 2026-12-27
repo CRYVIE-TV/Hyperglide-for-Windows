@@ -44,6 +44,7 @@ public static class ActionDescriptions
             case Done: return "Done";
             case SendMail: return "mail to …"; // Without what is in it.
             case Remember: return "remember …"; // Without what is in it.
+            case Use u: return "use " + u.Tool; // Without what it is used on.
             case ListMail: return "mail list";
             case ReadMail r: return $"mail read {r.Number}";
             default: return "Unknown command";
@@ -102,6 +103,7 @@ public static class ActionDescriptions
             case Confirm c: return L10n.Format(p + "confirm", c.Question.TruncatedForDisplay(60));
             case Done: return L10n.Tr(p + "done");
             case SendMail m: return L10n.Format(p + "mail_send", m.Subject.TruncatedForDisplay(48));
+            case Use u: return L10n.Format(p + "use", u.Tool);
             case ListMail: return L10n.Tr(p + "mail_list");
             case ReadMail r: return L10n.Format(p + "mail_read", r.Number.ToString(CultureInfo.InvariantCulture));
             default: return action.ShortDescription();

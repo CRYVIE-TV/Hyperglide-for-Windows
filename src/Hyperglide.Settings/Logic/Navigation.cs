@@ -10,9 +10,9 @@ internal static class SettingsSections
     public static string Glyph(this SettingsSection s) => s switch
     {
         SettingsSection.Ai => Glyphs.AI, SettingsSection.Voice => Glyphs.Voice, SettingsSection.Transcription => Glyphs.Transcription, SettingsSection.Commands => Glyphs.Commands,
-        SettingsSection.Shortcuts => Glyphs.Shortcuts, SettingsSection.AstraClips => Glyphs.Clip, SettingsSection.Behavior => Glyphs.Behavior, SettingsSection.Phone => Glyphs.Phone, SettingsSection.Control => Glyphs.Shield, SettingsSection.Permissions => Glyphs.Lock, _ => Glyphs.Info,
+        SettingsSection.Shortcuts => Glyphs.Shortcuts, SettingsSection.AstraClips => Glyphs.Clip, SettingsSection.Behavior => Glyphs.Behavior, SettingsSection.Phone => Glyphs.Phone, SettingsSection.Control => Glyphs.Shield, SettingsSection.Permissions => Glyphs.Lock, SettingsSection.Assistant => Glyphs.Bar, _ => Glyphs.Info,
     };
-    /// <summary>Ctrl+1 … Ctrl+9, and Ctrl+0 for the tenth. None for the last one.</summary>
+    /// <summary>Ctrl+1 … Ctrl+9, and Ctrl+0 for the tenth. None for the rest.</summary>
     public static int? ShortcutNumber(this SettingsSection s) => Array.IndexOf(All, s) is < 10 and var at ? (at + 1) % 10 : null;
     public static SettingsSection? ForNumber(int number) => number is >= 0 and <= 9 ? All[(number + 9) % 10] : null;
     public static SettingsSection Stepped(this SettingsSection s, int by) => All[Math.Clamp(Array.IndexOf(All, s) + by, 0, All.Length - 1)];

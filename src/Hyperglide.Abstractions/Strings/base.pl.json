@@ -1189,6 +1189,7 @@
  "executor.activity.key": "Naciśnij {0}",
  "executor.activity.open": "Otwórz {0}",
  "executor.activity.mail_send": "Przygotuj e-mail: {0}",
+ "executor.activity.use": "Użyj narzędzia {0}",
  "executor.activity.mail_list": "Przejrzyj skrzynkę Jarvisa",
  "executor.activity.mail_read": "Przeczytaj wiadomość {0}",
  "agent.mail.ask": "Twoje polecenie nie wspomina o poczcie. Przeczytać skrzynkę Jarvisa i przekazać wiadomości modelowi AI?",

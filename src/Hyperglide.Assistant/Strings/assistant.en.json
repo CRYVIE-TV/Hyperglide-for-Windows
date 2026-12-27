@@ -1,0 +1,5 @@
+{
+  "assistant.tool.ask": "Use the tool {0} with: {1}?",
+  "assistant.ai.none": "No AI model is switched on.",
+  "assistant.ai.ended": "The AI gave no answer."
+}

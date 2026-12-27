@@ -363,7 +363,7 @@ public partial class ViewTests
     });
     [Fact] public void SectionsStepAndHaveTheirNumbers()
     {
-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 0, null], SettingsSections.All.Select(s => s.ShortcutNumber()));
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 0, null, null], SettingsSections.All.Select(s => s.ShortcutNumber()));
         Assert.Equal((SettingsSection?)SettingsSection.Voice, SettingsSections.ForNumber(2));
         Assert.Equal((SettingsSection?)SettingsSection.Permissions, SettingsSections.ForNumber(0)); Assert.Null(SettingsSections.ForNumber(-1)); Assert.Null(SettingsSections.ForNumber(10));
         Assert.Equal(SettingsSection.Ai, SettingsSection.Ai.Stepped(-1));
@@ -668,6 +668,20 @@ public partial class ViewTests
         await Click(v, "onboarding.skip");
         Assert.Equal(OnboardingPage.Ai, v.Page);
         Assert.Contains(L10n.Tr("local_cmd.busy_task"), Texts(v));
+        v.Detach();
+    });
+
+    private sealed class DemoCards(FeatureCard card) : IFeatureCards { public IReadOnlyList<FeatureCard> Cards => [card]; public event Action? Changed; public void Raise() => Changed?.Invoke(); }
+    [Fact] public void ThePartsOfTheAssistantAreDrawnFromTheirCards() => Ui.Run(async b =>
+    {
+        string text = "x"; int deleted = 0;
+        var card = new FeatureCard("demo", "Demo", "What it does", [new FeatureRow.Info("i", "State", "fine"), new FeatureRow.Toggle("t", "Switch", null, () => true, _ => { }),
+            new FeatureRow.Choice("c", "Pick", null, ["a", "b"], () => 1, _ => { }), new FeatureRow.Edit("e", "Text", null, () => text, t => text = t, true), new FeatureRow.Entry("n", "Entry", "of today", [new("del", "Delete", () => deleted++, true)])]);
+        var v = new SettingsView(b.Services with { Features = new DemoCards(card) }); v.Select(SettingsSection.Assistant); await Ui.Settle(); Lay(v);
+        Assert.Contains("What it does", Texts(v)); Assert.Contains("fine", Texts(v)); Assert.Contains("of today", Texts(v));
+        Get<TextBox>(v, "demo.e").Text = "new"; await Ui.Settle(); Assert.Equal("x", text);
+        await Click(v, "demo.e.save"); Assert.Equal("new", text);
+        await Click(v, "demo.n.del"); Assert.Equal(1, deleted);
         v.Detach();
     });
 }

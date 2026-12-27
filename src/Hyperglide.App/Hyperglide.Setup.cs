@@ -30,7 +30,7 @@ internal sealed partial class Hyperglide : IModelStartState
 
     // ---- Configurations
 
-    private ModelLaunchConfig? LaunchConfig(AgentSettings s) => ClaudeCLI.MakeLaunchConfig(s, SystemPrompt.Build(s.CustomInstructions, s.JarvisMode, Elevation.OperatesAdministratorWindows));
+    private ModelLaunchConfig? LaunchConfig(AgentSettings s) => ClaudeCLI.MakeLaunchConfig(s, SystemPrompt.Build(s.CustomInstructions, s.JarvisMode, Elevation.OperatesAdministratorWindows, features?.Prompt));
     private ModelLaunchConfig? ClaudeLaunchConfig() => LaunchConfig(models.AgentSettings());
 
     internal static HTTPModelConfig? ForAgent(HTTPModelConfig? config) => config is null ? null : config with { ExampleUser = SystemPrompt.ExampleUser, ExampleReply = SystemPrompt.ExampleReply };
@@ -38,7 +38,7 @@ internal sealed partial class Hyperglide : IModelStartState
     /// <summary>A new conversation takes the selected model; a running task keeps the server, key and model it began with.</summary>
     private HTTPModelConfig? SessionConfig()
     {
-        var prompt = SystemPrompt.Build(settings.CustomInstructions, settings.AnswersAsJarvis, Elevation.OperatesAdministratorWindows);
+        var prompt = SystemPrompt.Build(settings.CustomInstructions, settings.AnswersAsJarvis, Elevation.OperatesAdministratorWindows, features?.Prompt);
         return pin.Config(settings.ApiPreset()?.Id, () => ForAgent(AiModels.Config(settings, settings.Model, "", prompt)),
             () => ForAgent(models.RequestConfig(settings.Model, prompt)), keys, session.IsLaunchingAPI, agent.Phase.IsBusy);
     }

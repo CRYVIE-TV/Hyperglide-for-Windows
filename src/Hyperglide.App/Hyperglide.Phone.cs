@@ -66,7 +66,7 @@ internal sealed partial class Hyperglide
         calls.Log = AppLog.Write;
         calls.Listen();
         agent.OnInstruction = () => callTalk.IsOn ? TurnMessage.OnThePhone : desk.IsTalking ? TurnMessage.ReadAloud : null;
-        agent.TakesOrders = () => !callTalk.IsOn; // There a risky step needs the call code.
+        agent.TakesOrders = () => !callTalk.IsOn && !startsForFeature; // There a risky step needs the call code.
         fanout.IsOnCall = () => callTalk.IsOn;
         away.Away += () => { isDark = true; SphereLooks(); };
         away.Returned += () => { isDark = false; SphereLooks(); };
@@ -100,6 +100,7 @@ internal sealed partial class Hyperglide
     {
         alerts.Tick();
         desk.Tick(alerts.IsAway);
+        features?.Tick();
         // Not in the middle of a conversation: the other model would not know what was said.
         if (!agent.Phase.IsBusy && DateTimeOffset.Now - lastTaskEnd > TimeSpan.FromMinutes(2)) fallback.Return();
         HoldDisplay();
@@ -221,6 +222,7 @@ internal sealed partial class Hyperglide
         if (taskBegan is null && !promise.IsGiven) return;
         bool isLong = taskBegan is { } b && DateTimeOffset.Now - b >= LongTask, stopped = taskStopped, noAnswer = unanswered;
         failed |= noAnswer;
+        if (taskBegan is not null) features?.TaskEnded(stopped ? Assistant.TaskEnd.Stopped : failed ? Assistant.TaskEnd.Failed : Assistant.TaskEnd.Done);
         (taskBegan, taskStopped, unanswered) = (null, false, false);
         var what = ShortTask;
         var (title, story) = failed ? (L10n.Tr("phone.alert.failed.title"), L10n.Format("phone.alert.failed.story", what)) : (L10n.Tr("phone.alert.done.title"), L10n.Format("phone.alert.done.story", what));

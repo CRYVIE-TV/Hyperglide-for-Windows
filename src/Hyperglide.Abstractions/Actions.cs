@@ -101,13 +101,16 @@ public abstract record AgentAction
     /// <summary>A lasting fact about the user, for the memory. Quote: the user's own words it rests on. Replaces: the entry it changes.</summary>
     public sealed record Remember(string Fact, string Quote, string? Replaces) : AgentAction;
 
+    /// <summary>A named tool of the assistant, e.g. files.find.</summary>
+    public sealed record Use(string Tool, ValueList<string> Arguments) : AgentAction;
+
     /// <summary>Handled by the agent loop, never reaches the input layer.</summary>
     public bool IsControl => this is Look or Done or Remember;
     public bool TouchesUI => this is Click or Move or Drag or Scroll or Type or Set or Key or Open;
     public bool IsMail => this is SendMail or ListMail or ReadMail;
     public EffectKind EffectKind => this switch
     {
-        _ when TouchesUI || IsMail => EffectKind.Effect,
+        _ when TouchesUI || IsMail || this is Use => EffectKind.Effect,
         Wait or Done or ClearAnnotations or Remember => EffectKind.Control,
         Look or Say or Annotate => EffectKind.Guidance,
         Confirm => EffectKind.Effect,

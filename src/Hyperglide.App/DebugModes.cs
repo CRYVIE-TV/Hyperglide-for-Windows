@@ -161,6 +161,7 @@ internal static class DebugModes
         public Task DrainAsync() => inner?.DrainAsync() ?? Task.CompletedTask;
         public void CancelAll() => inner?.CancelAll();
         public IReadOnlyList<string> TakeFeedback() => inner?.TakeFeedback() ?? [];
+        public string? TakeToolAnswers() => inner?.TakeToolAnswers();
         public string? TakeMail() => inner?.TakeMail();
         public void TaskEnded() => inner?.TaskEnded();
         // The executor's description hides what it types into protected fields.

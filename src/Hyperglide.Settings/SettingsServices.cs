@@ -32,6 +32,8 @@ public sealed record SettingsServices(AppSettings Settings, ISecretStore Secrets
     public INoticeApps? Notices { get; init; }
     /// <summary>The full stop, the log, the memory and the copies. Null: their page is empty.</summary>
     public ControlOptions? Control { get; init; }
+    /// <summary>The parts of the assistant. Null: their page is empty.</summary>
+    public IFeatureCards? Features { get; init; }
     /// <summary>What the app's own parts keep outside AppSettings. Null: those rows aren't shown.</summary>
     public BarOptions? Bar { get; init; }
 }

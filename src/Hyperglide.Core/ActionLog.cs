@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 namespace Hyperglide.Core;
 
-public enum LogKind { Asked, Step, Question, Approved, Declined, Ordered, Failed, Done, TaskFailed, Stopped, Command, Phone, Notice, Memory, Copy, Halted, Resumed, Refused }
+public enum LogKind { Asked, Step, Question, Approved, Declined, Ordered, Failed, Done, TaskFailed, Stopped, Command, Phone, Notice, Memory, Copy, Halted, Resumed, Refused, Tool, Care, Schedule, Report, LongTask, Check, Procedure, Background, Goal, Trial, Improvement, Limit }
 
 /// <summary>All Jarvis did, for the user to look up: what was asked for, every step, every question and its answer. Never typed text, and nothing said near a secret.
 /// One file a day, each line encrypted by itself, so that a line written is never written again. No AI model gets it. UI thread.</summary>
@@ -16,6 +16,8 @@ public sealed class ActionLog(string folder, Func<byte[], byte[]> protect, Func<
 
     public sealed record Entry(DateTimeOffset At, LogKind Kind, string Text);
     public event Action? Changed;
+    /// <summary>After an entry was made, with its text as it stands there.</summary>
+    public Action<LogKind, string>? OnWritten { get; set; }
 
     public void Write(LogKind kind, string text)
     {
@@ -35,6 +37,7 @@ public sealed class ActionLog(string folder, Func<byte[], byte[]> protect, Func<
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Changed?.Invoke();
+        OnWritten?.Invoke(kind, text);
     }
 
     /// <summary>The newest first.</summary>

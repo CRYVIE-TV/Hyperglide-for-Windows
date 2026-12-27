@@ -65,6 +65,8 @@ public interface IActionExecuting
     IReadOnlyList<string> TakeFeedback();
     /// <summary>What was read in the mailbox since the last time: foreign text, for the model's next message only.</summary>
     string? TakeMail() => null;
+    /// <summary>What tools gave back since the last time: foreign text, for the model's next message only.</summary>
+    string? TakeToolAnswers() => null;
     void TaskEnded() { }
     int? OpenedAppPid => null;
     bool IsIdle => false;

@@ -97,7 +97,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         fanout = new AgentUIFanout(panel, speaker, () => clips.IsRecording || studio.IsActive
             || (settings.JarvisMode && speech.IsListening && !manualVoiceStarting && !ptt.IsListeningOrStarting ? speech.IsMidUtterance : IsVoiceActive), () => settings.JarvisMode)
         {
-            OnAsked = text => { actions.Write(LogKind.Asked, text); memory!.Heard(text); NoteTask(text); }, OnReplied = text => { memory!.Said(text); promise.Said(text); desk.Say("jarvis", text); },
+            OnAsked = text => { actions.Write(LogKind.Asked, text); memory!.Heard(text); NoteTask(text); features?.TaskBegan(text); }, OnReplied = text => { memory!.Said(text); promise.Said(text); desk.Say("jarvis", text); },
             OnTaskStarted = TaskStarted, OnNeedsAISetup = AISetupRequired,
             OnConnectionChanged = () => { interrupted = false; KeepOwed(); promise.Drop(); overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
         };
@@ -116,7 +116,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             () => new HTTPModelSession(SessionConfig, null, efforts) { OnDataRetentionRefusal = settings.HandleDataRetentionRefusal },
             () => settings.ApiPreset()?.Backend == ModelBackend.OpenCode,
             () => new OpenCodeSession(() => { try { return SessionConfig(); } catch (Exception e) when (e is APIKeyAccessException or HTTPModelSessionException) { return null; } }));
-        agent = new AgentController(session, perception, executor, fanout, models.AgentSettings, LaunchConfig)
+        agent = new AgentController(new MeteredSession(session, turn => NoteAiUse(Assistant.AiPurpose.Task, turn)), perception, executor, fanout, models.AgentSettings, LaunchConfig)
         {
             FrontmostAppId = () => ForegroundTracker.FrontApp is { } front && front.Pid != Environment.ProcessId ? front.AppId : null,
             FrontmostIsSelf = () => tracker.OwnWindowInFront,
@@ -131,7 +131,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 _ => ModelSessionErrorKind.Other,
             },
             OnPhaseChange = PhaseChanged,
-            Recall = text => memory!.Recall(text), Facts = facts.ForModel, OnRemember = r => TellNote(notes.Take(r.Fact, r.Quote, r.Replaces)), OnLog = actions.Write, Interfaces = interfaces,
+            Recall = text => memory!.Recall(text), Facts = facts.ForModel, Context = text => features?.ForTask(text), OnRemember = r => TellNote(notes.Take(r.Fact, r.Quote, r.Replaces)), OnLog = actions.Write, Interfaces = interfaces,
         };
         fallback = new(settings, models)
         {
@@ -177,13 +177,14 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         calls = new PhoneCalls(settings, secrets, text => TelephoneSpeech.MakeAsync(jarvis, text));
         mailbox = new Mailbox(settings, secrets, address => ProgramStart.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true })?.Dispose());
         executor.Mail = mailbox;
+        MakeFeatures();
         shortcuts = new ShortcutCenter(settings, hotKeys);
         var loginItem = new LoginItem();
         var services = new SettingsServices(settings, secrets, models, shortcuts, voiceModels, microphone, new ElevatingPermissions(Quit), loginItem)
         {
             ShowOnboarding = () => onboarding!.Show(),
             Owner = owner, Jarvis = jarvis, TestJarvis = () => speaker.Preview(L10n.Tr("voice.jarvis.greeting")),
-            ForgetConversations = () => { memory.Forget(); copies.Erase(Path.Combine("Memory", "conversations.bin")); }, Control = Control, Interfaces = interfaces, Phone = phone, Calls = calls, Mail = mailbox, Notices = noticeReader,
+            ForgetConversations = () => { memory.Forget(); copies.Erase(Path.Combine("Memory", "conversations.bin")); }, Control = Control, Features = features, Interfaces = interfaces, Phone = phone, Calls = calls, Mail = mailbox, Notices = noticeReader,
             Bar = new(() => barPreferences.HybridBar, on => barPreferences.HybridBar = on, () => studio.ShowBarInCapture, on => studio.ShowBarInCapture = on,
                 () => commands.Shelf.ShownInCapture, on => commands.Shelf.ShownInCapture = on, () => barPreferences.Animations, on => barPreferences.Animations = on),
         };
@@ -223,6 +224,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         WireActivity();
         WireSphere();
         WireShortcuts();
+        WireFeatures();
         settings.PropertyChanged += SettingChanged;
         keys.Changed += KeysChanged;
         CodexAccountTracker.Shared.Changed += CodexChanged;
@@ -256,7 +258,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         // One part that fails to close must not keep the others open: above all the microphone, the hooks and the CLIs.
         Action[] steps =
         [
-            settings.Flush, () => alertTimer?.Stop(), () => noticeTimer?.Stop(), CloseSphere, () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, mailbox.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
+            settings.Flush, () => alertTimer?.Stop(), () => features?.Dispose(), () => noticeTimer?.Stop(), CloseSphere, () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, mailbox.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
             clips.Dispose, speaker.Dispose, jarvis.Dispose, hotKeys.Dispose, activity.Dispose, executor.CancelAll, agent.Stop, commands.Dispose, session.Shutdown,
             shelfClaude.Dispose, perception.Dispose, speech.Dispose, wake.Dispose, owner.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
             tray.Dispose, overlay.Dispose, panel.Dispose, http.Dispose, settings.Flush,

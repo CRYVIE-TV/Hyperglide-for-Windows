@@ -78,7 +78,7 @@ public interface IOverlayPresenting
 
 // ---- Command bar
 
-public enum SettingsSection { Ai, Voice, Transcription, Commands, Shortcuts, AstraClips, Behavior, Phone, Control, Permissions, About }
+public enum SettingsSection { Ai, Voice, Transcription, Commands, Shortcuts, AstraClips, Behavior, Phone, Control, Permissions, Assistant, About }
 
 /// <summary>Where the AI settings open. ProviderId only with Provider.</summary>
 public enum SettingsAITargetKind { Overview, Catalog, Connections, Provider }
