@@ -99,13 +99,13 @@ The interface is in English and Polish. Most built-in local command phrases are 
 
 ## Getting started
 
-**[Download the latest installer](https://github.com/CRYVIE-TV/hyperglide-For-Windows/releases/latest)** for Windows 11 (x64), then follow the steps below. This page describes the current source, which can be ahead of the installer; the [changelog](CHANGELOG.md) lists what isn't released yet.
+**[Download the latest installer](https://github.com/CRYVIE-TV/Hyperglide-for-Windows/releases/latest)** for Windows 11 (x64), then follow the steps below. This page describes the current source, which can be ahead of the installer; the [changelog](CHANGELOG.md) lists what isn't released yet.
 
 To build it yourself instead, you need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and PowerShell 7.
 
 ```powershell
-git clone https://github.com/CRYVIE-TV/hyperglide-For-Windows.git
-cd hyperglide-For-Windows
+git clone https://github.com/CRYVIE-TV/Hyperglide-for-Windows.git
+cd Hyperglide-for-Windows
 pwsh packaging/build.ps1
 ```
 
@@ -173,7 +173,7 @@ The rules of the port are in [docs/PORTING.md](docs/PORTING.md). Some tests open
 
 - **Discord:** `cryvie`
 - **Email:** [cryvie@outlook.com](mailto:cryvie@outlook.com)
-- **Bugs and ideas:** [open an issue](https://github.com/CRYVIE-TV/hyperglide-For-Windows/issues)
+- **Bugs and ideas:** [open an issue](https://github.com/CRYVIE-TV/Hyperglide-for-Windows/issues)
 
 ## Credits and license
 

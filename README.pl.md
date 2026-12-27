@@ -95,13 +95,13 @@ Interfejs jest po polsku i po angielsku.
 
 ## Start
 
-**[Pobierz najnowszy instalator](https://github.com/CRYVIE-TV/hyperglide-For-Windows/releases/latest)** dla Windows 11 (x64) i wykonaj kroki poniżej. Ta strona opisuje obecny kod, który może być nowszy niż instalator. Czego jeszcze nie wydano, podaje [lista zmian](CHANGELOG.md) (po angielsku).
+**[Pobierz najnowszy instalator](https://github.com/CRYVIE-TV/Hyperglide-for-Windows/releases/latest)** dla Windows 11 (x64) i wykonaj kroki poniżej. Ta strona opisuje obecny kod, który może być nowszy niż instalator. Czego jeszcze nie wydano, podaje [lista zmian](CHANGELOG.md) (po angielsku).
 
 Jeśli wolisz zbudować program samodzielnie, potrzebujesz [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0) i PowerShell 7.
 
 ```powershell
-git clone https://github.com/CRYVIE-TV/hyperglide-For-Windows.git
-cd hyperglide-For-Windows
+git clone https://github.com/CRYVIE-TV/Hyperglide-for-Windows.git
+cd Hyperglide-for-Windows
 pwsh packaging/build.ps1
 ```
 
@@ -147,7 +147,7 @@ Informacje dla programistów są w [angielskim README](README.md#development).
 
 - **Discord:** `cryvie`
 - **E-mail:** [cryvie@outlook.com](mailto:cryvie@outlook.com)
-- **Błędy i pomysły:** [zgłoszenia na GitHubie](https://github.com/CRYVIE-TV/hyperglide-For-Windows/issues)
+- **Błędy i pomysły:** [zgłoszenia na GitHubie](https://github.com/CRYVIE-TV/Hyperglide-for-Windows/issues)
 
 ## Licencja
 
