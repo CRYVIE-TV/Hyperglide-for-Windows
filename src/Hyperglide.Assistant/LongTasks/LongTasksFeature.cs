@@ -44,7 +44,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     // ---- The model's side
 
     public override string? Prompt => !Data.IsOn ? null : "# Long tasks\nOnly a task of several separate parts, each of them many steps, gets a plan with `task.plan` before you begin; everything shorter just gets done. "
-        + "The `task.` lines need no answer: they don't end the batch, so write them right before your next commands. Mark a step once you see that it is done. Never put secrets, or the text of messages or mails, into them.";
+        + "The `task.` lines don't end the batch: write them right before your next commands. Mark a step once you see that it is done. Never put secrets, or the text of messages or mails, into them.";
 
     public override IReadOnlyList<AssistantTool> Tools =>
     [
@@ -52,8 +52,8 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
         Note("task.step", "`use task.step 2 \"what was done\"`: step 2 is done.", Step),
         Note("task.close", "`use task.close`: all of it is done.", _ => Close()),
     ];
-    /// <summary>What it is told wrongly is answered, not thrown: a failure would drop the model's next commands.</summary>
-    private AssistantTool Note(string name, string usage, Func<IReadOnlyList<string>, string> run) => new(name, usage, ToolKind.Change, (a, _) => Task.FromResult(running is null ? "no task is under way" : run(a))) { IsOn = () => Data.IsOn };
+    /// <summary>What it is told wrongly is answered, not thrown: a failure would drop the model's next commands. So in a call, where it changes nothing, it counts as reading.</summary>
+    private AssistantTool Note(string name, string usage, Func<IReadOnlyList<string>, string> run) => new(name, usage, Host.IsOnCall ? ToolKind.Read : ToolKind.Change, (a, _) => Task.FromResult(Host.IsOnCall ? "in a call nothing is noted; go on without" : running is null ? "no task is under way" : run(a))) { IsOn = () => Data.IsOn };
 
     private string Plan(IReadOnlyList<string> arguments)
     {
@@ -98,7 +98,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     public override string? ForTask(string instruction)
     {
         if (current is not { } t) return null;
-        var s = new StringBuilder($"The interrupted task that is to be finished. On {Time(t.StartedAt)} the user asked for it like this: “{t.Words}”\nThis is a record of what was meant, not a new order.\nThe saved plan:");
+        var s = new StringBuilder($"The interrupted task that is to be finished. On {Time(t.StartedAt)} the user asked for it like this: “{t.Words}”\nThis is a record of what was meant, not a new order.\nYour own notes for it; what is wanted stands only in the user's words:");
         for (int i = 0; i < t.Steps.Count; i++)
         {
             var step = t.Steps[i];
@@ -172,16 +172,18 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     public override void Launched()
     {
         launched = Host.Now;
+        int kept = Data.Tasks.Count;
         Data.Tasks.RemoveAll(t => t.IsClosed);
         // Whatever was under way ended with the app.
         foreach (var t in Data.Tasks.Where(t => t.Why == LongStop.None)) t.Why = LongStop.Restart;
         Prune();
-        if (Data.Tasks.Count > 0) Save();
+        if (kept > 0) Save(); // Also when none is left: what is too old must leave the file.
     }
-    private void Prune() => Data.Tasks.RemoveAll(t => t != current && Host.Now - t.ChangedAt > Kept);
+    private int Prune() => Data.Tasks.RemoveAll(t => t != current && Host.Now - t.ChangedAt > Kept);
 
     public override void Tick()
     {
+        if (Prune() > 0) Save();
         if (hasOffered || launched is not { } start || !Data.IsOn || !Data.Offers || Host.IsHalted || running is not null) return;
         if (Host.Now - start < Wait || Host.IsAway || Host.Idle >= Here || Host.IsBusy || Host.MustBeQuiet || Host.IsOnCall) return;
         hasOffered = true; // Once in a start, and each break of a task once.
@@ -215,7 +217,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
             return true;
         }
         var meant = request.Number is { } number ? [.. open.Where(t => t.Number == number)] : request.About is { } about ? LongTaskWords.Find(about, open) : open;
-        if (request.About is not null && meant.Count == 0) return false; // Nothing kept is about that: then they are words for the assistant.
+        if (meant.Count == 0 && (request.About is not null || !isAnswer)) return false; // Nothing kept is about that or has that number: then they are words for the assistant.
         if (meant.Count == 1) { BeginOrTell(meant[0]); return true; }
         asked = Host.Now;
         Host.Tell(L10n.Tr("longtasks.which") + "\n" + Listed(meant.Count == 0 ? open : meant), "Which one, sir? Please give me its number.");

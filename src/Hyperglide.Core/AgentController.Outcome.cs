@@ -28,6 +28,8 @@ public sealed partial class AgentController
     /// <summary>Pointing and scrolling leave everything as it was.</summary>
     private static bool ChangesScreen(AgentAction action) => action.TouchesUI && action is not (AgentAction.Move or AgentAction.Scroll);
 
+    private bool IsChange(AgentAction action) => ChangesScreen(action) || action is AgentAction.SendMail || action is AgentAction.Use { Tool: var tool } && !IsNote(tool) && !OnlyReads(tool);
+
     private void NoteWork(AgentAction action)
     {
         var kind = action switch

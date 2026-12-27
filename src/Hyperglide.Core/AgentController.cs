@@ -34,7 +34,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
 
     // ---- Task state
 
-    private sealed record Failure(string Command, string Error);
+    /// <param name="IsChange">The step was to change something: without it the task may not be done.</param>
+    private sealed record Failure(string Command, string Error, bool IsChange = true);
 
     private int generation;
     private int stepCount;
@@ -201,6 +202,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
     }
     /// <summary>A tool that only notes something: its line doesn't end the batch, for nothing depends on its answer.</summary>
     public Func<string, bool> IsNote { get; set; } = _ => false;
+    /// <summary>A tool that changes nothing: when it fails, the answer is all there is to the task.</summary>
+    public Func<string, bool> OnlyReads { get; set; } = _ => false;
     /// <summary>For the log of all actions.</summary>
     public Action<LogKind, string>? OnLog { get; set; }
     /// <summary>What controls turned out to do. Null: nothing is learned.</summary>
@@ -328,7 +331,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         DropSayPreview();
         executor.CancelAll();
         executor.IsPaused = true;
-        batchFailure = drainedFailure = null;
+        batchFailure = drainedFailure = badStep = null; // What failed may be what the user does now.
         InterruptLiveTurn();
         // A steer waiting for its interrupted turn goes out on resume instead, with a fresh look.
         steerAwaitsInterruptedResult = false;
@@ -418,7 +421,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         if ((action.TouchesUI || action is AgentAction.SendMail or AgentAction.Use) && !runsInstantly && steps.Count > 0) steps[^1] += " (failed)";
         // The executor drops the rest of the batch; the model hears about it through TakeFeedback in the next screen, and this turn's
         // `done` doesn't count.
-        if (BatchDrop.FailureDropsRest(action)) batchFailure ??= new(action.ShortDescription(), error);
+        if (BatchDrop.FailureDropsRest(action)) batchFailure ??= new(action.ShortDescription(), error, IsChange(action));
         var what = action.UiDescriptionWithoutText();
         ui.AgentActivity(L10n.Format("agent.activity.failed", what.Length == 0 ? "" : what[..1].ToLowerInvariant() + what[1..], error));
     }
@@ -582,7 +585,9 @@ public sealed partial class AgentController : IActionExecutorDelegate
         if (!lastTaskHitStepLimit) { words.Clear(); steps.Clear(); orders.Clear(); }
         else if (TakesOrders?.Invoke() == false) orders.Clear(); // Whoever begins this one can't use up what was ordered for that.
         words.Add(instruction);
+        int before = orders.Count;
         NoteOrders(instruction);
+        earlierOrders = Math.Min(before, orders.Count);
         (handoff, switching) = (Handoff.None, null);
         taskConnection = current.Connection;
         if (ShownIsForeignTo(current.Connection))
@@ -644,6 +649,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
     private void ForgetEarlierTask()
     {
         if (words.Count > 1) words.RemoveRange(0, words.Count - 1);
+        orders.RemoveRange(0, Math.Min(earlierOrders, orders.Count));
+        earlierOrders = 0;
         steps.Clear();
     }
 
@@ -889,6 +896,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         }
         stepCount = formatRetries = 0;
         ResetProgressTracking();
+        (lookedAgain, badStep) = (false, null); // Other words, another result to be seen.
         words.Add(instruction);
         NoteOrders(instruction);
         if (handoff != Handoff.None)

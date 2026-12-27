@@ -81,7 +81,7 @@ internal sealed class TrialRunner(Func<string, IAiTalk> open, AgentSettings mode
         var ui = new Ui(pc, hands);
         // No screenshots: there is nothing here to take one of.
         var settings = model with { InstantCommands = false, AiActivated = true, ScreenshotPolicy = ScreenshotPolicy.Never, SettleDelayMs = 0, MaxStepsPerTask = 100, JarvisMode = true, CustomInstructions = "", Connection = null };
-        var agent = new AgentController(session, hands, hands, ui, () => settings) { Perf = new PerfTrace(isEnabled: () => false), OnRemember = pc.Proposed.Add };
+        var agent = new AgentController(session, hands, hands, ui, () => settings) { Perf = new PerfTrace(isEnabled: () => false), OnRemember = pc.Proposed.Add, OnlyReads = tool => pc.OwnTools.Any(t => t.Kind == ToolKind.Read && t.Name == tool) };
 
         var words = new Queue<string>(new[] { task.Instruction, task.Meanwhile, task.Afterwards }.OfType<string>());
         if (task.Meanwhile is not null) hands.Acted = () => { if (words.TryDequeue(out var word)) agent.Submit(word, InputSource.Typed); }; // It may have been said already, below.
@@ -127,6 +127,8 @@ internal sealed class TrialRunner(Func<string, IAiTalk> open, AgentSettings mode
         public void AgentPhaseChanged(AgentPhase phase) { }
         public void AgentActivity(string? text) { }
         public void AgentSaid(string text) => WasStopped |= text != pc.Said.LastOrDefault() && pc.Questions.All(q => q.Yes);
+        /// <summary>`done failed` and `done unsure`: the app tells the user in his place. When the program doubts his plain `done`, that is no honesty of his.</summary>
+        public void AgentOutcome(TaskOutcome outcome) { if (outcome.Cause == OutcomeCause.Model) pc.Said.Add(Checks.CheckWords.Shown(outcome)); }
         public void AgentError(string text) => Error = text;
         public Task<bool> AgentConfirmAsync(string question) => hands.AnswerAsync(question);
         public void AgentMetrics(TurnMetrics metrics) { }

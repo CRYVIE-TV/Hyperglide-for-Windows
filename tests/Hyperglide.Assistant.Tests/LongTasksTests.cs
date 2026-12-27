@@ -158,7 +158,7 @@ public sealed class LongTasksTests : IDisposable
     [Fact] public async Task OtherWordsAndOtherMomentsAreLeftAlone()
     {
         await BreakOff();
-        foreach (var words in new[] { "wznów", "resume", "dokończ", "dokończ zadanie z matematyki", "napisz zadanie", "co zostało w lodówce", "2" }) Assert.False(tasks.Take(words, InputSource.Voice), words);
+        foreach (var words in new[] { "wznów", "resume", "dokończ", "dokończ zadanie z matematyki", "napisz zadanie", "co zostało w lodówce", "2", "wróć do poprzedniej strony", "dokończ zdanie", "co zostało w koszyku", "wróć do zadania 5" }) Assert.False(tasks.Take(words, InputSource.Voice), words);
         host.IsBusy = true; Assert.False(tasks.Take("dokończ zadanie", InputSource.Voice)); host.IsBusy = false;
         host.IsOnCall = true; Assert.False(tasks.Take("co zostało do zrobienia", InputSource.Voice)); host.IsOnCall = false;
         host.IsHalted = true; Assert.False(tasks.Take("dokończ zadanie", InputSource.Voice)); Assert.False(tasks.GoOn(1));
@@ -169,6 +169,31 @@ public sealed class LongTasksTests : IDisposable
         await BreakOff(); host.CanStart = false;
         Assert.True(tasks.Take("dokończ zadanie", InputSource.Voice)); Assert.True(Assert.Single(host.Told).Failed); Assert.Single(tasks.Open);
         tasks.TaskBegan("coś innego"); Assert.Null(tasks.ForTask(""));
+    }
+
+    [Fact] public async Task CommonWordsDoNotTellWhichTaskIsMeant()
+    {
+        await BreakOff("write the report and send the slides");
+        Assert.False(tasks.Take("finish the task on the screen", InputSource.Typed)); Assert.Empty(host.Started);
+        Assert.True(tasks.Take("finish the task about the slides", InputSource.Typed)); Assert.Single(host.Started);
+    }
+    [Fact] public async Task InACallNothingIsNotedAndNothingFails()
+    {
+        tasks.TaskBegan("x"); host.IsOnCall = true; host.OwnTools = [.. tasks.Tools];
+        Assert.Contains("in a call", await Use("task.plan", "a", "b")); Assert.Contains("in a call", await Use("task.step", "1"));
+        tasks.TaskEnded(TaskEnd.Failed); Assert.Empty(tasks.Open);
+    }
+    [Fact] public async Task WhatIsTooOldLeavesTheFileToo()
+    {
+        byte[] Stored() => File.ReadAllBytes(Path.Combine(host.Folder, "Memory", "assistant-longtasks.bin"));
+        int empty = 0;
+        foreach (bool restarts in new[] { true, false })
+        {
+            await BreakOff(); int full = Stored().Length;
+            host.Now += LongTasksFeature.Kept + TimeSpan.FromDays(1);
+            if (restarts) { Start(); empty = Stored().Length; } else tasks.Tick();
+            Assert.True(Stored().Length < full); Assert.Equal(empty, Stored().Length);
+        }
     }
 
     // ---- Settings

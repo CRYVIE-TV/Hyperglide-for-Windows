@@ -9,6 +9,8 @@ public sealed partial class AgentController
     private readonly List<string> words = [], steps = [];
     /// <summary>Whom the user told to write to, for one message each. Only from the user's words, never from a screen, a page or a mail.</summary>
     private readonly List<SendOrder> orders = [];
+    /// <summary>How many of them, the first ones, are from before the task's newest instruction.</summary>
+    private int earlierOrders;
     /// <summary>False: what is said now needs an approval of its own for sending (a call, where anybody may be on the line).</summary>
     public Func<bool>? TakesOrders { get; set; }
     private void NoteOrders(string instruction)

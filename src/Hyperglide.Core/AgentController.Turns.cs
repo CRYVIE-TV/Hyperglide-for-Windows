@@ -232,6 +232,8 @@ public sealed partial class AgentController
         /// <summary>The text of a `confirm` that is the latest command touching the UI: it stands in for the risk gate's question about the
         /// next command when it names the same step (RiskGate.Covers).</summary>
         public string? LastConfirm;
+        /// <summary>A `confirm` that waits for the next line, the step it is about: only with that at hand can the two questions become one.</summary>
+        public AgentAction.Confirm? Held;
         /// <summary>`done` or `look` ended the batch: later lines are not run (`look` means "show me first").</summary>
         public string? ClosedBy;
         public int IgnoredAfterEnd;
@@ -306,7 +308,7 @@ public sealed partial class AgentController
     private void ShowOpenSay(string delta)
     {
         openSay.Text += delta;
-        if (!openSay.IsShown && (turn.ClosedBy is not null || turn.Halted || batchFailure is not null || !executor.IsIdle)) return;
+        if (!openSay.IsShown && (turn.ClosedBy is not null || turn.Halted || batchFailure is not null || turn.Held is not null || !executor.IsIdle)) return;
         if (string.IsNullOrWhiteSpace(openSay.Text)) return;
         openSay.IsShown = saidEarly = true;
         ui.AgentSaying(openSay.Text);
@@ -382,7 +384,7 @@ public sealed partial class AgentController
                 {
                     turn.HadValidOutput = true; // A command, just not one that can run: no format reminder.
                     turn.Invalid.Add($"could not run '{action.ShortDescription()}': {problem}");
-                    Halt(action.ShortDescription(), problem);
+                    Halt(action.ShortDescription(), problem, IsChange(action));
                 }
                 else
                 {
@@ -408,10 +410,19 @@ public sealed partial class AgentController
     }
 
     /// <summary>Stops running the rest of the turn's lines and refuses its `done`.</summary>
-    private void Halt(string command, string error)
+    private void Halt(string command, string error, bool isChange = true)
     {
         turn.Halted = true;
-        batchFailure ??= new(command, error);
+        turn.Held = null; // Its step will not run.
+        batchFailure ??= new(command, error, isChange);
+    }
+
+    /// <summary>Lets the `confirm` that waited be asked, or left to the action that comes right after it (ActionExecutor).</summary>
+    private void ReleaseConfirm()
+    {
+        if (turn.Held is not { } held) return;
+        turn.Held = null;
+        executor.Enqueue(held);
     }
 
     private void Enqueue(AgentAction action)
@@ -419,22 +430,32 @@ public sealed partial class AgentController
         turn.HadValidOutput = true;
         if (batchFailure is not null)
         {
+            ReleaseConfirm();
             // A command failed: the executor drops this one and reports it with the rest of the batch.
             executor.Enqueue(action);
             return;
         }
         turn.FirstActionMs ??= MillisecondsSince(turn.SentAt);
+        if (action is AgentAction.Confirm asks)
+        {
+            ReleaseConfirm();
+            (turn.Held, turn.LastConfirm) = (asks, asks.Question);
+            return;
+        }
         NoteWork(action);
         turn.SawOther |= action.IsMail || action is AgentAction.Use { Tool: var named } && !IsNote(named);
         // The prompt asks for `confirm` right before anything outward-facing or destructive; when the model left it out, or its confirm names
         // something else, ask the user anyway.
         if (RiskGate.Assess(action, screenForGate, turn.OpenedApp) is { } question && !(turn.LastConfirm is { } said && RiskGate.Covers(said, question)))
-            executor.Enqueue(new AgentAction.Confirm(question.Text));
+        {
+            if (turn.Held is { } own && RiskGate.IsSameStep(own.Question, question)) turn.Held = new(own.Question + "\n" + question.Text);
+            else { ReleaseConfirm(); executor.Enqueue(new AgentAction.Confirm(question.Text)); }
+        }
+        if (action is not AgentAction.Use { Tool: var noted } || !IsNote(noted)) ReleaseConfirm();
         // What strangers wrote reaches a model only when the user spoke of it.
         if (action is AgentAction.ListMail or AgentAction.ReadMail && !MailAccount.IsMentioned(words)) executor.Enqueue(new AgentAction.Confirm(L10n.Tr("agent.mail.ask")));
         if (action.IsMail || action is AgentAction.Use { Tool: var tool } && !IsNote(tool)) turn.LastConfirm = null;
-        if (action is AgentAction.Confirm confirm) turn.LastConfirm = confirm.Question;
-        else if (action.TouchesUI)
+        if (action.TouchesUI)
         {
             turn.SawUIAction = true;
             turn.UIActions.Add(action);
@@ -478,6 +499,7 @@ public sealed partial class AgentController
         {
             int tailGeneration = generation;
             Process(parser.FinishStream());
+            if (generation == tailGeneration) ReleaseConfirm();
             if (generation != tailGeneration)
             {
                 // A blocked action: its stop took this turn for one still running and counted it as interrupted. This is its result: nothing
@@ -527,8 +549,8 @@ public sealed partial class AgentController
         // A line that could not be read is a step that never ran: the task isn't done without it.
         if (finished.Claim is { Outcome: OutcomeKind.Done }) failure ??= finished.Lost;
         drainedFailure = null;
-        if (failure is not null) badStep = failure;
-        else if (finished.SawOther || finished.UIActions.Any(ChangesScreen)) badStep = null;
+        if (failure is { IsChange: true }) badStep = failure;
+        else if (failure is null && (finished.SawOther || finished.UIActions.Any(ChangesScreen))) badStep = null;
         if (failure is null && finished.SawUIAction)
         {
             consecutiveFailedTurns = 0;

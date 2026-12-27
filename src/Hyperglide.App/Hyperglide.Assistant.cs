@@ -26,6 +26,7 @@ internal sealed partial class Hyperglide
     private void WireFeatures()
     {
         agent.IsNote = Assistant.LongTasks.LongTasksFeature.IsNote;
+        agent.OnlyReads = tool => executor.Tools is Toolbox box && box.All.Any(t => t.Kind == ToolKind.Read && t.Name == tool);
         agent.OpenWork = () => features?.Get<Assistant.LongTasks.LongTasksFeature>().StillOpen();
         if (features is null) return;
         FeatureLinks.Connect(features);

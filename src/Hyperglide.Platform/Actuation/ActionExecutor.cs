@@ -346,8 +346,9 @@ public sealed partial class ActionExecutor : IActionExecuting
         if (next is null) return false;
         if (next is AgentAction.SendMail) return true;
         if (settings.ConfirmEveryChange && next.IsExternalChange()) return true;
-        if (RiskGate.Question(next, resolver.LastObservation, null) is not null) return true;
-        return next is AgentAction.Key key && access.Front is var front && key.Combos.Any(c => RiskGate.RiskyShortcut(c, front?.AppId, front?.Name) is not null);
+        var front = access.Front; // An app opened in this batch isn't the one the model saw.
+        if (RiskGate.Question(next, resolver.LastObservation, null) is not null || front?.Name is { Length: > 0 } app && RiskGate.Question(next, resolver.LastObservation, app) is not null) return true;
+        return next is AgentAction.Key key && key.Combos.Any(c => RiskGate.RiskyShortcut(c, front?.AppId, front?.Name) is not null);
     }
 
     private bool ShouldConfirm(AgentAction action, bool isRisky) => ConsentGuard.ShouldConfirm(action, isRisky, settings.ConfirmEveryChange);

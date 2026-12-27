@@ -39,6 +39,15 @@ public sealed class ToolCommandTests
         await l.Task("finish the interrupted task");
         Assert.False(l.Agent.ExecutorHasOrder());
     });
+    [Fact] public void InANewConversationAnOldOrderIsOver() => AgentLoop.Run(async l =>
+    {
+        l.Settings = l.Settings with { MaxStepsPerTask = 0 };
+        await l.Task("napisz Ani, że się spóźnię"); await l.Finish("look");
+        l.Settings = l.Settings with { Model = "another" }; // As after a quarter of an hour: the next task begins a new conversation.
+        await l.Task("napisz Bartkowi, że ok"); Assert.Equal(1, l.Session.Restarts);
+        IActionExecutorDelegate d = l.Agent;
+        Assert.False(d.ExecutorHasOrder(["Ania"])); Assert.True(d.ExecutorHasOrder(["Bartek"]));
+    });
     [Fact] public void TypeWithATargetIsNotTypedAsItStands()
     {
         Assert.Contains("set #5", Assert.IsType<ParseResult.Invalid>(Parse("type #5 \"hello\"")).Reason.Replace("#7", "#5"));

@@ -142,13 +142,32 @@ public sealed class OutcomeTests
         await l.Task(); l.Agent.Stop(); Assert.Equal(OutcomeKind.Stopped, seen.Kind);
         l.Agent.Stop(); Assert.Null(l.Agent.LastOutcome); // Nothing ran.
     });
-    [Fact] public void ANewInstructionMeanwhileGetsNoSecondLook() => Run(async l =>
+    [Fact] public void WhatANewInstructionAskedForIsSeenToo() => Run(async l =>
     {
         await l.Task(); await l.Step("click #3\ndone");
         l.Agent.Submit("and that too", InputSource.Typed); l.Session.End(MockSession.Interrupted);
         await UiThread.Until(() => l.Session.Last.Contains("and that too"));
-        await l.End("click #4\ndone");
-        Assert.Equal(3, l.Agent.LastOutcome!.Turns);
+        Assert.Contains(AgentLoop.LookFirst, await l.Step("click #4\ndone"));
+        await l.End(); Assert.Equal(4, l.Agent.LastOutcome!.Turns);
+    });
+    [Fact] public void AnOldFailureDoesNotSpoilWhatHasNothingToDoWithIt() => Run(async l =>
+    {
+        await l.Task(); l.Exec.FailNext = "#3 is covered"; await l.Step("click #3\nlook");
+        l.Agent.Submit("never mind, what time is it?", InputSource.Typed); l.Session.End(MockSession.Interrupted);
+        await UiThread.Until(() => l.Session.Last.Contains("never mind"));
+        await l.End("say \"Five, sir.\"\ndone"); Assert.Equal(Good, End(l));
+        await l.Task(); l.Exec.FailNext = "#3 is covered"; await l.Step("click #3\nlook"); // The user does it by hand.
+        int sent = l.Sent; l.Agent.UserTookOver(); l.Session.End(MockSession.Interrupted); l.Agent.UserResumed(); await l.UntilSent(sent + 1);
+        await l.End(); Assert.Equal(Good, End(l));
+        await l.Task(); l.Exec.FailNext = "nothing to scroll"; await l.Step("scroll down 3\nlook"); await l.End("say \"Five, sir.\"\ndone"); Assert.Equal(Good, End(l));
+    });
+    [Theory, InlineData("pc.disk", true), InlineData("files.trash", false)] public void AToolThatOnlyReadsMayFailAndTheAnswerStands(string tool, bool stands) => Run(async l =>
+    {
+        l.Agent.OnlyReads = t => t == "pc.disk";
+        await l.Task("ile mam miejsca?"); l.Session.Begin($"use {tool}\n");
+        l.Agent.ExecutorDidFail(new Use(tool, []), "no answer"); int sent = l.Sent; l.Session.End(); await l.UntilSent(sent + 1);
+        await l.End("say \"I could not find out, sir.\"\ndone");
+        Assert.Equal(stands ? Good : (OutcomeKind.Unsure, OutcomeCause.StepFailed), End(l));
     });
     [Fact] public void ThePromptTeachesTheThreeEndings()
     {

@@ -59,7 +59,9 @@ internal static partial class LongTaskWords
         var found = tasks.Select(t => (Task: t, Hits: said.Count(w => Words(Fold(t.Words + " " + string.Join(' ', t.Steps.Select(s => s.Text)))).Any(o => IsSame(w, o))))).Where(f => f.Hits * 2 >= said.Count).ToList();
         return found.Count == 0 ? [] : [.. found.Where(f => f.Hits == found.Max(x => x.Hits)).Select(f => f.Task)];
     }
-    private static List<string> Words(string folded) => [.. folded.Split(' ').Where(w => w.Length >= 3).Distinct()];
+    private static List<string> Words(string folded) => [.. folded.Split(' ').Where(w => w.Length >= 3).Except(Common)];
+    /// <summary>They stand in every task and say nothing about which one is meant.</summary>
+    private static readonly string[] Common = ["the", "and", "for", "with", "from", "that", "this", "into", "then", "all", "dla", "oraz", "nad", "pod", "przy", "jest", "tym", "tego", "ten", "potem", "ktore", "ktory", "wszystkie"];
     /// <summary>Endings change: "o raporcie" is the "raport".</summary>
     private static bool IsSame(string a, string b)
     {
