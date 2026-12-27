@@ -214,6 +214,8 @@ public sealed partial class AgentController
         /// <summary>Text deltas arrived for the current message (so its full copy must not run again).</summary>
         public bool DeltasInMessage;
         public bool SawDone, SawLook, WantScreenshot, SawUIAction;
+        /// <summary>A tool that only notes something ran (IsNote): the task goes on, also without another command.</summary>
+        public bool SawNote;
         /// <summary>Any command or prose (anything but invalid lines).</summary>
         public bool HadValidOutput;
         public readonly List<string> Invalid = [];
@@ -379,7 +381,8 @@ public sealed partial class AgentController
                 {
                     Enqueue(action);
                     // The model has to see it before anything else makes sense, its `done` included.
-                    if (action is AgentAction.ListMail or AgentAction.ReadMail or AgentAction.Use) (turn.SawLook, turn.ClosedBy) = (true, "look");
+                    if (action is AgentAction.Use { Tool: var tool } && IsNote(tool)) turn.SawNote = true;
+                    else if (action is AgentAction.ListMail or AgentAction.ReadMail or AgentAction.Use) (turn.SawLook, turn.ClosedBy) = (true, "look");
                 }
                 break;
             case ParseResult.Prose prose:
@@ -419,7 +422,7 @@ public sealed partial class AgentController
             executor.Enqueue(new AgentAction.Confirm(question.Text));
         // What strangers wrote reaches a model only when the user spoke of it.
         if (action is AgentAction.ListMail or AgentAction.ReadMail && !MailAccount.IsMentioned(words)) executor.Enqueue(new AgentAction.Confirm(L10n.Tr("agent.mail.ask")));
-        if (action.IsMail || action is AgentAction.Use) turn.LastConfirm = null;
+        if (action.IsMail || action is AgentAction.Use { Tool: var tool } && !IsNote(tool)) turn.LastConfirm = null;
         if (action is AgentAction.Confirm confirm) turn.LastConfirm = confirm.Question;
         else if (action.TouchesUI)
         {
@@ -525,7 +528,7 @@ public sealed partial class AgentController
         }
         List<string> problems = [.. finished.Invalid, .. SkippedLineNotes(finished, failure)];
         bool onlyInvalid = finished.Invalid.Count > 0 && !finished.HadValidOutput;
-        if (!((failure is not null && !onlyInvalid) || finished.SawUIAction || finished.SawLook || (onlyInvalid && formatRetries < 1)))
+        if (!((failure is not null && !onlyInvalid) || finished.SawUIAction || finished.SawLook || finished.SawNote || (onlyInvalid && formatRetries < 1)))
         {
             if (onlyInvalid) ui.AgentSaid(L10n.Tr("agent.error.invalid_commands"));
             FinishTask(); // Only say, annotations or prose: the model answered.

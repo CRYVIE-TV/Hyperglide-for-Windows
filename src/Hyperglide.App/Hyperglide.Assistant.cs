@@ -23,7 +23,11 @@ internal sealed partial class Hyperglide
         executor.Tools = host.Tools;
         actions.OnWritten = features.Logged;
     }
-    private void WireFeatures() => features?.Launched();
+    private void WireFeatures()
+    {
+        agent.IsNote = Assistant.LongTasks.LongTasksFeature.IsNote;
+        features?.Launched();
+    }
 
     private void NoteAiUse(AiPurpose purpose, TurnResult turn) =>
         features?.AiUsed(new(purpose, DateTimeOffset.Now, turn.InputTokens is null && turn.CacheReadTokens is null ? null : (turn.InputTokens ?? 0) + (turn.CacheReadTokens ?? 0) + (turn.CacheCreationTokens ?? 0), turn.OutputTokens, turn.CostUSD));

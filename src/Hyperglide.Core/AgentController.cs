@@ -200,6 +200,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
         toldFacts = known;
         return gone ? "Nothing any more: forget what stood here before." : known;
     }
+    /// <summary>A tool that only notes something: its line doesn't end the batch, for nothing depends on its answer.</summary>
+    public Func<string, bool> IsNote { get; set; } = _ => false;
     /// <summary>For the log of all actions.</summary>
     public Action<LogKind, string>? OnLog { get; set; }
     /// <summary>What controls turned out to do. Null: nothing is learned.</summary>
@@ -574,6 +576,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         lastUnsent = null;
         // "Keep going" after the step limit is still the task before, also for another model that has to finish it.
         if (!lastTaskHitStepLimit) { words.Clear(); steps.Clear(); orders.Clear(); }
+        else if (TakesOrders?.Invoke() == false) orders.Clear(); // Whoever begins this one can't use up what was ordered for that.
         words.Add(instruction);
         NoteOrders(instruction);
         (handoff, switching) = (Handoff.None, null);
