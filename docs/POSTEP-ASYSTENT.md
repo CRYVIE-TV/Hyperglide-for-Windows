@@ -50,6 +50,6 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 - Zainstalowane 2026-12-27 10:34 jako e52009f (kopia danych: `%LOCALAPPDATA%\Hyperglide-backup-2026-12-27-etapy`).
 - Próba na żywo, część 1 (zatrzymanie i wznowienie głosem, pamięć, „tak” po wyniku z tła): potwierdzona przez użytkownika 2026-12-27.
 - Część 2: użytkownik zgłosił tylko punkt 9 (restart w trakcie zadania): zadanie bez planu przepadało. Naprawione w kodzie, zainstalowane 2026-12-27 jako 74383cb (kopia danych: `Hyperglide-backup-2026-12-27-restart`; `-Previous` wraca teraz do e52009f), punkt 9 powtórzony i potwierdzony przez użytkownika (przerwane 14:25, dokończone 14:26).
-- Podwójne pytanie przy zamykaniu bez zapisu: poprawione w kodzie (`Core/DiscardConsent.cs`), zainstalowane 2026-12-27 jako 55fe2b0 (kopia danych: `Hyperglide-backup-2026-12-27-pytanie`), czeka na próbę w Notatniku.
+- Podwójne pytanie przy zamykaniu bez zapisu: poprawione w kodzie (`Core/DiscardConsent.cs`), zainstalowane 2026-12-27 jako 55fe2b0 (kopia danych: `Hyperglide-backup-2026-12-27-pytanie`), próba w Notatniku potwierdzona przez użytkownika.
 - Cofnięcie wersji sprawdzone 2026-12-27: `-Previous` do e52009f (14:28) i powrót do obecnej; ustawienia i pamięć bez zmian. Kopia danych: `Hyperglide-backup-2026-12-27-cofanie`.
 - Zostało: raport rano (28 grudnia po 8:00), a do decyzji użytkownika kalendarz Google.
