@@ -80,13 +80,14 @@ internal static class RiskTerms
         // EN
         ["buy"], ["purchase"], ["pay"], ["place", "order"], ["place", "your", "order"], ["order", "now"],
         ["checkout"], ["check", "out"], ["proceed", "to", "checkout"], ["transfer"],
+        ["finalize", "order"], ["finalize", "purchase"], ["finalize", "payment"], ["finalise", "order"], ["finalise", "purchase"], ["finalise", "payment"],
         ["complete", "purchase"], ["complete", "order"], ["confirm", "order"], ["confirm", "payment"],
         ["confirm", "purchase"], ["submit", "order"], ["submit", "payment"], ["authorize", "payment"],
         ["authorise", "payment"], ["send", "payment"], ["send", "money"], ["subscribe"], ["donate"],
         // PL
         ["kup"], ["kupic"], ["kupuje"], ["kupuj"], ["zaplac"], ["zaplacic"], ["place"], ["plac"],
         ["oplac"], ["oplacic"], ["zamow"], ["zamowic"], ["zamawiam"], ["zloz", "zamowienie"],
-        ["zakoncz", "zakup"], ["dokoncz", "zakup"], ["sfinalizuj"], ["zrealizuj", "zamowienie"],
+        ["zakoncz", "zakup"], ["dokoncz", "zakup"], ["sfinalizuj"], ["finalizuj"], ["zrealizuj", "zamowienie"],
         ["przejdz", "do", "kasy"], ["do", "kasy"], ["przejdz", "do", "platnosci"],
         ["przelej"], ["przelac"], ["wykonaj", "przelew"], ["zrob", "przelew"],
         ["wyslij", "przelew"], ["wyslij", "pieniadze"], ["autoryzuj", "platnosc"],
@@ -112,10 +113,10 @@ internal static class RiskTerms
         ["wipe"], ["destroy"], ["purge"], ["permanently", "delete"], ["factory", "reset"],
         ["clear", "all"], ["cancel", "subscription"], ["revoke"], ["terminate"],
         ["empty", "recycle"], ["move", "to", "recycle"], ["recycle"], ["reset", "this", "pc"], ["reset", "pc"],
-        ["log", "off"], ["sign", "off"], ["shut", "down"], ["restart"], ["end", "task"], ["don", "t", "save"], ["close", "without", "saving"],
+        ["empty", "all"], ["empty", "album"], ["empty", "now"], ["log", "off"], ["sign", "off"], ["shut", "down"], ["restart"], ["end", "task"], ["don", "t", "save"], ["close", "without", "saving"],
         // PL
         ["usun"], ["usunac"], ["skasuj"], ["skasowac"], ["wykasuj"], ["wymaz"], ["wyczysc"],
-        ["odrzuc"], ["odrzucic"], ["porzuc"], ["oproznij", "kosz"], ["wyczysc", "kosz"],
+        ["odrzuc"], ["odrzucic"], ["porzuc"], ["oproznij"], ["wyczysc", "kosz"],
         ["przenies", "do", "kosza"], ["wrzuc", "do", "kosza"], ["do", "kosza"],
         ["odinstaluj"], ["odinstalowac"], ["wyloguj"], ["wylogowac"],
         ["zresetuj"], ["przywroc", "ustawienia", "fabryczne"], ["dezaktywuj", "konto"],

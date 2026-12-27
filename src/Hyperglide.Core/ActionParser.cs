@@ -83,6 +83,8 @@ public static partial class ActionParser
             case "type" or "write" or "input" or "enter_text" or "typetext":
             {
                 if (LooksLikeSentence(first, c, line)) return new ParseResult.Prose(line);
+                // It would be typed as it stands, number and all.
+                if (Regex.IsMatch(line, @"^\W*\w+:?\s+#\d+[:,]?\s+""")) return Bad("type has no target: write set #7 \"hello\", or click #7 first and then type \"hello\"");
                 bool open = c.Peek() is { Quoted: true, Unterminated: true };
                 if (c.TypedText() is not { Length: > 0 } text) return Bad("type needs text: type \"hello\"");
                 return open ? Bad(UnterminatedQuoteReason) : Do(new AgentAction.Type(text));
