@@ -436,11 +436,14 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
     /// again after the description collapses. Display only, never an instruction.</summary>
     public void ShowClipResult(string text, bool autoShown) => ShowResult(text, BarOutcome.Described, autoShown);
 
+    /// <summary>Something was shown that the user may answer to; right before it stands there.</summary>
+    public event Action? Told;
     public void ShowLocalMessage(string text, bool isError = false)
     {
         ClearVoiceTranscribing();
         // A successful Hide or Start must not bring the dismissed bar back.
         if (text.Length == 0 || !(IsVisible || isError) || HasPendingConfirmation) return;
+        Told?.Invoke();
         if (Model.Phase.IsBusy) AgentActivity(text);
         else if (isError) { Show(); AgentError(text); }
         else ShowResult(text, BarOutcome.Local, false);
@@ -463,6 +466,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
     /// <summary>What Jarvis has just noted about the user. It stays until the next task, or until the bar goes.</summary>
     public void ShowMemoryNote(string text, Action undo)
     {
+        Told?.Invoke();
         Model.SetMemoryNote(text, undo);
         if (Model.Phase.IsBusy) return; // Shown when the task has ended.
         bool wasVisible = IsVisible;
@@ -634,6 +638,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         // A newer question declines the pending one and inherits its focus state.
         bool wasKey = confirming is not null ? wasKeyBeforeConfirm : IsVisible && IsFocused;
         ResolveConfirmation(false, restoreFocus: false);
+        Told?.Invoke();
         var token = Guid.NewGuid();
         var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         confirming = answer;

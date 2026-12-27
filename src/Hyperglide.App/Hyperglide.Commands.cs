@@ -59,6 +59,7 @@ internal sealed partial class Hyperglide : ILocalCommandHost
 
     private void ToAgent(string text, InputSource from)
     {
+        if (!startsForFeature) featureTask = null;
         if (from == InputSource.Voice) panel.VoiceCommitted(text);
         // A running task may end; a new one needs the day's limit.
         if (!agent.Phase.IsBusy && features?.RefusesAi(Assistant.AiPurpose.Task) is { } limit) { promise.Drop(); Tell(limit, "I have reached today's limit, sir.", true); return; }

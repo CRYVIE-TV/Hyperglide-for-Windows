@@ -34,9 +34,9 @@ internal sealed class FakeHost : IAssistantHost, IDisposable
     public Func<string, string, string> Ai = (_, _) => throw new AiException("no AI in this test");
     public readonly List<(string System, string Text, AiPurpose Purpose)> AiAsked = [];
 
-    public void Tell(string shown, string? aloud, bool failed) => Told.Add((shown, aloud, failed));
+    public void Tell(string shown, string? aloud, bool failed) { Features?.Told(); Told.Add((shown, aloud, failed)); }
     public void Alert(string key, string title, string body, string spoken, bool call) => Alerts.Add((key, title, body, spoken, call));
-    public Task<bool> ConfirmAsync(string question) { Asked.Add(question); return Task.FromResult(!IsHalted && !IsBusy && Answer(question)); }
+    public Task<bool> ConfirmAsync(string question) { Features?.Told(); Asked.Add(question); return Task.FromResult(!IsHalted && !IsBusy && Answer(question)); }
     /// <summary>The app tells the features of the task before StartTask comes back.</summary>
     public Action<string>? OnStart;
     public bool StartTask(string instruction) { if (!CanStart || IsHalted || IsBusy) return false; Started.Add(instruction); OnStart?.Invoke(instruction); return true; }

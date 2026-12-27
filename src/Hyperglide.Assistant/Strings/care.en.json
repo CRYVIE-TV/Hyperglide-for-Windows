@@ -10,7 +10,7 @@
   "care.finding.HeavyCpu": "{0} has kept the processor busy for a long time ({1}% now).",
   "care.finding.HeavyMemory": "Memory is almost full, and {0} takes {1}% of it.",
   "care.finding.RestartNeeded": "Windows is waiting for a restart to finish its updates.",
-  "care.sum.drive": "Drive {0}: {1} free of {2}.",
+  "care.sum.drive": "Drive {0} {1} free of {2}.",
   "care.sum.trend": "At this pace it will be full in about {0} days.",
   "care.sum.gpu": "Graphics card: {0} °C.",
   "care.sum.windows": "Windows updates waiting: {0}.",

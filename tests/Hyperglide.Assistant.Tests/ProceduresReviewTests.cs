@@ -31,6 +31,14 @@ public sealed class ProceduresReviewTests : IDisposable
         rig.Invoice(); Assert.True(rig.Say("zrób procedurę faktura"));
         Assert.False(rig.Say(said)); Assert.Empty(Host.Started);
     }
+    [Theory] [InlineData("tak")] [InlineData("Dobrze.")] [InlineData("yes")]
+    public void AYesIsNoValueForABlank(string said)
+    {
+        rig.Invoice(); Assert.True(rig.Say("zrób procedurę faktura"));
+        int told = Host.Told.Count;
+        Assert.True(rig.Say(said)); Assert.Empty(Host.Started); Assert.Equal(told + 1, Host.Told.Count);
+        Assert.True(rig.Say("Nowak")); Assert.Contains("Nowak", Assert.Single(Host.Started));
+    }
     [Theory] [InlineData("napisz do {osoba}")] [InlineData("zrób mi {co}")] [InlineData("send to {who}")] [InlineData("Jarvis, raport")]
     public async Task WordsThatWouldTakeEveryOtherSentenceAreRefused(string words) =>
         await Assert.ThrowsAsync<ToolException>(() => rig.Use("procedure.propose", "coś", words, "zrób to"));

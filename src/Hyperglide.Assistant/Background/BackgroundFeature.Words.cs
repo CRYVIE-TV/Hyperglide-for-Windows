@@ -123,10 +123,8 @@ public sealed partial class BackgroundFeature
             if (Host.IsBusy) { Cannot(); return; }
             if (r.Proposal is not { } words || asks && !await Host.ConfirmAsync(L10n.Format("background.proposal.ask", words))) return;
             if (disposed || Host.IsHalted || Host.IsOnCall || Data.Results.FindIndex(x => x.Id == r.Id && x.Proposal == words) < 0) return;
-            bool began;
-            (isProposal, accepted) = (true, (words, r.Number));
-            try { began = Host.StartTask(words); } finally { isProposal = false; }
-            if (!began) { Cannot(); return; }
+            accepted = (words, r.Number);
+            if (!Host.StartTask(words)) { accepted = null; Cannot(); return; }
             if (Data.Results.FindIndex(x => x.Id == r.Id) is >= 0 and var at) Data.Results[at] = Data.Results[at] with { Proposal = null };
             Host.Log(LogKind.Background, L10n.Format("background.log.accepted", ConversationMemory.WithoutSecrets(r.Words)));
             Save();
@@ -140,7 +138,7 @@ public sealed partial class BackgroundFeature
 
     public override string? Prompt => !Data.IsOn ? null : """
         # Background
-        When the user wants something done in the background, or it is a longer piece of reading, comparing or drafting that needs no screen, hand it over with job.start and say that the result will come. A job sees neither the screen nor this conversation: write in it all it needs. It only reads; you do the changing. Then end the task or go on with the rest of it.
+        When the user wants something done in the background, or it is a longer piece of comparing or drafting that needs no screen, hand it over with job.start (a mere question to the internet: research.ask) and say that the result will come. A job sees neither the screen nor this conversation: write in it all it needs. It only reads; you do the changing. Then end the task or go on with the rest of it.
         """;
 
     private IReadOnlyList<AssistantTool>? tools;

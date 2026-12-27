@@ -74,6 +74,9 @@ Ruch myszą lub pisanie wstrzymuje zadanie. Skróty globalne zmienisz w ustawien
 ## Prywatność
 
 - Gdy zlecasz zadanie, tekst okna i ewentualny zrzut ekranu trafiają do wybranego AI.
+- Trafia tam też to, co Jarvis przeczyta narzędziami: pliki (domyślnie włączone, można wyłączyć), a gdy je włączysz, także kalendarz i połączone usługi. Zadania w tle i z harmonogramu czytają tylko to, o czym mówią ich słowa, a cotygodniowy przegląd wysyła cel, którego dotyczy.
+- Szukanie w internecie wysyła słowa zapytania do Wikipedii i Mwmbl albo do Brave lub własnego SearXNG, jeśli je wybierzesz, a czytane strony widzą Twój adres internetowy.
+- Cele, procedury, harmonogram, plany i wyniki są zaszyfrowane na tym komputerze. Są też w codziennych kopiach, a przy odinstalowaniu można usunąć wszystko.
 - Głos jest rozpoznawany na tym komputerze.
 - Klucze API są w Menedżerze poświadczeń Windows, reszta w `%LOCALAPPDATA%\Hyperglide`.
 - Dziennik błędów nie zapisuje poleceń ani treści ekranu.

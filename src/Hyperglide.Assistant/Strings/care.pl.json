@@ -10,7 +10,7 @@
   "care.finding.HeavyCpu": "{0} od dłuższego czasu obciąża procesor (teraz {1}%).",
   "care.finding.HeavyMemory": "Pamięć jest prawie pełna, a {0} zajmuje {1}% całości.",
   "care.finding.RestartNeeded": "Windows czeka na ponowne uruchomienie, żeby dokończyć aktualizacje.",
-  "care.sum.drive": "Dysk {0}: {1} wolnego z {2}.",
+  "care.sum.drive": "Dysk {0} {1} wolnego z {2}.",
   "care.sum.trend": "W tym tempie zapełni się za około {0} dni.",
   "care.sum.gpu": "Karta graficzna: {0} °C.",
   "care.sum.windows": "Oczekujące aktualizacje Windows: {0}.",

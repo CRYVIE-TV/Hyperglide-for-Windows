@@ -13,7 +13,9 @@ internal sealed partial class Hyperglide
 {
     private Features? features;
     private CancellationTokenSource halting = new();
-    /// <summary>Words a feature hands over: never an order to send a message without a question.</summary>
+    /// <summary>The words a feature handed over: never an order to send a message without a question. They stay until the user says something:
+    /// an instant command that failed comes back with them as a task a moment later.</summary>
+    private string? featureTask;
     private bool startsForFeature;
 
     private void MakeFeatures()
@@ -26,6 +28,7 @@ internal sealed partial class Hyperglide
     }
     private void WireFeatures()
     {
+        panel.Told += () => features?.Told();
         agent.IsNote = Assistant.LongTasks.LongTasksFeature.IsNote;
         agent.OnlyReads = tool => executor.Tools is Toolbox box && box.All.Any(t => t.Kind == ToolKind.Read && t.Name == tool);
         agent.OpenWork = () => features?.Get<Assistant.LongTasks.LongTasksFeature>().StillOpen();
@@ -86,7 +89,7 @@ internal sealed partial class Hyperglide
         public bool StartTask(string instruction)
         {
             if (IsHalted || IsBusy || app.callTalk.IsOn || app.Refusal is not null || app.features?.RefusesAi(AiPurpose.Task) is not null) return false;
-            app.startsForFeature = true;
+            (app.startsForFeature, app.featureTask) = (true, instruction);
             try { app.ToAgent(instruction, InputSource.Typed); }
             finally { app.startsForFeature = false; }
             return app.agent.Phase.IsBusy;

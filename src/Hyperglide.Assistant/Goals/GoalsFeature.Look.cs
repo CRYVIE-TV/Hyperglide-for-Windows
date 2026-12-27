@@ -131,7 +131,7 @@ public sealed partial class GoalsFeature
         }
         turns.Tell(text, aloud);
         // In the middle of a task a "yes" is for the task; the question waits on the card.
-        if (made is not null && !Host.IsBusy) told = Host.Now;
+        if (made is not null && !Host.IsBusy) { told = Host.Now; turns.Asked(); }
     }
     private string Line(Goal g)
     {

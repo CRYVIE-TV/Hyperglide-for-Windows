@@ -64,6 +64,6 @@
   "procedures.card.add.detail": "Write it yourself.",
   "procedures.card.add.button": "Add",
   "procedures.card.text": "Text of the procedure",
-  "procedures.card.text.detail": "One step a line, in plain words. {client} is a blank I fill in from what you say. Separate several ways to call it with semicolons.",
+  "procedures.card.text.detail": "One step a line, in plain words. {client} is a blank Jarvis fills in from what you say. Separate several ways to call it with semicolons.",
   "procedures.card.template": "Name: \nWords: \nSteps:\n1. \nAsk before: \nIt worked when: "
 }

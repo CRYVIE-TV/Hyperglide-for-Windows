@@ -236,7 +236,7 @@ public sealed partial class ResearchFeature : AssistantFeature
     // ---- Telling
 
     /// <summary>In a call only what was asked in one. Otherwise not into a task, a film or a talk: it waits.</summary>
-    private bool MayTell(bool fromCall) => !Host.IsHalted && (Host.IsOnCall ? fromCall : !Host.IsBusy && (Host.IsAway || !Host.MustBeQuiet));
+    private bool MayTell(bool fromCall) => !Host.IsHalted && (Host.IsOnCall ? fromCall : !Host.IsBusy && (Host.IsAway || !Host.MustBeQuiet && HasTurn()));
 
     public override void Tick() { if (!disposed) TellReady(); }
     private void TellReady()

@@ -26,7 +26,11 @@ public sealed class Features : IFeatureCards, IDisposable
     {
         (this.host, this.report) = (host, report);
         All = make(host);
-        foreach (var f in All) f.Changed += () => Changed?.Invoke();
+        foreach (var f in All)
+        {
+            f.Changed += () => Changed?.Invoke();
+            f.MadeUndo += () => Each(o => { if (o != f) o.UndoIsOlder(); });
+        }
     }
 
     public IReadOnlyList<AssistantFeature> All { get; }
@@ -60,13 +64,22 @@ public sealed class Features : IFeatureCards, IDisposable
             return parts is null ? tools : tools is null ? parts : tools + "\n\n" + parts;
         }
     }
-    public string? ForTask(string instruction) => Joined(f => f.ForTask(instruction));
+    /// <summary>All parts together: more would cost on every task and bury the order itself. What doesn't fit is left out whole, for half a procedure would lose what to ask before.</summary>
+    internal const int LongestForTask = 6000;
+    public string? ForTask(string instruction)
+    {
+        int left = LongestForTask;
+        return Joined(f => f.ForTask(instruction) is { } text && (left == LongestForTask || text.Length <= left) && (left -= text.Length) < LongestForTask ? text : null);
+    }
 
     public bool Take(string input, InputSource from) => First(f => f.Take(input, from) ? f : null) is not null;
     public string? RefusesAi(AiPurpose purpose) => First(f => f.RefusesAi(purpose));
 
     public void Launched() => Each(f => f.Launched());
     public void Tick() { if (!disposed && !host.IsHalted) Each(f => f.Tick()); }
+    public void Told() => Each(f => f.Told());
+    /// <summary>The words of this task are the model's, though the user agreed to them.</summary>
+    public bool IsAgreed(string instruction) => First(f => f.IsAgreed(instruction) ? f : null) is not null;
     public void Halted() => Each(f => f.Halted());
     public void TaskBegan(string instruction) => Each(f => f.TaskBegan(instruction));
     public void TaskEnded(TaskEnd end) => Each(f => f.TaskEnded(end));

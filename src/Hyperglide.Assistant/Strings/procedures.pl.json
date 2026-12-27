@@ -46,9 +46,9 @@
   "procedures.log.removed": "Usunięta: {0}",
   "procedures.log.started": "Rozpoczęta: {0}",
   "procedures.card.title": "Procedury",
-  "procedures.card.detail": "Twoje sposoby na powtarzające się zadania. Powiedz „zapisz procedurę faktura: najpierw …, potem …” albo po zadaniu „zrób z tego procedurę”. O ryzykowne kroki pytam za każdym razem.",
+  "procedures.card.detail": "Twoje sposoby na powtarzające się zadania. Powiedz „zapisz procedurę faktura: najpierw …, potem …” albo po zadaniu „zrób z tego procedurę”. O ryzykowne kroki Jarvis pyta za każdym razem.",
   "procedures.card.proposals": "Proponuj procedury",
-  "procedures.card.proposals.detail": "Gdy takie samo zadanie udało się kilka razy, a także poprawki, gdy procedura zawodzi. W tym celu Twoje ostatnie zadania są przechowywane przez 30 dni, zaszyfrowane na tym komputerze; to, co już raz zaproponowałem, zostaje zapisane, żebym nie proponował ponownie.",
+  "procedures.card.proposals.detail": "Gdy takie samo zadanie udało się kilka razy, a także poprawki, gdy procedura zawodzi. W tym celu Twoje ostatnie zadania są przechowywane przez 30 dni, zaszyfrowane na tym komputerze; to, co Jarvis już raz zaproponował, zostaje zapisane, żeby nie proponował tego ponownie.",
   "procedures.card.suggestion": "Proponowana procedura",
   "procedures.card.suggestion.show": "Pokaż",
   "procedures.card.suggestion.no": "Nie, dziękuję",
@@ -64,6 +64,6 @@
   "procedures.card.add.detail": "Napisz ją samodzielnie.",
   "procedures.card.add.button": "Dodaj",
   "procedures.card.text": "Tekst procedury",
-  "procedures.card.text.detail": "Jeden krok w wierszu, zwykłymi słowami. {klient} to puste miejsce, które wypełnię z Twoich słów. Kilka wywołań oddziel średnikami.",
+  "procedures.card.text.detail": "Jeden krok w wierszu, zwykłymi słowami. {klient} to puste miejsce, które Jarvis wypełni z Twoich słów. Kilka wywołań oddziel średnikami.",
   "procedures.card.template": "Nazwa: \nWywołanie: \nKroki:\n1. \nZapytaj przed: \nUdało się, gdy: "
 }

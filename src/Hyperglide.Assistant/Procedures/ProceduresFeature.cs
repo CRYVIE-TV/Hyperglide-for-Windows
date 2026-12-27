@@ -24,6 +24,8 @@ public sealed partial class ProceduresFeature : AssistantFeature
     private string? running;
     /// <summary>It was given in a call, which may be over before the task is.</summary>
     private bool isForeign;
+    /// <summary>Its words are the model's, though the user agreed to them.</summary>
+    private bool isAgreed;
     private Run? next, current;
     private TaskOutcome? outcome;
     private readonly List<string> did = [];
@@ -122,7 +124,9 @@ public sealed partial class ProceduresFeature : AssistantFeature
         Save();
     }
     private void Save() { store.Save(); NoteChange(); }
-    private void MayUndo(Action back) => undo = (() => { back(); Save(); }, Host.Now, true);
+    private void MayUndo(Action back) { undo = (() => { back(); Save(); }, Host.Now, true); NoteUndo(); }
+    public override void UndoIsOlder() { if (undo is { } u) undo = u with { IsNewest = false }; }
+    public override void Told() => pending = null;
 
     /// <summary>The version before the last change comes back; the one of now takes its place.</summary>
     private void GoBack(Procedure p)
@@ -244,8 +248,8 @@ public sealed partial class ProceduresFeature : AssistantFeature
         if (Host.IsHalted || Host.IsBusy || Host.IsOnCall || running is not null) { if (!Host.IsHalted && !Host.IsOnCall) CannotBegin(); return false; }
         if (run.Procedure.Body.Blanks.FirstOrDefault(b => ValueOf(run, b) is null) is { } missing)
         {
-            pending = (run, missing, Host.Now);
             Host.Tell(L10n.Format("procedures.missing", run.Procedure.Body.Name, missing), "Something is missing for the procedure, sir. What shall I put in? It is on your screen.");
+            pending = (run, missing, Host.Now); // After the telling, which ends every question of before.
             return true;
         }
         var order = L10n.Format("procedures.order", run.Procedure.Body.Name);
@@ -271,6 +275,8 @@ public sealed partial class ProceduresFeature : AssistantFeature
             Host.Tell(L10n.Tr("procedures.dropped"), "Very well, sir.");
             return true;
         }
+        // A yes is no value: asked again.
+        if (FlatText.Of(value).Trim() is "tak" or "ok" or "okej" or "okay" or "dobrze" or "jasne" or "pewnie" or "yes" or "yeah" or "yep" or "sure") { Begin(run); return true; }
         if (value.Length is 0 or > 200 || value.Contains('\n') || value.EndsWith('?') || !Data.Items.Contains(run.Procedure) || ProcedureGuard.IsTaken(value, Host, IsCommand) || ProcedureGuard.IsOrder(value)) return false;
         Begin(run with { Values = new(run.Values) { [blank] = value }, Asked = [.. run.Asked, blank] });
         return true;
@@ -281,6 +287,9 @@ public sealed partial class ProceduresFeature : AssistantFeature
         if (running == instruction && next is null) return; // An instant command that failed goes to the model as the same task.
         (running, current, outcome) = (instruction, next, null);
         did.Clear();
+        UndoIsOlder();
+        pending = null;
+        isAgreed = IsOnlyAgreed(instruction);
         isForeign = Host.IsOnCall;
         if (isForeign) return; // There a task isn't known to be the user's.
         // From the schedule, or said while nobody could take it: the same words, and the user has said yes to them.
@@ -325,7 +334,7 @@ public sealed partial class ProceduresFeature : AssistantFeature
         if (words is null) return;
         bool worked = end == TaskEnd.Done && came?.Kind is null or OutcomeKind.Done;
         lastDone = worked && !isForeign && !Host.IsOnCall ? new() { Words = words, Did = [.. did], At = Host.Now } : null;
-        if (run is null) { if (lastDone is { } done && came is not null) Learn(done, came); return; }
+        if (run is null) { if (lastDone is { } done && came is not null && !isAgreed) Learn(done, came); return; }
         if (!Data.Items.Contains(run.Procedure)) return;
         var p = run.Procedure;
         if (worked) { (p.FailedInRow, p.Causes, p.WasRepairOffered) = (0, [], false); p.Worked++; }
@@ -345,7 +354,7 @@ public sealed partial class ProceduresFeature : AssistantFeature
 
     // ---- The rest
 
-    private string Heard { get { heard.RemoveAll(h => !Within(h.At, JustDone)); return string.Join("\n", heard.Select(h => h.Text).Append(isForeign ? "" : running ?? "")); } }
+    private string Heard { get { heard.RemoveAll(h => !Within(h.At, JustDone)); return string.Join("\n", heard.Select(h => h.Text).Append(isForeign || isAgreed ? "" : running ?? "")); } }
     private void Hear(string text)
     {
         heard.Add((text, Host.Now));
@@ -362,7 +371,7 @@ public sealed partial class ProceduresFeature : AssistantFeature
         }
         if (later is not { } waiting) return;
         if (!Within(waiting.At, LateFor)) { later = null; return; }
-        if (Host.IsBusy || Host.IsAway || Host.MustBeQuiet || Host.IsOnCall) return;
+        if (Host.IsBusy || Host.IsAway || Host.MustBeQuiet || Host.IsOnCall || !HasTurn()) return;
         later = null;
         Working = waiting.Ask();
     }

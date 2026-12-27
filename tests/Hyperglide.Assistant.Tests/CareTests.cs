@@ -398,7 +398,7 @@ public sealed class CareTests : IDisposable
     {
         await Use("care.updates");
         var en = await care.SummaryAsync(default, "en"); var pl = await care.SummaryAsync(default, "pl");
-        Assert.Contains("Drive C:: 500 GB free of 1000 GB.".Replace("1000 GB", "1.0 TB"), en); Assert.Contains("Program updates waiting: 1.", en);
+        Assert.Contains("Drive C: 500 GB free of 1000 GB.".Replace("1000 GB", "1.0 TB"), en); Assert.Contains("Program updates waiting: 1.", en);
         Assert.Contains("Dysk C:", pl); Assert.Contains("Nie widać żadnych problemów.", pl);
     }
 

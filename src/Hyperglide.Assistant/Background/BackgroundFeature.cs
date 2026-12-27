@@ -40,7 +40,7 @@ public sealed partial class BackgroundFeature(IAssistantHost host) : AssistantFe
     /// <summary>The user's words of the task under way. Null: there is none.</summary>
     private string? taskWords;
     private readonly HashSet<string> startedByTask = [];
-    private bool isProposal, disposed;
+    private bool disposed;
     /// <summary>The files of the PC are searched by one at a time: the search turns a second one away.</summary>
     private readonly SemaphoreSlim searching = new(1);
 
@@ -133,14 +133,8 @@ public sealed partial class BackgroundFeature(IAssistantHost host) : AssistantFe
     {
         var cancel = job.Stop.Token;
         cancel.ThrowIfCancellationRequested();
-        var reach = JobReach.Of(job.UserWords);
         bool hasWeb = Host.Feature<ResearchFeature>().IsOn;
-        List<ReadingTool> own = [];
-        // A page must not be able to ask for the user's files in the words of a search.
-        if (hasWeb) own.AddRange(job.Web.Select(t => t with { Run = (a, c) => job.WasPrivate ? throw new ToolException("the internet is closed since you read things of the user; go on with what you have") : t.Run(a, c) }));
-        own.AddRange(Host.Tools.All.Where(t => t.Kind == ToolKind.Read && reach.Allows(t.Name)).Select(t => new ReadingTool(t.Name, t.Usage, (a, c) =>
-            t.Name == JobReach.FileText && !(a.Count > 0 && reach.AllowsFile(a[0])) ? throw new ToolException("the user named another file, and only that one may be read") : ReadAsync(job, t.Name, "", a, c))));
-        if (await ConnectionAsync(job, reach, cancel) is { } connection) own.Add(connection);
+        var own = await ToolsAsync(job, hasWeb, cancel);
         // An address in the user's own things is theirs too.
         bool Keeps(string address) => job.UserWords.Contains(address, StringComparison.OrdinalIgnoreCase) || job.Seen.Any(t => t.Contains(address, StringComparison.OrdinalIgnoreCase));
         var sources = job.Read.Sources;
@@ -177,6 +171,25 @@ public sealed partial class BackgroundFeature(IAssistantHost host) : AssistantFe
         bool isForeign = !isSecret && r.Proposal is { } q && !job.UserWords.Contains(q, StringComparison.OrdinalIgnoreCase) && job.Seen.Concat(sources.Select(s => s.Page.Text)).Any(t => JobReply.Plain(t).Contains(q.TrimEnd('.', '!'), StringComparison.OrdinalIgnoreCase));
         if (isForeign) notes.Add(L10n.Tr("background.note.foreign_proposal"));
         return new(job.Id, job.Number, Host.Now, job.Words, end, r.Text, why, [.. r.Cited.Select(s => new ResearchSource(s.Number, s.Page.Title, s.Site, s.Page.Date, s.Page.Address.AbsoluteUri))], notes, isSecret || isForeign ? null : r.Proposal, job.ByAssistant, job.Kept == job.Words);
+    }
+
+    /// <summary>What work the user put into the schedule may read when they are not there: no more than a job of those words.</summary>
+    internal async Task<IReadOnlyList<ReadingTool>> ToolsForAsync(string userWords, CancellationToken cancel)
+    {
+        var research = Host.Feature<ResearchFeature>();
+        var (web, read) = research.NewWebWork(userWords);
+        return await ToolsAsync(new("", 0, userWords, userWords, false, null, false, web, read), research.IsOn, cancel);
+    }
+    private async Task<List<ReadingTool>> ToolsAsync(Job job, bool hasWeb, CancellationToken cancel)
+    {
+        var reach = JobReach.Of(job.UserWords);
+        List<ReadingTool> own = [];
+        // A page must not be able to ask for the user's files in the words of a search.
+        if (hasWeb) own.AddRange(job.Web.Select(t => t with { Run = (a, c) => job.WasPrivate ? throw new ToolException("the internet is closed since you read things of the user; go on with what you have") : t.Run(a, c) }));
+        own.AddRange(Host.Tools.All.Where(t => t.Kind == ToolKind.Read && reach.Allows(t.Name)).Select(t => new ReadingTool(t.Name, t.Usage, (a, c) =>
+            t.Name == JobReach.FileText && !(a.Count > 0 && reach.AllowsFile(a[0])) ? throw new ToolException("the user named another file, and only that one may be read") : ReadAsync(job, t.Name, "", a, c))));
+        if (await ConnectionAsync(job, reach, cancel) is { } connection) own.Add(connection);
+        return own;
     }
 
     /// <param name="whose">Empty: the PC's or the calendar's.</param>
@@ -267,14 +280,16 @@ public sealed partial class BackgroundFeature(IAssistantHost host) : AssistantFe
         foreach (var j in running) j.Stop.Cancel();
     }
 
+    public override bool IsAgreed(string instruction) => accepted?.Words == instruction;
     public override void TaskBegan(string instruction)
     {
-        // The words of a proposal are the model's, though the user agreed to them.
-        taskWords = isProposal ? "" : instruction;
+        // The words of a proposal are the model's, though the user agreed to them; the same goes for what another part proposed.
+        bool isMine = IsAgreed(instruction);
+        taskWords = isMine || IsOnlyAgreed(instruction) ? "" : instruction;
         startedByTask.Clear();
         // "Do what you propose" is from now on about this task.
         offered = null;
-        if (!isProposal) accepted = null;
+        if (!isMine) accepted = null;
     }
     public override void Logged(LogKind kind, string text) { if (kind == LogKind.Asked && taskWords is not null && text != taskWords) taskWords += "\n" + text; }
     public override void TaskEnded(TaskEnd end) { taskWords = null; accepted = null; startedByTask.Clear(); }
@@ -284,7 +299,7 @@ public sealed partial class BackgroundFeature(IAssistantHost host) : AssistantFe
     private void TellReady()
     {
         if (free - Host.Now > Gap) free = default; // The clock was set back.
-        if (untold.Count == 0 || Host.IsHalted || Host.IsOnCall || Host.IsBusy || !Host.IsAway && Host.MustBeQuiet || Host.Now < free) return;
+        if (untold.Count == 0 || Host.IsHalted || Host.IsOnCall || Host.IsBusy || !Host.IsAway && (Host.MustBeQuiet || !HasTurn()) || Host.Now < free) return;
         bool isNews = untold.Any(r => r.End != JobEnd.BrokenOff);
         if (Host.IsAway && !isNews) return; // It can wait until the user is back.
         var now = untold.ToList();

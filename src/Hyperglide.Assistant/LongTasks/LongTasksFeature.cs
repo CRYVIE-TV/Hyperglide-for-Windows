@@ -146,6 +146,8 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
         }
     }
 
+    /// <summary>A number said after something else was shown isn't for him.</summary>
+    public override void Told() => asked = null;
     public override void TaskChecked(TaskOutcome outcome) => ranOutOfAi = outcome.Cause == OutcomeCause.UsageLimit;
     public override void TaskEnded(TaskEnd end) => Ended(end switch { TaskEnd.Done => null, TaskEnd.Stopped => LongStop.Stopped, _ => ranOutOfAi ? LongStop.AiLimit : LongStop.Failed });
     /// <param name="why">Null: it ended well.</param>
@@ -185,6 +187,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     {
         if (Prune() > 0) Save();
         if (hasOffered || launched is not { } start || !Data.IsOn || !Data.Offers || Host.IsHalted || running is not null) return;
+        if (IsNight() || !HasTurn()) return;
         if (Host.Now - start < Wait || Host.IsAway || Host.Idle >= Here || Host.IsBusy || Host.MustBeQuiet || Host.IsOnCall) return;
         hasOffered = true; // Once in a start, and each break of a task once.
         if (Waiting.FirstOrDefault(t => t.Why != LongStop.Left && !t.WasOffered && t.ChangedAt <= start) is not { } task) return;
@@ -219,8 +222,8 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
         var meant = request.Number is { } number ? [.. open.Where(t => t.Number == number)] : request.About is { } about ? LongTaskWords.Find(about, open) : open;
         if (meant.Count == 0 && (request.About is not null || !isAnswer)) return false; // Nothing kept is about that or has that number: then they are words for the assistant.
         if (meant.Count == 1) { BeginOrTell(meant[0]); return true; }
-        asked = Host.Now;
         Host.Tell(L10n.Tr("longtasks.which") + "\n" + Listed(meant.Count == 0 ? open : meant), "Which one, sir? Please give me its number.");
+        asked = Host.Now;
         return true;
     }
 

@@ -98,7 +98,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         fanout = new AgentUIFanout(panel, speaker, () => clips.IsRecording || studio.IsActive
             || (settings.JarvisMode && speech.IsListening && !manualVoiceStarting && !ptt.IsListeningOrStarting ? speech.IsMidUtterance : IsVoiceActive), () => settings.JarvisMode)
         {
-            OnAsked = text => { actions.Write(LogKind.Asked, text); memory!.Heard(text); NoteTask(text); features?.TaskBegan(text); }, OnReplied = text => { memory!.Said(text); promise.Said(text); desk.Say("jarvis", text); },
+            OnAsked = text => { actions.Write(LogKind.Asked, text); memory!.Heard(features?.IsAgreed(text) == true ? $"(said yes to this, which the assistant had proposed) {text}" : text); NoteTask(text); features?.TaskBegan(text); }, OnReplied = text => { features?.Told(); memory!.Said(text); promise.Said(text); desk.Say("jarvis", text); },
             OnTaskStarted = TaskStarted, OnNeedsAISetup = AISetupRequired,
             OnConnectionChanged = () => { interrupted = false; KeepOwed(); promise.Drop(); overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
         };

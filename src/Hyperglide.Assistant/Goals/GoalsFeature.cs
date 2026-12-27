@@ -67,7 +67,8 @@ public sealed partial class GoalsFeature : AssistantFeature
 
     // ---- Changes. Only by the user's words, by the card, or by a tool after a question
 
-    private void MayUndo(string what, Action back) => undo = (what, back, Host.Now, true);
+    private void MayUndo(string what, Action back) { undo = (what, back, Host.Now, true); NoteUndo(); }
+    public override void UndoIsOlder() { if (undo is { } u) undo = u with { IsNewest = false }; }
     private void Undo()
     {
         if (undo is not { } u) return;
@@ -264,10 +265,13 @@ public sealed partial class GoalsFeature : AssistantFeature
     public override void TaskBegan(string instruction)
     {
         told = null;
-        if (undo is { } u) undo = u with { IsNewest = false };
+        UndoIsOlder();
         if (begun?.Instruction != instruction) begun = null;
     }
     public override void TaskEnded(TaskEnd end) => (begun, approved, told, talked) = (null, null, null, Host.Now);
+    /// <summary>His own question sets it after it is told.</summary>
+    public override void Told() => told = null;
+    public override bool IsAgreed(string instruction) => begun?.Instruction == instruction;
     /// <summary>What another part tells or asks right now must be seen first, and a "yes" after it is no answer to him.</summary>
     public override void Logged(LogKind kind, string text)
     {

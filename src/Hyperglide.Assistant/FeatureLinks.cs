@@ -1,3 +1,4 @@
+using Hyperglide.Assistant.Background;
 using Hyperglide.Assistant.Care;
 using Hyperglide.Assistant.Goals;
 using Hyperglide.Assistant.Initiative;
@@ -11,6 +12,8 @@ public static class FeatureLinks
     public static void Connect(Features all)
     {
         var (care, initiative) = (all.Get<CareFeature>(), all.Get<InitiativeFeature>());
+        foreach (var f in all.All) (f.HasTurn, f.IsNight, f.IsOnlyAgreed) = (() => initiative.IsTurnFree, () => initiative.IsNight, all.IsAgreed);
+        if (all.All.OfType<BackgroundFeature>().FirstOrDefault() is { } background) initiative.Schedule.ToolsFor = background.ToolsForAsync;
         initiative.AddReportPart("pc", async cancel =>
         {
             if (!care.IsOn) return await MorningReport.ComputerAsync(cancel);

@@ -99,7 +99,7 @@
   "initiative.card.more.detail": "Tylko na dziś; jutro wraca zwykły limit.",
   "initiative.card.schedule": "Harmonogram",
   "initiative.card.schedule.empty": "Jeszcze nic. Powiedz na przykład „przypomnij mi jutro o 9 o spotkaniu”.",
-  "initiative.card.schedule.detail": "Zadania niczego nie zmienią bez Ciebie: Jarvis tylko czyta i pyta, zanim zacznie.",
+  "initiative.card.schedule.detail": "Zadania niczego nie zmienią bez Ciebie: Jarvis przygotuje je, czytając publiczne strony, stan komputera i tylko te Twoje rzeczy, o których mówi wpis, a zanim zacznie coś więcej, zapyta.",
   "initiative.card.work": "Zadanie",
   "initiative.card.reminder": "Przypomnienie",
   "initiative.card.remove": "Usuń",

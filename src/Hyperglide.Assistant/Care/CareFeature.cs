@@ -205,7 +205,7 @@ public sealed partial class CareFeature : AssistantFeature
         var next = current.Values.Where(f => CareJudge.IsAnnounced(f.Kind) && IsSure(f, now) && Data.Notes[f.Key].ToldAt is null).OrderByDescending(f => f.IsUrgent).ThenBy(f => f.Kind).FirstOrDefault();
         if (next is null || !next.IsUrgent && (told >= MostNotes || lastTold is { } word && now >= word && now - word < Between)) return;
         if (Host.IsAway) { if (!next.IsUrgent) return; }
-        else if (Host.MustBeQuiet || Host.IsBusy || Host.Idle >= Here) return;
+        else if (Host.MustBeQuiet || Host.IsBusy || Host.Idle >= Here || !HasTurn() || !next.IsUrgent && IsNight()) return;
         Data.Notes[next.Key].ToldAt = now;
         (Data.ToldDay, Data.ToldCount, lastTold) = (today, told + 1, now);
         store.Save();

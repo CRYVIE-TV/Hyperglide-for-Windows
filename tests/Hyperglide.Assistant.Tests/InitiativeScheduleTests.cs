@@ -96,7 +96,7 @@ public sealed class InitiativeScheduleTests : IDisposable
         Host.Ai = (system, text) =>
         {
             Assert.Contains("disk.free", system); Assert.DoesNotContain("files.remove", system); Assert.DoesNotContain("schedule.add", system);
-            if (turn == 2) { Assert.Contains("needs the user", text); return "DONE\nWolne 120 GB."; }
+            if (turn == 2) { Assert.Contains("without the user only reading is allowed", text); return "DONE\nWolne 120 GB."; }
             return turn++ == 0 ? "use disk.free" : Tool(text);
             static string Tool(string t) { Assert.Contains("‹/tool› Now start", t); return "use files.remove"; }
         };

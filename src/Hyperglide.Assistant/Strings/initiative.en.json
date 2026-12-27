@@ -99,7 +99,7 @@
   "initiative.card.more.detail": "Only for today; tomorrow the usual limit is back.",
   "initiative.card.schedule": "Schedule",
   "initiative.card.schedule.empty": "Nothing yet. Say, for example, “remind me tomorrow at 9 about the meeting”.",
-  "initiative.card.schedule.detail": "Work never changes anything without you: Jarvis only reads, and asks before he starts.",
+  "initiative.card.schedule.detail": "Work never changes anything without you: Jarvis prepares it by reading public pages, the state of the PC and only those things of yours that the entry names, and asks before he starts anything more.",
   "initiative.card.work": "Work",
   "initiative.card.reminder": "Reminder",
   "initiative.card.remove": "Remove",

@@ -72,6 +72,8 @@ internal sealed class Schedule
     /// <summary>A yes would be for nothing while the day's limit is reached: the question waits.</summary>
     public Func<bool> MayStart { get; set; } = () => true;
     public Task Running { get; private set; } = Task.CompletedTask;
+    /// <summary>What work may read without the user, by the words of its entry.</summary>
+    public Func<string, CancellationToken, Task<IReadOnlyList<Research.ReadingTool>>>? ToolsFor { get; set; }
 
     /// <summary>The next one first.</summary>
     public IReadOnlyList<ScheduleEntry> Entries => [.. store.Value.Entries.OrderBy(e => e.Next(zone()) ?? DateTimeOffset.MaxValue)];
@@ -259,7 +261,7 @@ internal sealed class Schedule
         isRunning = true;
         try
         {
-            var found = await runner.PrepareAsync(work.Text, host.Stopping);
+            var found = await runner.PrepareAsync(work.Text, ToolsFor, host.Stopping);
             // Removed, or stopped, meanwhile.
             if (!store.Value.Waiting.Contains(work) || work.Kind != WaitKind.Work || stopped || host.IsHalted) return;
             (work.Kind, work.Result) = found is null ? (WaitKind.Proposal, "") : (WaitKind.Result, found);

@@ -25,6 +25,23 @@ public abstract class AssistantFeature(IAssistantHost host) : IDisposable
     public virtual void TaskEnded(TaskEnd end) { }
     /// <summary>Right before TaskEnded, for a task of the agent (a local command has none): how it ended, as the program sees it. Its Note is never to be kept.</summary>
     public virtual void TaskChecked(TaskOutcome outcome) { }
+    /// <summary>The bar has just shown or asked something, whoever it was: a short answer is from now on about that, and a question of before is no longer open.</summary>
+    public virtual void Told() { }
+    /// <summary>Another part has made a newer change: a lone "undo" is about that one.</summary>
+    public virtual void UndoIsOlder() { }
+    /// <summary>He has made a change that a lone "undo" takes back.</summary>
+    protected void NoteUndo() => MadeUndo?.Invoke();
+    internal event Action? MadeUndo;
+    /// <summary>The words of a task he starts are the model's; the user only agreed to them.</summary>
+    public virtual bool IsAgreed(string instruction) => false;
+
+    // What a part asks before it speaks unasked, or trusts words. FeatureLinks joins them; alone he has nobody to wait for.
+    /// <summary>Nothing else was shown a moment ago, and the user hasn't just come back.</summary>
+    internal Func<bool> HasTurn { get; set; } = () => true;
+    internal Func<bool> IsNight { get; set; } = () => false;
+    /// <summary>For any part's task.</summary>
+    internal Func<string, bool> IsOnlyAgreed { get; set; } = _ => false;
+
     /// <summary>Everything that goes into the log of actions, already without secrets.</summary>
     public virtual void Logged(LogKind kind, string text) { }
 
