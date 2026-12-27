@@ -48,4 +48,5 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 ## Zostało (za zgodą użytkownika)
 - Wszystkie etapy są połączone; zadania testowe na prawdziwym AI: 22 z 22 (2026-12-27).
 - Zainstalowane 2026-12-27 10:34 jako e52009f (kopia danych: `%LOCALAPPDATA%\Hyperglide-backup-2026-12-27-etapy`; `-Previous` wraca do ba10da1).
-- Próba na żywo: zatrzymanie i wznowienie głosem i z telefonu, pamięć, każdy etap, „tak” po wyniku z tła, pierwsze minuty rana, krok wysyłający coś w zadaniu zaczętym przez Jarvisa, cofnięcie wersji (`-Previous`).
+- Próba na żywo, część 1 (zatrzymanie i wznowienie głosem, pamięć, „tak” po wyniku z tła): potwierdzona przez użytkownika 2026-12-27.
+- Część 2, otwarta: zatrzymanie z telefonu, nadzór, przypomnienia, szukanie, pliki, procedury, krok wysyłający coś, raport rano; potem cofnięcie wersji (`-Previous`) i powrót.
