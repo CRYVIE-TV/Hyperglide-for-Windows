@@ -225,9 +225,30 @@ internal sealed class Rig
         return this;
     }
 
-    public async Task Run(params AgentAction[] actions)
+    /// <summary>All on one thread at a time, as in the app: else the queue may run before the next action is in it.</summary>
+    public Task Run(params AgentAction[] actions)
     {
-        foreach (var a in actions) Executor.Enqueue(a);
-        await Executor.DrainAsync();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        new OneAtATime().Post(async _ =>
+        {
+            try
+            {
+                foreach (var a in actions) Executor.Enqueue(a);
+                await Executor.DrainAsync();
+                done.SetResult();
+            }
+            catch (Exception e) { done.SetException(e); }
+        }, null);
+        return done.Task;
+    }
+
+    private sealed class OneAtATime : SynchronizationContext
+    {
+        private readonly Lock gate = new();
+        private Task last = Task.CompletedTask;
+        public override void Post(SendOrPostCallback step, object? state)
+        {
+            lock (gate) last = last.ContinueWith(_ => { SetSynchronizationContext(this); try { step(state); } finally { SetSynchronizationContext(null); } }, TaskScheduler.Default);
+        }
     }
 }
