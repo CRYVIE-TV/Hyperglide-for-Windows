@@ -22,7 +22,7 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 | 1 | c | 12 Zadania testowe | Trials | gotowe | 17c1a59 |
 | 2 | a | 5 Długie zadania | LongTasks | przegląd | 0666754 na etap/a |
 | 2 | a | 6 Sprawdzanie siebie (+ Core/AgentController*) | Checks | przegląd | 3fe596e na etap/a |
-| 2 | b | 8 Narzędzia (+ Hyperglide.Mail dla kalendarza) | Tools | w toku na etap/b | |
+| 2 | b | 8 Narzędzia (+ Hyperglide.Mail dla kalendarza) | Tools | przegląd | cb3fa48 na etap/b |
 | 2 | c | 10 Szukanie informacji ze źródłami | Research | przegląd | e3acc35 na etap/c |
 | 3 | a | 7 Procedury | Procedures | czeka | |
 | 3 | b | 11 Zadania w tle | Background | czeka | |
@@ -40,3 +40,8 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 - Podwójne pytanie: `confirm` modelu, a zaraz po nim ryzykowny przycisk przy ważnych polach daje dwa pytania (`AgentController.Enqueue` dokłada własne `Confirm`, więc `ActionExecutor.NextActionAsks` nie łączy ich w jedno). W toku razem z przeglądem etapów 5 i 6.
 - `AssistantTool.Question` jest synchroniczne: `care.end` i `care.recycle` mogą wstrzymać interfejs do 3 s przed pytaniem.
 - Części asystenta łączy ze sobą tylko `src/Hyperglide.Assistant/FeatureLinks.cs` (agent główny), np. raport poranny bierze stan komputera z etapu 3.
+- Etap 8: kalendarz działa dopiero po zastosowaniu `artifacts/agents/calendar-wiring.patch` (przy łączeniu etapu 8).
+
+## Kroki użytkownika
+- Kalendarz (etap 8): w tym samym projekcie Google Cloud co poczta włączyć Google Calendar API, dodać zakres `calendar.events` (albo `calendar.events.readonly`), w trybie „Testing” dodać konto jako testera, potem połączyć w Ustawienia › Asystent › Narzędzia.
+- Szukanie (etap 10): opcjonalny klucz Brave albo własny adres SearXNG na karcie; bez nich głównie Wikipedia.
