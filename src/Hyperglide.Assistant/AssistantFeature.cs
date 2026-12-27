@@ -23,6 +23,8 @@ public abstract class AssistantFeature(IAssistantHost host) : IDisposable
 
     public virtual void TaskBegan(string instruction) { }
     public virtual void TaskEnded(TaskEnd end) { }
+    /// <summary>Right before TaskEnded, for a task of the agent (a local command has none): how it ended, as the program sees it. Its Note is never to be kept.</summary>
+    public virtual void TaskChecked(TaskOutcome outcome) { }
     /// <summary>Everything that goes into the log of actions, already without secrets.</summary>
     public virtual void Logged(LogKind kind, string text) { }
 

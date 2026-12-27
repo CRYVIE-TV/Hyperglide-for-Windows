@@ -70,6 +70,7 @@ public sealed class Features : IFeatureCards, IDisposable
     public void Halted() => Each(f => f.Halted());
     public void TaskBegan(string instruction) => Each(f => f.TaskBegan(instruction));
     public void TaskEnded(TaskEnd end) => Each(f => f.TaskEnded(end));
+    public void TaskChecked(TaskOutcome outcome) => Each(f => f.TaskChecked(outcome));
     public void Logged(LogKind kind, string text) => Each(f => f.Logged(kind, text));
     public void AiUsed(AiUse use) => Each(f => f.AiUsed(use));
 

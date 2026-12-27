@@ -217,8 +217,9 @@ public class AgentControllerTests
         l.Session.Push(new ModelEvent.Assistant("click #1\ndone", false));
         Assert.Equal([Click(1)], l.Exec.Enqueued);
         l.Session.End();
-        await l.UntilIdle();
-        Assert.Equal((1, 1), (l.Exec.Enqueued.Count, l.Sent));
+        await l.UntilSent(2);
+        await l.End();
+        Assert.Single(l.Exec.Enqueued);
     });
 
     [Fact]
@@ -551,11 +552,13 @@ public class AgentControllerTests
         l.UI.Answer = false;
         await l.Task("email sam");
         l.Session.Begin("confirm \"Send?\"\n");
+        Assert.Empty(l.Exec.Enqueued); // It waits for the step it is about.
+        l.Session.Text("click #9\n");
         await l.Exec.DrainAsync();
         Assert.Equal((true, 1), (l.Idle, l.Session.Interrupts));
-        l.Session.Text("click #9\n");
+        l.Session.Text("click #8\n");
         l.Session.End(MockSession.Interrupted);
-        Assert.DoesNotContain(Click(9), l.Exec.Enqueued);
+        Assert.DoesNotContain(Click(9), l.Exec.Performed); Assert.DoesNotContain(Click(8), l.Exec.Enqueued);
         Assert.Empty(l.UI.Errors);
     });
 
@@ -619,8 +622,24 @@ public class AgentControllerTests
         l.UI.Answer = false;
         await l.Task("send email");
         await l.Finish("confirm \"Send email to Alice?\"\nclick #9\n");
-        Assert.Contains(new Confirm("Click “Send” in Outlook?"), l.Exec.Enqueued);
+        Assert.Equal([new Confirm("Send email to Alice?\nClick “Send” in Outlook?"), Click(9)], l.Exec.Enqueued); // One question, and it says both.
         Assert.Empty(l.Exec.Performed);
+    });
+
+    [Theory]
+    [InlineData("Wyślij", "confirm \"Wysłać formularz do urzędu?\"\nclick #9\ndone", 1)] [InlineData("Usuń konto", "confirm \"Skasować wszystko na zawsze?\"\nclick #9\ndone", 1)]
+    [InlineData("Złóż zamówienie", "confirm \"To zamówienie za 89 zł?\"\nclick #9\ndone", 1)] [InlineData("Wyślij", "confirm \"Wysłać formularz?\"\nuse task.step 1\nclick #9\ndone", 1)]
+    [InlineData("Wyślij", "confirm \"Usunąć stary plik?\"\nclick #9\ndone", 2)] [InlineData("Wyślij", "confirm \"Kontynuować?\"\nclick #9\ndone", 2)] [InlineData("Wyślij", "confirm \"Usunąć stary plik?\"\nconfirm \"Wysłać formularz?\"\nclick #9\ndone", 2)]
+    [InlineData("Wyślij", "confirm \"Zapisać szkic?\"\nclick #3\ndone", 1)] [InlineData("Wyślij", "confirm \"Zapisać szkic?\"\nlook", 1)] [InlineData("Wyślij", "confirm \"Wysłać?\"\nclick #99\ndone", 0)]
+    public void OneStepIsAskedAboutOnceInWhateverWords(string label, string reply, int questions) => Run(async l =>
+    {
+        l.Agent.IsNote = t => t == "task.step";
+        l.Look.Fixed = Screen("Urząd", "msedge", Element(1, "Do", "AXTextField") with { Value = "urzad@example.com" }, Element(3, "Zapisz"), Element(9, label));
+        await l.Task("x");
+        await l.Step(reply);
+        Assert.Equal(questions, l.UI.Questions.Count);
+        if (questions > 0 && reply.Contains("#9\n")) Assert.Contains(label, l.UI.Questions[^1]);
+        Assert.Equal(reply.Contains("click #9\n") ? 1 : 0, l.Exec.Performed.Count(a => a == Click(9)));
     });
 
     [Theory, InlineData("en", ConsentStopReason.Changed), InlineData("en", ConsentStopReason.Password), InlineData("pl", ConsentStopReason.Unverifiable)]
@@ -877,8 +896,8 @@ public class AgentControllerTests
         l.Session.Reply("click #3\ndone");
         await Until(() => l.Look.Calls.Count >= 3);
         l.Look.Title = null;
-        await l.UntilIdle();
-        Assert.Equal(1, l.Sent);
+        await l.UntilSent(2); // The model sees it at once, not when the time is over.
+        await l.End();
     });
 
     [Fact]
@@ -902,7 +921,7 @@ public class AgentControllerTests
         Assert.Equal(3, l.Look.Calls.Count);
         await l.Task();
         await l.Finish("done\nclick #3");
-        Assert.Equal((4, 2, 3), (l.Look.Calls.Count, l.Exec.Enqueued.Count, l.Sent));
+        Assert.Equal((4, 2, 4), (l.Look.Calls.Count, l.Exec.Enqueued.Count, l.Sent)); // The look of the check is the one the model gets.
         await l.Task();
         Assert.Contains("1 line(s) after look were not run", await l.Step("click #1\nlook\nclick #2\n"));
         Assert.Equal(Click(1), l.Exec.Enqueued[^1]);

@@ -37,7 +37,9 @@ internal sealed class FakeHost : IAssistantHost, IDisposable
     public void Tell(string shown, string? aloud, bool failed) => Told.Add((shown, aloud, failed));
     public void Alert(string key, string title, string body, string spoken, bool call) => Alerts.Add((key, title, body, spoken, call));
     public Task<bool> ConfirmAsync(string question) { Asked.Add(question); return Task.FromResult(!IsHalted && !IsBusy && Answer(question)); }
-    public bool StartTask(string instruction) { if (!CanStart || IsHalted || IsBusy) return false; Started.Add(instruction); return true; }
+    /// <summary>The app tells the features of the task before StartTask comes back.</summary>
+    public Action<string>? OnStart;
+    public bool StartTask(string instruction) { if (!CanStart || IsHalted || IsBusy) return false; Started.Add(instruction); OnStart?.Invoke(instruction); return true; }
     public IAiTalk OpenTalk(string systemPrompt, AiPurpose purpose) => IsHalted ? throw new AiException("halted") : Features?.RefusesAi(purpose) is { } no ? throw new AiException(no) : new Talk(this, systemPrompt, purpose);
     public void Log(LogKind kind, string text) => Logged.Add((kind, text));
     public IMailing? Mail { get; set; }

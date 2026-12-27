@@ -17,6 +17,37 @@ public sealed class ToolCommandTests
         InlineData("Finalizuj", ConsentOperation.Pay), InlineData("Finalize order", ConsentOperation.Pay)]
     public void EmptyingAndPayingUnderOtherWordsIsRiskyToo(string label, ConsentOperation expected) => Assert.Equal(expected, RiskGate.ClassifyOperation(label));
 
+    [Fact] public void ANoteCostsNoTurnOfItsOwn() => AgentLoop.Run(async l =>
+    {
+        l.Agent.IsNote = t => t == "task.step";
+        await l.Task("a long one");
+        await l.Step("use task.step 1 \"found it\"\nclick #3\nlook");
+        Assert.Equal([new Use("task.step", new[] { "1", "found it" }.ToValueList()), Click(3)], l.Exec.Performed);
+        await l.Step("use task.step 2"); // Alone it is no answer either: the task goes on.
+        await l.Finish("use task.step 3\ndone");
+        Assert.Equal(3, l.Sent);
+        await l.Task("another");
+        await l.Step("use files.find \"x\"\nclick #4");
+        Assert.Equal(3, l.Exec.Performed.OfType<Use>().Count(u => u.Tool == "task.step")); Assert.DoesNotContain(Click(4), l.Exec.Performed);
+    });
+    [Fact] public void AfterTheStepLimitATaskThatTakesNoOrdersCannotUseTheOldOnes() => AgentLoop.Run(async l =>
+    {
+        l.Settings = l.Settings with { MaxStepsPerTask = 0 };
+        await l.Task("napisz Ani, że się spóźnię"); await l.Finish("look");
+        Assert.True(l.Agent.ExecutorHasOrder());
+        l.Agent.TakesOrders = () => false;
+        await l.Task("finish the interrupted task");
+        Assert.False(l.Agent.ExecutorHasOrder());
+    });
+    [Fact] public void InANewConversationAnOldOrderIsOver() => AgentLoop.Run(async l =>
+    {
+        l.Settings = l.Settings with { MaxStepsPerTask = 0 };
+        await l.Task("napisz Ani, że się spóźnię"); await l.Finish("look");
+        l.Settings = l.Settings with { Model = "another" }; // As after a quarter of an hour: the next task begins a new conversation.
+        await l.Task("napisz Bartkowi, że ok"); Assert.Equal(1, l.Session.Restarts);
+        IActionExecutorDelegate d = l.Agent;
+        Assert.False(d.ExecutorHasOrder(["Ania"])); Assert.True(d.ExecutorHasOrder(["Bartek"]));
+    });
     [Fact] public void TypeWithATargetIsNotTypedAsItStands()
     {
         Assert.Contains("set #5", Assert.IsType<ParseResult.Invalid>(Parse("type #5 \"hello\"")).Reason.Replace("#7", "#5"));

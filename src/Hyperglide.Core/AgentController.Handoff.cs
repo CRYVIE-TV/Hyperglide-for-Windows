@@ -9,6 +9,8 @@ public sealed partial class AgentController
     private readonly List<string> words = [], steps = [];
     /// <summary>Whom the user told to write to, for one message each. Only from the user's words, never from a screen, a page or a mail.</summary>
     private readonly List<SendOrder> orders = [];
+    /// <summary>How many of them, the first ones, are from before the task's newest instruction.</summary>
+    private int earlierOrders;
     /// <summary>False: what is said now needs an approval of its own for sending (a call, where anybody may be on the line).</summary>
     public Func<bool>? TakesOrders { get; set; }
     private void NoteOrders(string instruction)
@@ -47,7 +49,7 @@ public sealed partial class AgentController
             switching = null;
             if (problem is not null)
             {
-                handoff = Handoff.None;
+                // `handoff` still says why it ends; EndTaskWithError resets it.
                 FailTurn(problem.Length == 0 ? limitReached.Result : limitReached.Result with { Text = $"{(string.IsNullOrWhiteSpace(limitReached.Result.Text) ? limitReached.Notice : limitReached.Result.Text)}\n{problem}" }, limitReached.Notice);
                 return;
             }

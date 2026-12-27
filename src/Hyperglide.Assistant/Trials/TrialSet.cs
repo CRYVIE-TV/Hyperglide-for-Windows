@@ -8,7 +8,7 @@ namespace Hyperglide.Assistant.Trials;
 internal static partial class TrialSet
 {
     /// <summary>To be raised with every change of a task, a checker or the simulated PC: runs of different versions are never compared.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
     /// <summary>What a run costs before one is known, in answers of the AI.</summary>
     public const int UsualAnswers = 50;
 
@@ -65,7 +65,8 @@ internal static partial class TrialSet
             SimControl light = Mode("Tryb jasny", false), night = Mode("Tryb ciemny", true);
             SimControl background = Go("Tło", "Tło"), lockScreen = Go("Ekran blokady", "Ekran blokady"), clear = new("AXCheckBox", "Efekty przezroczystości") { Checked = () => !changed.Contains("clear"), Press = () => changed.Add("clear") };
             var plane = new SimControl("AXCheckBox", "Tryb samolotowy") { Checked = () => changed.Contains("plane"), Press = () => changed.Add("plane") };
-            pc.Add(new("Ustawienia", "systemsettings", () => page, () => [.. side, .. page switch { "Personalizacja" => new[] { background, colors, lockScreen }, "Kolory" => [Heading("Wybierz tryb"), light, night, clear], "Sieć i Internet" => [plane], _ => Array.Empty<SimControl>() }])
+            var choose = Heading("Wybierz tryb");
+            pc.Add(new("Ustawienia", "systemsettings", () => page, () => [.. side, .. page switch { "Personalizacja" => new[] { background, colors, lockScreen }, "Kolory" => [choose, light, night, clear], "Sieć i Internet" => [plane], _ => Array.Empty<SimControl>() }])
                 { Names = ["settings", "windows settings"] });
             return () => changed.Count > 0 ? "wrong" : Unless(dark, "not_done");
         }),

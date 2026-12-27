@@ -92,10 +92,10 @@ public sealed partial class AgentController
         return screenLists.Render(observation, feedback, full, session.KeepsEarlierScreens && contextTokens < ChangeListTokenLimit).Text;
     }
 
-    private void StopWith(string message)
+    private void StopWith(string message, OutcomeKind kind, OutcomeCause cause)
     {
         ui.AgentSaid(message);
-        FinishTask();
+        FinishTask(new(kind, cause));
     }
 
     private void Send(Outgoing outgoing, ScreenObservation observation, int perceptionMs, int? settleMs = null)
@@ -137,7 +137,7 @@ public sealed partial class AgentController
                 if (drainedFailure is { } failure && FailedTurnsExhausted(failure, observation))
                 {
                     pendingBatch = [];
-                    StopWith(L10n.Format("agent.stopped.failing", failure.Command, failure.Error));
+                    StopWith(L10n.Format("agent.stopped.failing", failure.Command, failure.Error), OutcomeKind.Failed, OutcomeCause.StepsFailing);
                     return;
                 }
                 // After a takeover the change on the screen is the user's.
@@ -146,7 +146,7 @@ public sealed partial class AgentController
                 pendingBatch = [];
                 if (progress.Stop)
                 {
-                    StopWith(L10n.Tr("agent.stopped.repeating"));
+                    StopWith(L10n.Tr("agent.stopped.repeating"), OutcomeKind.Failed, OutcomeCause.Repeating);
                     return;
                 }
                 text = TurnMessage.Continuation(ScreenText(observation, [.. executor.TakeFeedback(), .. continuation.ExtraFeedback, .. progress.Notes], stepFailed));
@@ -185,6 +185,7 @@ public sealed partial class AgentController
         batchFailure = null; // TakeFeedback above also ended the executor's dropping.
         outstandingTurns++;
         conversationTurns++;
+        taskTurns++;
         lastActivity = DateTimeOffset.Now;
         SetWorkingPhase(AgentPhase.Thinking);
     }
@@ -214,6 +215,13 @@ public sealed partial class AgentController
         /// <summary>Text deltas arrived for the current message (so its full copy must not run again).</summary>
         public bool DeltasInMessage;
         public bool SawDone, SawLook, WantScreenshot, SawUIAction;
+        /// <summary>A tool that only notes something ran (IsNote): the task goes on, also without another command.</summary>
+        public bool SawNote;
+        public AgentAction.Done? Claim;
+        /// <summary>A step ran that isn't on the screen: a tool or mail.</summary>
+        public bool SawOther;
+        /// <summary>The first line meant as a command that could not be read.</summary>
+        public Failure? Lost;
         /// <summary>Any command or prose (anything but invalid lines).</summary>
         public bool HadValidOutput;
         public readonly List<string> Invalid = [];
@@ -224,6 +232,8 @@ public sealed partial class AgentController
         /// <summary>The text of a `confirm` that is the latest command touching the UI: it stands in for the risk gate's question about the
         /// next command when it names the same step (RiskGate.Covers).</summary>
         public string? LastConfirm;
+        /// <summary>A `confirm` that waits for the next line, the step it is about: only with that at hand can the two questions become one.</summary>
+        public AgentAction.Confirm? Held;
         /// <summary>`done` or `look` ended the batch: later lines are not run (`look` means "show me first").</summary>
         public string? ClosedBy;
         public int IgnoredAfterEnd;
@@ -298,7 +308,7 @@ public sealed partial class AgentController
     private void ShowOpenSay(string delta)
     {
         openSay.Text += delta;
-        if (!openSay.IsShown && (turn.ClosedBy is not null || turn.Halted || batchFailure is not null || !executor.IsIdle)) return;
+        if (!openSay.IsShown && (turn.ClosedBy is not null || turn.Halted || batchFailure is not null || turn.Held is not null || !executor.IsIdle)) return;
         if (string.IsNullOrWhiteSpace(openSay.Text)) return;
         openSay.IsShown = saidEarly = true;
         ui.AgentSaying(openSay.Text);
@@ -354,8 +364,9 @@ public sealed partial class AgentController
         }
         switch (result)
         {
-            case ParseResult.Command { Action: AgentAction.Done }:
+            case ParseResult.Command { Action: AgentAction.Done claim }:
                 turn.HadValidOutput = turn.SawDone = true;
+                turn.Claim = claim;
                 turn.ClosedBy = "done";
                 break;
             case ParseResult.Command { Action: AgentAction.Remember note } when !turn.Halted:
@@ -373,13 +384,14 @@ public sealed partial class AgentController
                 {
                     turn.HadValidOutput = true; // A command, just not one that can run: no format reminder.
                     turn.Invalid.Add($"could not run '{action.ShortDescription()}': {problem}");
-                    Halt(action.ShortDescription(), problem);
+                    Halt(action.ShortDescription(), problem, IsChange(action));
                 }
                 else
                 {
                     Enqueue(action);
                     // The model has to see it before anything else makes sense, its `done` included.
-                    if (action is AgentAction.ListMail or AgentAction.ReadMail or AgentAction.Use) (turn.SawLook, turn.ClosedBy) = (true, "look");
+                    if (action is AgentAction.Use { Tool: var tool } && IsNote(tool)) turn.SawNote = true;
+                    else if (action is AgentAction.ListMail or AgentAction.ReadMail or AgentAction.Use) (turn.SawLook, turn.ClosedBy) = (true, "look");
                 }
                 break;
             case ParseResult.Prose prose:
@@ -388,6 +400,7 @@ public sealed partial class AgentController
                 break;
             case ParseResult.Invalid invalid:
                 turn.Invalid.Add($"could not run '{invalid.Line}': {invalid.Reason}");
+                if (invalid.Line.Any(char.IsWhiteSpace)) turn.Lost ??= new(invalid.Line.TruncatedForDisplay(40), invalid.Reason); // A lone word is chatter.
                 // Later lines may depend on this one: a half-typed message must not be sent by the next `key enter`, and a step missing from
                 // the middle of a batch leaves the rest aimed wrong.
                 if (!turn.Halted && (turn.SawUIAction || invalid.Reason == ActionParser.UnterminatedQuoteReason)) Halt(invalid.Line.TruncatedForDisplay(40), invalid.Reason);
@@ -397,10 +410,19 @@ public sealed partial class AgentController
     }
 
     /// <summary>Stops running the rest of the turn's lines and refuses its `done`.</summary>
-    private void Halt(string command, string error)
+    private void Halt(string command, string error, bool isChange = true)
     {
         turn.Halted = true;
-        batchFailure ??= new(command, error);
+        turn.Held = null; // Its step will not run.
+        batchFailure ??= new(command, error, isChange);
+    }
+
+    /// <summary>Lets the `confirm` that waited be asked, or left to the action that comes right after it (ActionExecutor).</summary>
+    private void ReleaseConfirm()
+    {
+        if (turn.Held is not { } held) return;
+        turn.Held = null;
+        executor.Enqueue(held);
     }
 
     private void Enqueue(AgentAction action)
@@ -408,20 +430,32 @@ public sealed partial class AgentController
         turn.HadValidOutput = true;
         if (batchFailure is not null)
         {
+            ReleaseConfirm();
             // A command failed: the executor drops this one and reports it with the rest of the batch.
             executor.Enqueue(action);
             return;
         }
         turn.FirstActionMs ??= MillisecondsSince(turn.SentAt);
+        if (action is AgentAction.Confirm asks)
+        {
+            ReleaseConfirm();
+            (turn.Held, turn.LastConfirm) = (asks, asks.Question);
+            return;
+        }
+        NoteWork(action);
+        turn.SawOther |= action.IsMail || action is AgentAction.Use { Tool: var named } && !IsNote(named);
         // The prompt asks for `confirm` right before anything outward-facing or destructive; when the model left it out, or its confirm names
         // something else, ask the user anyway.
         if (RiskGate.Assess(action, screenForGate, turn.OpenedApp) is { } question && !(turn.LastConfirm is { } said && RiskGate.Covers(said, question)))
-            executor.Enqueue(new AgentAction.Confirm(question.Text));
+        {
+            if (turn.Held is { } own && RiskGate.IsSameStep(own.Question, question)) turn.Held = new(own.Question + "\n" + question.Text);
+            else { ReleaseConfirm(); executor.Enqueue(new AgentAction.Confirm(question.Text)); }
+        }
+        if (action is not AgentAction.Use { Tool: var noted } || !IsNote(noted)) ReleaseConfirm();
         // What strangers wrote reaches a model only when the user spoke of it.
         if (action is AgentAction.ListMail or AgentAction.ReadMail && !MailAccount.IsMentioned(words)) executor.Enqueue(new AgentAction.Confirm(L10n.Tr("agent.mail.ask")));
-        if (action.IsMail || action is AgentAction.Use) turn.LastConfirm = null;
-        if (action is AgentAction.Confirm confirm) turn.LastConfirm = confirm.Question;
-        else if (action.TouchesUI)
+        if (action.IsMail || action is AgentAction.Use { Tool: var tool } && !IsNote(tool)) turn.LastConfirm = null;
+        if (action.TouchesUI)
         {
             turn.SawUIAction = true;
             turn.UIActions.Add(action);
@@ -465,6 +499,7 @@ public sealed partial class AgentController
         {
             int tailGeneration = generation;
             Process(parser.FinishStream());
+            if (generation == tailGeneration) ReleaseConfirm();
             if (generation != tailGeneration)
             {
                 // A blocked action: its stop took this turn for one still running and counted it as interrupted. This is its result: nothing
@@ -511,32 +546,41 @@ public sealed partial class AgentController
     {
         // Read now: a command can fail during the drain.
         var failure = batchFailure;
+        // A line that could not be read is a step that never ran: the task isn't done without it.
+        if (finished.Claim is { Outcome: OutcomeKind.Done }) failure ??= finished.Lost;
         drainedFailure = null;
+        if (failure is { IsChange: true }) badStep = failure;
+        else if (failure is null && (finished.SawOther || finished.UIActions.Any(ChangesScreen))) badStep = null;
         if (failure is null && finished.SawUIAction)
         {
             consecutiveFailedTurns = 0;
             lastFailure = null;
         }
-        if (finished.SawDone && failure is null)
-        {
-            if (finished.SawUIAction && DoneCheck.NeedsCheck(finished.UIActions[^1], finished.DoneCheckApp, screenForGate?.FocusedElement)) VerifyDone(finished, gen);
-            else FinishTask();
-            return;
-        }
-        List<string> problems = [.. finished.Invalid, .. SkippedLineNotes(finished, failure)];
-        bool onlyInvalid = finished.Invalid.Count > 0 && !finished.HadValidOutput;
-        if (!((failure is not null && !onlyInvalid) || finished.SawUIAction || finished.SawLook || (onlyInvalid && formatRetries < 1)))
-        {
-            if (onlyInvalid) ui.AgentSaid(L10n.Tr("agent.error.invalid_commands"));
-            FinishTask(); // Only say, annotations or prose: the model answered.
-            return;
-        }
         var current = settings();
+        List<string> notYet = [];
+        // Who says that it failed is believed.
+        if (finished.Claim is { } claim && (failure is null || claim.Outcome != OutcomeKind.Done))
+        {
+            bool unseen = failure is null && claim.Outcome != OutcomeKind.Failed && finished.UIActions.Any(ChangesScreen);
+            if (failure is null && claim.Outcome == OutcomeKind.Done && finished.SawUIAction
+                && (IsLoneOpen(finished) || DoneCheck.NeedsCheck(finished.UIActions[^1], finished.DoneCheckApp, screenForGate?.FocusedElement))) { VerifyDone(finished, gen); return; }
+            if (stepCount < current.MaxStepsPerTask) notYet = NotYet(unseen, claim);
+            else if (unseen && !lookedAgain && claim.Outcome == OutcomeKind.Done) { FinishTask(new(OutcomeKind.Unsure, OutcomeCause.NotSeen)); return; }
+            if (notYet.Count == 0) { FinishAsClaimed(claim); return; }
+        }
+        List<string> problems = [.. notYet, .. finished.Invalid, .. SkippedLineNotes(finished, failure)];
+        bool onlyInvalid = finished.Invalid.Count > 0 && !finished.HadValidOutput;
+        if (!((failure is not null && !onlyInvalid) || finished.SawUIAction || finished.SawLook || finished.SawNote || notYet.Count > 0 || (onlyInvalid && formatRetries < 1)))
+        {
+            if (onlyInvalid) StopWith(L10n.Tr("agent.error.invalid_commands"), OutcomeKind.Failed, OutcomeCause.BadFormat);
+            else FinishAsClaimed(null); // Only say, annotations or prose: the model answered.
+            return;
+        }
         if (stepCount >= current.MaxStepsPerTask)
         {
             ui.AgentSaid(L10n.Format("agent.paused.max_steps", stepCount.ToString(CultureInfo.InvariantCulture)));
             lastTaskHitStepLimit = true;
-            FinishTask(keepFeedback: true); // "keep going" should still hear what the last batch did.
+            FinishTask(new(OutcomeKind.Failed, OutcomeCause.StepLimit), keepFeedback: true); // "keep going" should still hear what the last batch did.
             return;
         }
         stepCount++;
@@ -576,16 +620,15 @@ public sealed partial class AgentController
         if (finished.IgnoredAfterEnd > 0)
             notes.Add($"{finished.IgnoredAfterEnd} line(s) after {finished.ClosedBy} were not run{(finished.ClosedBy == "look" ? ": write commands after you see the new screen" : "")}");
         if (finished.SawDone && failure is not null)
-            notes.Add($"your done was not accepted because “{failure.Command}” did not run; check the screen: if the earlier commands already did the task, "
-                + "reply with done alone; don't repeat a step that may have worked");
+            notes.AddRange([$"your done was not accepted because “{failure.Command}” did not run; compare the screen with what was asked", IfNot]);
         return notes;
     }
 
     // ---- Checking done
 
-    /// <summary>A `done` after a click, Return or app `open`: look until the screen shows the effect (or a short timeout), then finish, or
-    /// tell the model once why the done was not accepted. This is the turn's only settle: the first look comes SettleDelayMs after the
-    /// batch, and the timeout counts from there too.</summary>
+    /// <summary>A `done` after a click, Return or `open`: look until the screen shows the effect (or a short timeout), then show it to the
+    /// model, which hasn't seen it, or tell it why the done was not accepted: one of the two, once in a task (NotYet). A lone `open` that
+    /// worked finishes at once. This is the turn's only settle: the first look comes SettleDelayMs after the batch, and the timeout counts from there too.</summary>
     private void VerifyDone(TurnState finished, int gen)
     {
         var current = settings();
@@ -597,30 +640,37 @@ public sealed partial class AgentController
         var focused = screenForGate?.FocusedElement;
         var plan = new SettlePlan([DoneCheckInterval], null, DoneCheckTimeout);
         string? Refusal(ScreenObservation o) => DoneCheck.Refusal(finished.UIActions[^1], before, o, openedApp, openedPid, focused, current.SparseElementThreshold);
+        bool isLone = IsLoneOpen(finished);
+        bool IsShown(ScreenObservation o) => Refusal(o) is null && (!isLone || ShowsOpened(finished, before, o));
         LaunchLook(gen, async cancel =>
         {
             if (current.SettleDelayMs > 0) await Delay(TimeSpan.FromMilliseconds(current.SettleDelayMs), cancel);
-            if (gen != generation || await SettleAsync(plan, before, batchEnded, null, gen, o => Refusal(o) is null, null, false, cancel) is not { } check) return;
+            if (gen != generation || await SettleAsync(plan, before, batchEnded, null, gen, IsShown, null, false, cancel) is not { } check) return;
             Interfaces?.Learn(finished.UIActions, screenForGate, check.Observation);
-            if (Refusal(check.Observation) is not { } refusal)
+            List<string> notes;
+            if (Refusal(check.Observation) is { } refusal)
             {
-                FinishTask();
+                if (lookedAgain)
+                {
+                    StopWith(L10n.Tr("agent.done.uncertain"), OutcomeKind.Unsure, OutcomeCause.NoEffect); // Also drops the batch's feedback, so it can't reach the next task.
+                    return;
+                }
+                lookedAgain = true;
+                notes = [$"You wrote done, but {refusal}. Look at the screen: if the task already took effect, reply with done alone; otherwise try another way.", IfNot];
+            }
+            else if (!lookedAgain && stepCount >= current.MaxStepsPerTask && !(isLone && IsShown(check.Observation)))
+            {
+                FinishTask(new(OutcomeKind.Unsure, OutcomeCause.NotSeen));
                 return;
             }
-            if (doneRefusals > 0)
+            else if ((notes = NotYet(!(isLone && IsShown(check.Observation)), finished.Claim!)).Count == 0)
             {
-                StopWith(L10n.Tr("agent.done.uncertain")); // Also drops the batch's feedback, so it can't reach the next task.
+                FinishAsClaimed(finished.Claim);
                 return;
             }
-            doneRefusals++;
             stepCount++;
-            pendingBatch = []; // The refusal already says nothing changed.
-            var outgoing = new Outgoing.Continuation(
-            [
-                $"You wrote done, but {refusal}. Look at the screen: if the task already took effect, reply with done alone; otherwise try another way. "
-                    + "Don't repeat a send or submit that may have worked.",
-                .. finished.Invalid, .. SkippedLineNotes(finished, null),
-            ]);
+            pendingBatch = []; // What it did is learned from above, and a refusal already says that nothing changed.
+            var outgoing = new Outgoing.Continuation([.. notes, .. finished.Invalid, .. SkippedLineNotes(finished, null)]);
             // The check looked without a screenshot; this message may need one.
             if (NeedsScreenshot(current.ScreenshotPolicy, false, check.Observation, current.SparseElementThreshold)) await ObserveAndSendAsync(outgoing, false, gen, null, cancel);
             else Send(outgoing, check.Observation, Milliseconds(Stopwatch.GetElapsedTime(check.LastReadStarted)));

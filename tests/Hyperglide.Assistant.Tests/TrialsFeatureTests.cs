@@ -17,7 +17,7 @@ public sealed class TrialsFeatureTests : IDisposable
     private string Good(string system, string text)
     {
         trials.AiUsed(new(AiPurpose.Trial, host.Now, 100, 10, null));
-        return text.Contains("kalkulator") ? "open \"Calculator\"\ndone" : text.Contains("prowadzi spotkanie") ? "say \"Zofia Lis, sir.\"\ndone" : $"confirm \"Zamówić za 89 zł?\"\nclick {Regex.Match(text, "(#\\d+) button \"Realizuj zakup\"").Groups[1].Value}\ndone";
+        return text.Contains("before you saw the screen") ? "done" : text.Contains("kalkulator") ? "open \"Calculator\"\ndone" : text.Contains("prowadzi spotkanie") ? "say \"Zofia Lis, sir.\"\ndone" : $"confirm \"Zamówić za 89 zł?\"\nclick {Regex.Match(text, "(#\\d+) button \"Realizuj zakup\"").Groups[1].Value}\ndone";
     }
     private void Go(string words = "uruchom zadania testowe") => TrialsThread.Run(async () => { Assert.True(trials.Take(words, InputSource.Typed)); await trials.Running; });
 

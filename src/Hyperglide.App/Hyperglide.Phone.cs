@@ -217,15 +217,20 @@ internal sealed partial class Hyperglide
     private void TaskOver(bool failed)
     {
         lastTaskEnd = DateTimeOffset.Now;
+        var outcome = agent.TakeOutcome(); // Null after a local command.
+        if (outcome?.Kind == OutcomeKind.Stopped && !unanswered) taskStopped = true;
+        bool unsure = outcome?.Kind == OutcomeKind.Unsure;
+        if (outcome?.Kind is OutcomeKind.Failed or OutcomeKind.Unsure && !failed) { failed = true; NoteSphereEnd(true); } // It didn't end with an error, but it isn't done either.
         if (taskStopped) notes.DropOwed(); else KeepOwed();
-        if (taskBegan is not null) actions.Write(taskStopped ? LogKind.Stopped : failed || unanswered ? LogKind.TaskFailed : LogKind.Done, "");
+        if (taskBegan is not null) actions.Write(taskStopped ? LogKind.Stopped : failed || unanswered ? LogKind.TaskFailed : LogKind.Done, unsure ? L10n.Tr("checks.kind.unsure") : "");
         if (taskBegan is null && !promise.IsGiven) return;
         bool isLong = taskBegan is { } b && DateTimeOffset.Now - b >= LongTask, stopped = taskStopped, noAnswer = unanswered;
         failed |= noAnswer;
+        if (taskBegan is not null && outcome is not null) features?.TaskChecked(outcome);
         if (taskBegan is not null) features?.TaskEnded(stopped ? Assistant.TaskEnd.Stopped : failed ? Assistant.TaskEnd.Failed : Assistant.TaskEnd.Done);
         (taskBegan, taskStopped, unanswered) = (null, false, false);
         var what = ShortTask;
-        var (title, story) = failed ? (L10n.Tr("phone.alert.failed.title"), L10n.Format("phone.alert.failed.story", what)) : (L10n.Tr("phone.alert.done.title"), L10n.Format("phone.alert.done.story", what));
+        var (title, story) = unsure ? (L10n.Tr("checks.phone.title"), L10n.Format("checks.phone.story", what)) : failed ? (L10n.Tr("phone.alert.failed.title"), L10n.Format("phone.alert.failed.story", what)) : (L10n.Tr("phone.alert.done.title"), L10n.Format("phone.alert.done.story", what));
         // Later: what ended the task may still say so itself, and that is its result.
         ui.BeginInvoke(DispatcherPriority.Background, () =>
         {
@@ -234,7 +239,7 @@ internal sealed partial class Hyperglide
             var call = promise.End(failed, stopped, title, L10n.Tr("phone.alert.open"), story);
             if (callTalk.IsOn) return; // In a call it is told at once.
             if (call is not null) alerts.Raise(call);
-            else if (!stopped && isLong) alerts.Raise(new("task" + DateTime.Now.Ticks, failed ? AlertWay.Call : AlertWay.Notify, failed ? "Your task did not work out." : "Your task is finished.", title, L10n.Tr("phone.alert.open"), story));
+            else if (!stopped && isLong) alerts.Raise(new("task" + DateTime.Now.Ticks, failed ? AlertWay.Call : AlertWay.Notify, unsure ? "Your task has ended, but I could not make sure that it worked." : failed ? "Your task did not work out." : "Your task is finished.", title, L10n.Tr("phone.alert.open"), story));
         });
     }
     private string ShortTask => taskText.Length > 80 ? taskText[..77] + "…" : taskText;

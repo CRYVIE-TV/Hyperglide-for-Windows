@@ -41,7 +41,7 @@ public static class ActionDescriptions
             case Annotate a: return "Draw " + a.Annotation.Kind.Name() + (a.Annotation.Label is { } label ? $" “{label.TruncatedForDisplay(30)}”" : "");
             case ClearAnnotations: return "Clear drawings";
             case Confirm c: return "Confirm: " + c.Question.TruncatedForDisplay(60);
-            case Done: return "Done";
+            case Done d: return d.Outcome switch { OutcomeKind.Failed => "Done, failed", OutcomeKind.Unsure => "Done, unsure", _ => "Done" }; // Without what is in it.
             case SendMail: return "mail to …"; // Without what is in it.
             case Remember: return "remember …"; // Without what is in it.
             case Use u: return "use " + u.Tool; // Without what it is used on.

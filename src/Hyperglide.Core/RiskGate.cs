@@ -3,7 +3,11 @@ namespace Hyperglide.Core;
 
 /// <summary>A question for the user, and the words a model-written `confirm` must contain to stand in for it (every one of them;
 /// empty: no confirm can stand in for it).</summary>
-public sealed record RiskQuestion(string Text, IReadOnlySet<string> WaiverWords);
+public sealed record RiskQuestion(string Text, IReadOnlySet<string> WaiverWords)
+{
+    /// <summary>What names the step itself: the button, the warning it accepts, the command. Only to tell whether a `confirm` is about it, never to waive the question.</summary>
+    public string Step { get; init; } = "";
+}
 
 /// <summary>A safety net that doesn't depend on the model: the prompt asks for `confirm` right before anything outward-facing or
 /// destructive, and when that line is missing the agent loop asks the user itself. Covers clicking a Send / Delete / Publish /
@@ -34,21 +38,21 @@ public static partial class RiskGate
         {
             case AgentAction.Click { Button: MouseButton.Left } click when screen is not null && ElementAt(click.Target, screen) is { } element:
             {
-                if (RiskyLabel(element) is { } label) return new(L10n.Format("risk.click_label", label, screen.AppName), Waiver(WaiverWords(label)));
+                if (RiskyLabel(element) is { } label) return new(L10n.Format("risk.click_label", label, screen.AppName), Waiver(WaiverWords(label))) { Step = label };
                 if (ConfirmsWarning(element, screen) is not { } warning) return null;
                 var source = L10n.Tr(element.Dialog is null ? "risk.source.screen" : "risk.source.dialog");
-                return new(L10n.Format("risk.click_warning", Clean(element.Label), screen.AppName, source, warning), NoWaiver);
+                return new(L10n.Format("risk.click_warning", Clean(element.Label), screen.AppName, source, warning), NoWaiver) { Step = $"{element.Label} {warning}" };
             }
 
             case AgentAction.Drag drag when screen is not null && ElementAt(drag.To, screen, anyRole: true) is { } element && IsTrash(element.Label):
-                return new(L10n.Format("risk.drag_trash", Clean(element.Label), screen.AppName), NoWaiver);
+                return new(L10n.Format("risk.drag_trash", Clean(element.Label), screen.AppName), NoWaiver) { Step = "delete " + element.Label };
 
             case AgentAction.Type or AgentAction.Set:
             {
                 var text = action is AgentAction.Type t ? t.Text : ((AgentAction.Set)action).Text;
-                if (DangerousShellText(text) is { } command) return new(L10n.Format("risk.type_shell", command.TruncatedForDisplay(40), appName), NoWaiver);
+                if (DangerousShellText(text) is { } command) return new(L10n.Format("risk.type_shell", command.TruncatedForDisplay(40), appName), NoWaiver) { Step = command };
                 return text.Any(TextTools.IsNewline) && IsMessagingApp(screen, openedApp)
-                    ? new(L10n.Format("risk.type_sends", text.TruncatedForDisplay(40), appName), Waiver(SendWaiver)) : null;
+                    ? new(L10n.Format("risk.type_sends", text.TruncatedForDisplay(40), appName), Waiver(SendWaiver)) { Step = "send" } : null;
             }
 
             case AgentAction.Key key:
@@ -57,18 +61,18 @@ public static partial class RiskGate
                 // checks the live focus and the default button again right before the key.
                 if (screen is not null && openedApp is null && key.Combos.Any(LiveKeyCheck.IsGuarded) && screen.FocusedElement is { } focused)
                 {
-                    if (RiskyLabel(focused) is { } label) return new(L10n.Format("risk.key_focused", label, screen.AppName), Waiver(WaiverWords(label)));
+                    if (RiskyLabel(focused) is { } label) return new(L10n.Format("risk.key_focused", label, screen.AppName), Waiver(WaiverWords(label))) { Step = label };
                     if (focused.Dialog is not null && ConfirmsWarning(focused, null) is { } warning)
-                        return new(L10n.Format("risk.key_focused_warning", Clean(focused.Label), screen.AppName, warning), NoWaiver);
+                        return new(L10n.Format("risk.key_focused_warning", Clean(focused.Label), screen.AppName, warning), NoWaiver) { Step = $"{focused.Label} {warning}" };
                 }
                 foreach (var combo in key.Combos.Where(c => c.IsReturn()))
                 {
                     if (combo.Modifiers.HasFlag(KeyModifiers.Control))
-                        return new(L10n.Format("risk.key_cmd_return", (combo with { Key = "return", RepeatCount = 1 }).WindowsName(), appName), Waiver(SendWaiver));
-                    if (ReturnSends(combo.Modifiers) && IsMessagingApp(screen, openedApp)) return new(L10n.Format("risk.key_return_sends", appName), Waiver(SendWaiver));
+                        return new(L10n.Format("risk.key_cmd_return", (combo with { Key = "return", RepeatCount = 1 }).WindowsName(), appName), Waiver(SendWaiver)) { Step = "send" };
+                    if (ReturnSends(combo.Modifiers) && IsMessagingApp(screen, openedApp)) return new(L10n.Format("risk.key_return_sends", appName), Waiver(SendWaiver)) { Step = "send" };
                 }
                 bool inMail = IsMailApp(openedApp is null ? screen?.AppId : null, openedApp ?? screen?.AppName);
-                return inMail && key.Combos.Any(IsMailSend) ? new(L10n.Tr("risk.key_mail_send"), Waiver(SendWaiver)) : null;
+                return inMail && key.Combos.Any(IsMailSend) ? new(L10n.Tr("risk.key_mail_send"), Waiver(SendWaiver)) { Step = "send" } : null;
             }
 
             default: return null;
@@ -132,6 +136,17 @@ public static partial class RiskGate
     /// <summary>Whether a model-written `confirm` names the same step as the gate's question, so asking again would be redundant. A
     /// wrong "no" costs one extra prompt; a wrong "yes" skips a safety question, so this matches the target's own words, not synonyms.</summary>
     public static bool Covers(string confirmText, RiskQuestion question) => question.WaiverWords.Count > 0 && question.WaiverWords.IsSubsetOf(Words(confirmText));
+
+    /// <summary>Whether a `confirm` right before the step is about it, though in words of its own: it names the same kind of operation, or, naming none, a word of the step. Then the two
+    /// questions become one, which says all that both say; nothing is waived. A `confirm` of another kind stays a question of its own.</summary>
+    public static bool IsSameStep(string confirmText, RiskQuestion question)
+    {
+        List<string> said = Words(confirmText), step = Words(question.Step);
+        string[][][] kinds = [[.. SendPhrases, .. PublishPhrases], PaymentPhrases, DeletePhrases, RunPhrases];
+        static bool Names(List<string> words, string[][] kind) => Enumerable.Range(0, words.Count).Any(i => kind.Any(words[i..].StartsWithWords));
+        var named = kinds.Where(k => Names(said, k)).ToList();
+        return named.Count > 0 ? named.Any(k => Names(step, k)) : step.Except(WaiverStopwords).Any(w => w.Length > 2 && said.Contains(w));
+    }
 
     // ---- Buttons
 
