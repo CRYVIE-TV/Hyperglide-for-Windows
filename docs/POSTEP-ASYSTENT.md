@@ -23,7 +23,7 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 | 2 | a | 5 Długie zadania | LongTasks | przegląd | 0666754 na etap/a |
 | 2 | a | 6 Sprawdzanie siebie (+ Core/AgentController*) | Checks | przegląd | 3fe596e na etap/a |
 | 2 | b | 8 Narzędzia (+ Hyperglide.Mail dla kalendarza) | Tools | w toku na etap/b | |
-| 2 | c | 10 Szukanie informacji ze źródłami | Research | w toku na etap/c | |
+| 2 | c | 10 Szukanie informacji ze źródłami | Research | przegląd | e3acc35 na etap/c |
 | 3 | a | 7 Procedury | Procedures | czeka | |
 | 3 | b | 11 Zadania w tle | Background | czeka | |
 | 3 | c | 9 Cele i projekty | Goals | czeka | |
