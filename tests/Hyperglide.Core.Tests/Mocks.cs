@@ -274,6 +274,8 @@ internal sealed class MockUI : IAgentUI
     public void AgentNeedsAISetup(string instruction) { Setups.Add(instruction); BusyAtSetup.Add(Phases.Count > 0 && Phases[^1].IsBusy); }
     public void AgentInstructionNotSent(string instruction) => NotSent.Add(instruction);
     public void AgentConnectionChanged(string? unsent) => ConnectionChanges.Add(unsent);
+    public readonly List<TaskOutcome> Outcomes = [];
+    public void AgentOutcome(TaskOutcome outcome) => Outcomes.Add(outcome);
 }
 
 /// <summary>An agent loop on mocks.</summary>
@@ -324,6 +326,16 @@ internal sealed class AgentLoop
         return Session.Last;
     }
 
-    /// <summary>A reply that ends the task.</summary>
-    public async Task Finish(string reply = "done", TurnResult? result = null) { Session.Reply(reply, result); await UntilIdle(); }
+    /// <summary>The task ends as soon as the model has seen its result, however many turns that takes: a "done" after a change is shown the screen first.</summary>
+    public async Task Finish(string reply = "done", TurnResult? result = null)
+    {
+        int count = Sent;
+        Session.Reply(reply, result);
+        await UiThread.Until(() => Idle || Sent > count, "the end or the look before it");
+        if (!Idle && Session.Last.Contains(LookFirst)) { Session.Reply("done"); await UntilIdle(); }
+        else await UntilIdle();
+    }
+    public const string LookFirst = "before you saw the screen after your last change";
+    /// <summary>A reply that ends the task by itself, without another turn.</summary>
+    public async Task End(string reply = "done") { int count = Sent; Session.Reply(reply); await UntilIdle(); Assert.Equal(count, Sent); }
 }

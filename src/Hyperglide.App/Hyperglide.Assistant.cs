@@ -26,6 +26,7 @@ internal sealed partial class Hyperglide
     private void WireFeatures()
     {
         agent.IsNote = Assistant.LongTasks.LongTasksFeature.IsNote;
+        agent.OpenWork = () => features?.Get<Assistant.LongTasks.LongTasksFeature>().StillOpen();
         features?.Launched();
     }
 

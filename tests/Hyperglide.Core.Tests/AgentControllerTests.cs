@@ -217,8 +217,9 @@ public class AgentControllerTests
         l.Session.Push(new ModelEvent.Assistant("click #1\ndone", false));
         Assert.Equal([Click(1)], l.Exec.Enqueued);
         l.Session.End();
-        await l.UntilIdle();
-        Assert.Equal((1, 1), (l.Exec.Enqueued.Count, l.Sent));
+        await l.UntilSent(2);
+        await l.End();
+        Assert.Single(l.Exec.Enqueued);
     });
 
     [Fact]
@@ -877,8 +878,8 @@ public class AgentControllerTests
         l.Session.Reply("click #3\ndone");
         await Until(() => l.Look.Calls.Count >= 3);
         l.Look.Title = null;
-        await l.UntilIdle();
-        Assert.Equal(1, l.Sent);
+        await l.UntilSent(2); // The model sees it at once, not when the time is over.
+        await l.End();
     });
 
     [Fact]
@@ -902,7 +903,7 @@ public class AgentControllerTests
         Assert.Equal(3, l.Look.Calls.Count);
         await l.Task();
         await l.Finish("done\nclick #3");
-        Assert.Equal((4, 2, 3), (l.Look.Calls.Count, l.Exec.Enqueued.Count, l.Sent));
+        Assert.Equal((4, 2, 4), (l.Look.Calls.Count, l.Exec.Enqueued.Count, l.Sent)); // The look of the check is the one the model gets.
         await l.Task();
         Assert.Contains("1 line(s) after look were not run", await l.Step("click #1\nlook\nclick #2\n"));
         Assert.Equal(Click(1), l.Exec.Enqueued[^1]);

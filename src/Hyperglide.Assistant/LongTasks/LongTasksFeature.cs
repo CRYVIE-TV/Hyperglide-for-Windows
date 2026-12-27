@@ -17,7 +17,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     private string? running;
     private LongTask? current, next, last;
     private string opened = "";
-    private bool hasOffered;
+    private bool hasOffered, wasReminded, ranOutOfAi;
     internal Task Offering { get; private set; } = Task.CompletedTask;
 
     // ---- For other parts of the assistant
@@ -29,6 +29,15 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     public bool GoOn(int number) => Waiting.FirstOrDefault(t => t.Number == number) is { } task && Begin(task);
     /// <summary>A tool that only notes something: its line needs no answer, so the model's batch goes on after it.</summary>
     public static bool IsNote(string tool) => tool is "task.plan" or "task.step" or "task.close";
+
+    /// <summary>For the model that ends its task: the steps it left open. Whoever says "done" after that is believed.</summary>
+    public string? StillOpen()
+    {
+        if (current is not { IsComplete: false } t) return null;
+        wasReminded = true;
+        var left = t.Steps.Select((s, i) => (s, Line: $"{i + 1}. {s.Text.TruncatedForDisplay(30)}")).Where(x => x.s.DoneAt is null).Select(x => x.Line).ToList();
+        return $"Your plan has {left.Count} open step(s): {string.Join("; ", left.Take(3))}{(left.Count > 3 ? "; …" : "")}. Do them, or if they are done, reply with done alone.";
+    }
 
     private IEnumerable<LongTask> Waiting => Data.Tasks.Where(t => t != current && Host.Now - t.ChangedAt <= Kept).OrderByDescending(t => t.ChangedAt);
 
@@ -111,6 +120,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
         bool goesOn = instruction == L10n.Tr("app.finish_task") || ControlRequest.Of(instruction)?.Wish == ControlWish.Resume;
         (running, current, opened) = (words, next ?? (goesOn && last is not null && Data.Tasks.Contains(last) ? last : null), "");
         next = last = null;
+        wasReminded = ranOutOfAi = false;
         if (current is null) return;
         (current.Why, current.WasOffered, current.IsClosed) = (LongStop.None, false, false);
         Save();
@@ -136,14 +146,15 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
         }
     }
 
-    public override void TaskEnded(TaskEnd end) => Ended(end switch { TaskEnd.Done => null, TaskEnd.Stopped => LongStop.Stopped, _ => LongStop.Failed });
+    public override void TaskChecked(TaskOutcome outcome) => ranOutOfAi = outcome.Cause == OutcomeCause.UsageLimit;
+    public override void TaskEnded(TaskEnd end) => Ended(end switch { TaskEnd.Done => null, TaskEnd.Stopped => LongStop.Stopped, _ => ranOutOfAi ? LongStop.AiLimit : LongStop.Failed });
     /// <param name="why">Null: it ended well.</param>
     private void Ended(LongStop? why)
     {
         var task = current;
         (running, current) = (null, null);
         if (task is null || !Data.Tasks.Contains(task)) return;
-        if (task.IsComplete && why is null or LongStop.Stopped)
+        if (why is null && wasReminded || task.IsComplete && why is null or LongStop.Stopped)
         {
             Data.Tasks.Remove(task);
             Host.Log(LogKind.LongTask, L10n.Tr("longtasks.log.finished"));

@@ -91,7 +91,8 @@ public abstract record AgentAction
     public sealed record Annotate(Annotation Annotation) : AgentAction;
     public sealed record ClearAnnotations : AgentAction;
     public sealed record Confirm(string Question) : AgentAction;
-    public sealed record Done : AgentAction;
+    /// <summary>The task is over. Outcome: what the model says came of it; Note: what is missing or could not be checked.</summary>
+    public sealed record Done(OutcomeKind Outcome = OutcomeKind.Done, string? Note = null) : AgentAction;
     /// <summary>From Jarvis's own mailbox. To and Cc: addresses with commas between them; "me" is the user. ReplyTo: a message's number from ListMail.</summary>
     public sealed record SendMail(string To, string Cc, string Subject, string Body, ValueList<string> Files, int? ReplyTo) : AgentAction;
     /// <summary>The newest messages of that mailbox, or what a search finds.</summary>

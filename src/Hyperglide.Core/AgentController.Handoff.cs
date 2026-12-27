@@ -47,7 +47,7 @@ public sealed partial class AgentController
             switching = null;
             if (problem is not null)
             {
-                handoff = Handoff.None;
+                // `handoff` still says why it ends; EndTaskWithError resets it.
                 FailTurn(problem.Length == 0 ? limitReached.Result : limitReached.Result with { Text = $"{(string.IsNullOrWhiteSpace(limitReached.Result.Text) ? limitReached.Notice : limitReached.Result.Text)}\n{problem}" }, limitReached.Notice);
                 return;
             }

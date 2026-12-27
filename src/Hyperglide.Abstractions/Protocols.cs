@@ -17,6 +17,39 @@ public readonly record struct AgentPhase(AgentPhaseKind Kind, string? Message = 
     public bool IsBusy => Kind is not (AgentPhaseKind.Idle or AgentPhaseKind.Error);
 }
 
+public enum OutcomeKind { Done, Failed, Unsure, Stopped }
+/// <summary>What an outcome rests on.</summary>
+public enum OutcomeCause
+{
+    None,
+    /// <summary>The model said so itself.</summary>
+    Model,
+    /// <summary>The model said "done", but its last step had failed or was never run.</summary>
+    StepFailed,
+    /// <summary>The model said "done" without having seen the screen after its last change, and could not look any more.</summary>
+    NotSeen,
+    /// <summary>The model said "done", but the screen shows no effect of the last step.</summary>
+    NoEffect,
+    StepsFailing, Repeating, StepLimit, BadFormat,
+    /// <summary>The screen changed under a step that needs consent.</summary>
+    Changed,
+    UsageLimit, Connection, NoModel, Error, Declined, User,
+}
+/// <summary>What a task was done with, the weightiest part of it.</summary>
+public enum TaskWork { Answer, Open, Tools, Mail, Screen }
+
+/// <summary>How a task of the agent ended, as the program sees it.</summary>
+/// <param name="Note">Words of the model or an error: they may quote the screen, so they are shown and never kept.</param>
+public sealed record TaskOutcome(OutcomeKind Kind, OutcomeCause Cause = OutcomeCause.None, string? Note = null)
+{
+    public TaskWork Work { get; init; }
+    /// <summary>The app in front at the last look, when the task worked on the screen.</summary>
+    public string? AppId { get; init; }
+    public int Turns { get; init; }
+    /// <summary>The model had to look once more before its "done" counted.</summary>
+    public bool LookedAgain { get; init; }
+}
+
 public enum InputSource { Typed, Voice }
 public enum ScreenshotPolicy { Auto, Always, Never }
 
@@ -92,6 +125,8 @@ public interface IAgentUI
     void AgentSaid(string text);
     void AgentSaying(string? text) { }
     void AgentError(string text);
+    /// <summary>Right before the task ends: it isn't done, or nobody can tell, and no other call has said so.</summary>
+    void AgentOutcome(TaskOutcome outcome) { }
     Task<bool> AgentConfirmAsync(string question);
     void AgentMetrics(TurnMetrics metrics);
     void AgentTaskStarted(string instruction);

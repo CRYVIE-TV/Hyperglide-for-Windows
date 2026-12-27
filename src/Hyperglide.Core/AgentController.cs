@@ -69,8 +69,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
     /// <summary>Ends the waits of the look (and settle) after a batch, a done check, or the first look of a task or steer. A look already
     /// under way finishes on its own and is dropped by its generation.</summary>
     private CancellationTokenSource? look;
-    /// <summary>How often a `done` was refused in this task (see DoneCheck); a second refusal ends the task.</summary>
-    private int doneRefusals;
+
     /// <summary>The last instant scroll, so "again" can repeat it.</summary>
     private (DateTimeOffset At, int Dy)? lastInstantScroll;
     /// <summary>The full element list the model last saw, so later screens can go out as change lists.</summary>
@@ -257,8 +256,10 @@ public sealed partial class AgentController : IActionExecutorDelegate
         if (Phase.IsBusy) Steer(text); else StartTask(text);
     }
 
-    public void Stop()
+    public void Stop() => Stop(new(OutcomeKind.Stopped, OutcomeCause.User));
+    private void Stop(TaskOutcome outcome)
     {
+        if (Phase.IsBusy) Over(outcome);
         generation++;
         CancelLook();
         DropSayPreview();
@@ -344,7 +345,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         executor.IsPaused = false;
         if (runsInstantly)
         {
-            FinishTask(); // Its commands were dropped, and the model's conversation is about something else.
+            FinishTask(new(OutcomeKind.Stopped, OutcomeCause.User)); // Its commands were dropped, and the model's conversation is about something else.
             return;
         }
         if (taskAwaitsCli)
@@ -409,7 +410,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         if (ConsentGuard.IsConsentStop(error))
         {
             instantRunFailed = false;
-            Stop();
+            Stop(new(OutcomeKind.Failed, OutcomeCause.Changed, error));
             ui.AgentSaid(error);
             return;
         }
@@ -437,7 +438,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         if (!approved)
         {
             // Ends the task now, even if the model is still streaming more commands.
-            Stop();
+            Stop(new(OutcomeKind.Stopped, OutcomeCause.Declined));
             ui.AgentSaid(L10n.Tr("agent.confirm.stopped"));
             return false;
         }
@@ -500,6 +501,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
         CancelLook();
         ResetProgressTracking();
         ClearSteer();
+        ResetOutcome();
+        foreach (var action in actions) NoteWork(action);
         phaseBeforeConfirm = null;
         executor.IsPaused = false;
         instantRunFailed = false;
@@ -530,7 +533,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
             {
                 executor.TakeFeedback();
                 lastInstantScroll = scrollLines is { } lines ? (DateTimeOffset.Now, lines) : null;
-                FinishTask();
+                FinishTask(new(OutcomeKind.Done));
             }
             else if (!ConnectionIdentity.Continues(connection, settings().Connection) || (session.AccountHasChanged && !accountHadChanged) || processLosses != losses)
             {
@@ -567,6 +570,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         CancelLook();
         stepCount = formatRetries = 0;
         ResetProgressTracking();
+        ResetOutcome();
         ClearSteer();
         phaseBeforeConfirm = null;
         taskAwaitsCli = false;
@@ -654,7 +658,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         Log?.Invoke("Blocked an action with an unknown effect; ending the attempt");
         bool wasBusy = Phase.IsBusy;
         instantRunFailed = false;
-        Stop();
+        Stop(new(OutcomeKind.Failed, OutcomeCause.BadFormat));
         if (wasBusy) ui.AgentSaid(L10n.Tr("agent.error.invalid_commands"));
         return true;
     }
@@ -691,6 +695,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         ui.AgentNeedsAISetup(instruction);
         if (Phase != AgentPhase.Idle)
         {
+            if (Phase.IsBusy) Over(new(OutcomeKind.Failed, OutcomeCause.NoModel));
             Phase = AgentPhase.Idle;
             ui.AgentActivity(null);
         }
@@ -766,7 +771,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         needsRestart = false;
         shown = null;
         ui.AgentConnectionChanged(unsent);
-        EndTaskWithError(message ?? L10n.Tr("agent.error.connection_changed"));
+        EndTaskWithError(message ?? L10n.Tr("agent.error.connection_changed"), OutcomeCause.Connection);
         ResetConversation();
         screenForGate = null;
         lastUnsent = unsent is null ? null : new(unsent, settings().Connection, IsProven: saysSo, MayReturn: false);
@@ -835,7 +840,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         lastBatch = pendingBatch = [];
         repeatStreak = 0;
         batchFailure = lastFailure = drainedFailure = null;
-        consecutiveFailedTurns = doneRefusals = 0;
+        consecutiveFailedTurns = 0;
     }
 
     /// <summary>Feedback about progress for the next message, and whether to stop: compares the new screen with the one the last commands
@@ -954,8 +959,9 @@ public sealed partial class AgentController : IActionExecutorDelegate
 
     /// <summary>Ends the task. The executor's leftover feedback (results, failures, skip notes) is dropped so it can't reach an unrelated
     /// next task's first screen, unless keepFeedback (the step-limit pause, where "keep going" continues the same work).</summary>
-    private void FinishTask(bool keepFeedback = false)
+    private void FinishTask(TaskOutcome outcome, bool keepFeedback = false)
     {
+        Over(outcome);
         if (!keepFeedback) executor.TakeFeedback();
         executor.TaskEnded();
         keepsFeedback = keepFeedback;
@@ -971,11 +977,12 @@ public sealed partial class AgentController : IActionExecutorDelegate
     {
         var synthetic = syntheticText?.Trim() ?? "";
         var text = result.Text?.Trim() ?? "";
+        var cause = turn.Limit is not null || handoff == Handoff.Switching || TurnResult.LooksLikeUsageLimit(text) || TurnResult.LooksLikeUsageLimit(synthetic) ? OutcomeCause.UsageLimit : OutcomeCause.Error;
         // An API model: its message names the provider and what to fix. Provider details in it ("requested 140123 tokens",
         // "authorization") must not turn it into a Claude Code sign-in error.
         if (result.TerminalReason is TurnResult.ModelApiErrorReason or TurnResult.DataRetentionRefusalReason)
         {
-            EndTaskWithError(text.Length > 0 ? text : synthetic.Length > 0 ? synthetic : L10n.Tr("agent.error.generic_model"));
+            EndTaskWithError(text.Length > 0 ? text : synthetic.Length > 0 ? synthetic : L10n.Tr("agent.error.generic_model"), cause);
             return;
         }
         var lowered = synthetic.ToLowerInvariant();
@@ -983,11 +990,12 @@ public sealed partial class AgentController : IActionExecutorDelegate
         // An API model (MiniMax, …): its own message names the provider and where to fix the key.
         var apiKeyText = new[] { text, synthetic }.FirstOrDefault(t => t.Contains("api key", StringComparison.OrdinalIgnoreCase));
         EndTaskWithError(isAuth ? apiKeyText ?? L10n.Tr("agent.error.claude_auth")
-            : text.Length > 0 ? text : synthetic.Length > 0 ? synthetic : L10n.Tr("agent.error.claude_generic"));
+            : text.Length > 0 ? text : synthetic.Length > 0 ? synthetic : L10n.Tr("agent.error.claude_generic"), cause);
     }
 
-    private void EndTaskWithError(string message)
+    private void EndTaskWithError(string message, OutcomeCause cause = OutcomeCause.Error)
     {
+        Over(new(OutcomeKind.Failed, cause, message));
         generation++;
         CancelLook();
         DropSayPreview();

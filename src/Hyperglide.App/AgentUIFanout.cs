@@ -36,6 +36,9 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
     /// <summary>The user is in a call and sees nothing: everything is said, and the call reads the questions itself.</summary>
     public Func<bool> IsOnCall { get; set; } = () => false;
 
+    /// <summary>The task isn't done, or nobody can tell: shown once the bar no longer shows it as under way.</summary>
+    private string? owedOutcome;
+
     public Action? OnTaskStarted { get; set; }
     public Action<string>? OnNeedsAISetup { get; set; }
     /// <summary>What the agent drew or said belongs to a conversation that ended with its connection.</summary>
@@ -44,6 +47,11 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
     public void AgentPhaseChanged(AgentPhase phase)
     {
         panel.AgentPhaseChanged(phase);
+        if (!phase.IsBusy && owedOutcome is { } shown)
+        {
+            owedOutcome = null;
+            panel.ShowLocalMessage(shown, true);
+        }
         // Later: what ended the task may still say so itself.
         if (phase.Kind == AgentPhaseKind.Idle && owesWord) ui.BeginInvoke(DispatcherPriority.Background, () =>
         {
@@ -107,6 +115,12 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
         OnFailed?.Invoke(text);
         SayAsJarvis(text, "failed");
     }
+    public void AgentOutcome(TaskOutcome outcome)
+    {
+        owedOutcome = Assistant.Checks.CheckWords.Shown(outcome);
+        OnReplied?.Invoke(owedOutcome);
+        Say(Assistant.Checks.CheckWords.Aloud(outcome, JarvisVoice.CanReadMessage));
+    }
     /// <summary>A whole email in a question is to be read on the screen.</summary>
     private const int LongestReadOut = 300;
     public async Task<bool> AgentConfirmAsync(string question)
@@ -131,6 +145,7 @@ internal sealed class AgentUIFanout(CommandPanel panel, ReplySpeaker speaker, Fu
         DropHeld();
         speaker.Stop();
         owesWord = true;
+        owedOutcome = null;
         OnAsked?.Invoke(instruction);
         OnTaskStarted?.Invoke();
         panel.AgentTaskStarted(instruction);

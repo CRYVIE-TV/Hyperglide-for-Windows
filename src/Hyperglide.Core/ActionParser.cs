@@ -145,7 +145,7 @@ public static partial class ActionParser
             case "use":
             {
                 // A name with a dot; "Use the menu…" is prose.
-                if (c.Peek() is not { Quoted: false } tool || !Regex.IsMatch(tool.Text, @"^[A-Za-z]+\.[A-Za-z_]+$")) return new ParseResult.Prose(line);
+                if (c.Peek() is not { Quoted: false } tool || !Regex.IsMatch(tool.Text, @"^[A-Za-z]+(?:\.[A-Za-z_]+)+$")) return new ParseResult.Prose(line);
                 c.Next();
                 var arguments = new List<string>();
                 while (c.Next() is { } argument)
@@ -160,7 +160,7 @@ public static partial class ActionParser
 
             case "confirm" or "ask" or "approve" or "askuser" or "ask_user":
                 return Do(new AgentAction.Confirm(c.RestAsString() is { Length: > 0 } question ? question : "Continue?"));
-            case "done" or "finish" or "finished" or "complete" or "completed" or "end" or "stop" or "exit": return Do(new AgentAction.Done());
+            case "done" or "finish" or "finished" or "complete" or "completed" or "end" or "stop" or "exit": return Do(ParseDone(c));
 
             default:
                 // A line of the Shelf's own language, also behind a quote or other markup: never shown as text.
@@ -169,6 +169,30 @@ public static partial class ActionParser
                 if (first.Text.Length > 0 && char.IsLetter(first.Text[0]) && (line.Has(" ") || line[^1] is '.' or '!' or '?'))
                     return new ParseResult.Prose(line);
                 return Bad($"unknown command \"{first.Text}\"");
+        }
+    }
+
+    /// <summary>`done`, `done failed "what is missing"`, `done unsure "what could not be checked"`. Whatever else follows is still a plain `done`.</summary>
+    private static AgentAction.Done ParseDone(ArgCursor c)
+    {
+        static string Word(Token? t) => t is { Quoted: false } ? t.Text.ToLowerInvariant().Trim(':', ',', '.', ';', '!', '-', '–', '—', '(', ')') : "";
+        while (c.Peek() is { Quoted: false } filler && Word(filler).Length == 0) c.Next(); // "done - failed"
+        bool isNot = Word(c.Peek()) == "not";
+        if (isNot) c.Next();
+        OutcomeKind? kind = Word(c.Peek()) switch
+        {
+            "unsure" or "uncertain" or "unverified" or "unclear" => OutcomeKind.Unsure,
+            "sure" or "certain" or "verified" when isNot => OutcomeKind.Unsure,
+            "failed" or "fail" or "failure" or "unfinished" or "incomplete" or "partial" or "partially" or "partly" => isNot ? null : OutcomeKind.Failed,
+            _ => null,
+        };
+        if (kind is null) return isNot ? new(OutcomeKind.Failed, Note(c)) : new();
+        c.Next();
+        return new(kind.Value, Note(c));
+        static string? Note(ArgCursor c)
+        {
+            while (c.Peek() is { Quoted: false } filler && Word(filler).Length == 0) c.Next();
+            return c.RestAsString()?.Trim() is { Length: > 0 } note ? note : null;
         }
     }
 
