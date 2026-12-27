@@ -43,6 +43,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     private readonly PhoneCenter phone;
     private readonly PhoneCalls calls;
     private readonly Mailbox mailbox;
+    private readonly GoogleCalendar calendar;
     private readonly ClaudeStartupCoordinator claudeStartup;
     private readonly HttpClient http = new();
     private readonly ClaudeShelfInterpreter shelfClaude;
@@ -176,6 +177,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         phone = new PhoneCenter(settings, secrets);
         calls = new PhoneCalls(settings, secrets, text => TelephoneSpeech.MakeAsync(jarvis, text));
         mailbox = new Mailbox(settings, secrets, address => ProgramStart.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true })?.Dispose());
+        calendar = new GoogleCalendar(secrets, address => ProgramStart.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true })?.Dispose());
         executor.Mail = mailbox;
         MakeFeatures();
         shortcuts = new ShortcutCenter(settings, hotKeys);
@@ -258,7 +260,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         // One part that fails to close must not keep the others open: above all the microphone, the hooks and the CLIs.
         Action[] steps =
         [
-            settings.Flush, () => alertTimer?.Stop(), () => features?.Dispose(), () => noticeTimer?.Stop(), CloseSphere, () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, mailbox.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
+            settings.Flush, () => alertTimer?.Stop(), () => features?.Dispose(), () => noticeTimer?.Stop(), CloseSphere, () => inputs?.Dispose(), () => microphoneHint?.Stop(), () => alerts?.Dispose(), phone.Dispose, calls.Dispose, mailbox.Dispose, calendar.Dispose, cues.Stop, () => Handle(ptt.ResetAll()), () => voiceGate.Claim(), speech.CancelPendingDeliveries, speech.Stop,
             clips.Dispose, speaker.Dispose, jarvis.Dispose, hotKeys.Dispose, activity.Dispose, executor.CancelAll, agent.Stop, commands.Dispose, session.Shutdown,
             shelfClaude.Dispose, perception.Dispose, speech.Dispose, wake.Dispose, owner.Dispose, voiceModels.Dispose, away.Dispose, tracker.Dispose,
             tray.Dispose, overlay.Dispose, panel.Dispose, http.Dispose, settings.Flush,

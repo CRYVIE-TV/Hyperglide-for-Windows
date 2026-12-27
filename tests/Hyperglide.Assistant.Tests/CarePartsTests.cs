@@ -90,6 +90,21 @@ public sealed class CarePartsTests(ITestOutputHelper output)
         }
         finally { if (!ping.HasExited) ping.Kill(); }
     }
+    [Fact] public void BigFilesInASyncedFolderAreFoundAndThoseBehindALinkAreNot()
+    {
+        // Beside the tests' own folder, which counts as the app's and is forbidden.
+        var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "..", "care-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            string Make(string name) { var p = Path.Combine(root, name); Directory.CreateDirectory(Path.GetDirectoryName(p)!); using var f = File.Create(p); f.SetLength(PcCare.Big); return p; }
+            ToolsRig.MarkAsSynced(Directory.CreateDirectory(Path.Combine(root, "look", "synced")).FullName);
+            var synced = Make(@"look\synced\a.bin"); Make(@"outside\b.bin");
+            using (var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{root}\\look\\link\" \"{root}\\outside\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!) p.WaitForExit();
+            Assert.True(Directory.Exists(Path.Combine(root, @"look\link")));
+            Assert.Equal(synced, Assert.Single(new PcCare().FindBigFiles([Path.Combine(root, "look")], DateTime.Now.AddYears(-1), default).Biggest).Path);
+        }
+        finally { if (Directory.Exists(Path.Combine(root, @"look\link"))) Directory.Delete(Path.Combine(root, @"look\link")); Directory.Delete(root, true); }
+    }
     [Fact] public void AMarkIsWrittenAndTakenAway()
     {
         const string root = @"Software\HyperglideTest", path = root + @"\StartupApproved\Run";

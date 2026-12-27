@@ -49,14 +49,21 @@ internal sealed partial class PcCare
                     cancel.ThrowIfCancellationRequested();
                     if (e.IsDirectory || isPartial) return false;
                     if (++seen >= MostFiles || (seen & 255) == 0 && Environment.TickCount64 > end) isPartial = true;
-                    return e.Length >= BigForOld && !e.Attributes.HasFlag(FileAttributes.Offline);
+                    return e.Length >= BigForOld && !CareRules.IsOnlyInCloud(e.Attributes);
                 },
                 // A link may lead anywhere, also in a circle.
-                ShouldRecursePredicate = (ref FileSystemEntry e) => !isPartial && !e.Attributes.HasFlag(FileAttributes.ReparsePoint) && !e.FileName.StartsWith(".") && !CareRules.IsForbidden(e.ToFullPath(), Places),
+                ShouldRecursePredicate = (ref FileSystemEntry e) => !isPartial && !CareRules.IsOnlyInCloud(e.Attributes) && !(e.Attributes.HasFlag(FileAttributes.ReparsePoint) && IsLink(e.ToFullPath())) && !e.FileName.StartsWith(".") && !CareRules.IsForbidden(e.ToFullPath(), Places),
             };
             try { found.AddRange(files); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         return new([.. found.Where(f => f.Size >= Big).OrderByDescending(f => f.Size).Take(Shown)], [.. found.Where(f => f.Modified < oldBefore).OrderByDescending(f => f.Size).Take(Shown)], seen, isPartial);
+    }
+
+    /// <summary>A folder kept in step with a cloud has the same mark, but it leads nowhere else.</summary>
+    internal static bool IsLink(string folder)
+    {
+        try { return new DirectoryInfo(folder).LinkTarget is not null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
     }
 
     public FileTarget? LookAt(string path) => Find(path);

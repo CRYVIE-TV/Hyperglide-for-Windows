@@ -1,5 +1,6 @@
 using Hyperglide.Assistant.Care;
 using Hyperglide.Assistant.Initiative;
+using Hyperglide.Assistant.Tools;
 namespace Hyperglide.Assistant;
 
 /// <summary>What the parts give each other. Here, so that none of them has to know the others.</summary>
@@ -15,6 +16,16 @@ public static class FeatureLinks
             var report = await care.ReadAsync(cancel);
             return CareText.Summary(report, L10n.Language) is { Length: > 0 } text
                 ? new(L10n.Tr("initiative.report.pc"), text, report.Findings.Count switch { 0 => "Your computer is in good order.", 1 => "One thing on your computer needs a look.", var n => $"{n} things on your computer need a look." }) : null;
+        });
+        var tools = all.Get<ToolsFeature>();
+        initiative.AddReportPart("calendar", async cancel =>
+        {
+            if (!tools.UsesCalendar) return null;
+            IReadOnlyList<Mail.CalendarEvent> day;
+            // Left out without a word, it would look like a free day.
+            try { day = await tools.TodayAsync(cancel); }
+            catch (ToolException e) { return new(L10n.Tr("tools.calendar.report"), e.Message, "I could not read your calendar."); }
+            return new(L10n.Tr("tools.calendar.report"), day.Count == 0 ? L10n.Tr("tools.calendar.free") : tools.DayText(day), day.Count switch { 0 => "Your calendar is free today.", 1 => "You have one event today.", var n => $"You have {n} events today." });
         });
     }
 }

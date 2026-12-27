@@ -36,5 +36,18 @@
   "mail.error.file_read": "The file can’t be read: {0}",
   "mail.error.files_big": "The attachments are larger than 18 MB.",
   "mail.page.done": "Jarvis’s mailbox is being connected. You can close this tab and go back to Hyperglide.",
-  "mail.page.refused": "Access was refused. You can close this tab."
+  "mail.page.refused": "Access was refused. You can close this tab.",
+  "mail.calendar.error.no_client": "The calendar uses the same client as the mailbox: put its ID and secret from Google Cloud under Settings › Phone first.",
+  "mail.calendar.error.not_connected": "The calendar isn’t connected. Connect it under Settings › Assistant.",
+  "mail.calendar.error.expired": "The sign-in to the calendar has expired. Connect it again under Settings › Assistant.",
+  "mail.calendar.error.scopes": "The permission for the calendar was not given. Connect it again and leave it ticked.",
+  "mail.calendar.error.disabled": "The Google Calendar API isn’t switched on in your Google Cloud project.",
+  "mail.calendar.error.forbidden": "Google doesn’t allow this for that calendar or event.",
+  "mail.calendar.error.readonly": "The calendar is connected for reading only.",
+  "mail.calendar.error.gone": "This event no longer exists.",
+  "mail.calendar.error.changed": "This event has changed since it was read, so nothing was done.",
+  "mail.calendar.error.unsure": "The connection broke: the calendar may have been changed. Look at it before trying again.",
+  "mail.calendar.error.revoke": "Disconnected on this PC, but Google couldn’t be reached. Also remove the access at myaccount.google.com/connections.",
+  "mail.calendar.error.kept": "Disconnected on this PC. Google still lists the access, because ending it there could also disconnect Jarvis’s mailbox.",
+  "mail.calendar.page.done": "The calendar is being connected. You can close this tab and go back to Hyperglide."
 }

@@ -29,6 +29,7 @@ internal sealed partial class Hyperglide
         agent.OnlyReads = tool => executor.Tools is Toolbox box && box.All.Any(t => t.Kind == ToolKind.Read && t.Name == tool);
         agent.OpenWork = () => features?.Get<Assistant.LongTasks.LongTasksFeature>().StillOpen();
         if (features is null) return;
+        features.Get<Assistant.Tools.ToolsFeature>().Calendar = calendar;
         FeatureLinks.Connect(features);
         features.Launched();
     }

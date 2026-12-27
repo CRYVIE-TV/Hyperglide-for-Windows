@@ -36,5 +36,18 @@
   "mail.error.file_read": "Nie można odczytać pliku: {0}",
   "mail.error.files_big": "Załączniki przekraczają 18 MB.",
   "mail.page.done": "Trwa łączenie skrzynki Jarvisa. Możesz zamknąć tę kartę i wrócić do Hyperglide.",
-  "mail.page.refused": "Odmówiono dostępu. Możesz zamknąć tę kartę."
+  "mail.page.refused": "Odmówiono dostępu. Możesz zamknąć tę kartę.",
+  "mail.calendar.error.no_client": "Kalendarz używa tego samego klienta co skrzynka: najpierw wpisz jego identyfikator i klucz z Google Cloud w Ustawieniach › Telefon.",
+  "mail.calendar.error.not_connected": "Kalendarz nie jest połączony. Połącz go w Ustawieniach › Asystent.",
+  "mail.calendar.error.expired": "Logowanie do kalendarza wygasło. Połącz go ponownie w Ustawieniach › Asystent.",
+  "mail.calendar.error.scopes": "Nie udzielono uprawnienia do kalendarza. Połącz go ponownie i zostaw je zaznaczone.",
+  "mail.calendar.error.disabled": "W Twoim projekcie Google Cloud nie włączono interfejsu Google Calendar API.",
+  "mail.calendar.error.forbidden": "Google nie pozwala na to w tym kalendarzu lub wydarzeniu.",
+  "mail.calendar.error.readonly": "Kalendarz jest połączony tylko do odczytu.",
+  "mail.calendar.error.gone": "To wydarzenie już nie istnieje.",
+  "mail.calendar.error.changed": "To wydarzenie zmieniło się od czasu odczytania, więc nic nie zostało zrobione.",
+  "mail.calendar.error.unsure": "Połączenie zostało przerwane: kalendarz mógł zostać zmieniony. Sprawdź go, zanim spróbujesz ponownie.",
+  "mail.calendar.error.revoke": "Odłączono na tym komputerze, ale nie udało się połączyć z Google. Usuń dostęp także na myaccount.google.com/connections.",
+  "mail.calendar.error.kept": "Odłączono na tym komputerze. Google nadal pokazuje ten dostęp, bo zakończenie go tam mogłoby odłączyć też skrzynkę Jarvisa.",
+  "mail.calendar.page.done": "Trwa łączenie kalendarza. Możesz zamknąć tę kartę i wrócić do Hyperglide."
 }

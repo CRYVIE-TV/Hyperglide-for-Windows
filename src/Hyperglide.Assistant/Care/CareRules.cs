@@ -57,7 +57,7 @@ internal static class CareRules
         { "Windows", "Windows.old", "Program Files", "Program Files (x86)", "ProgramData", "WindowsApps", "System Volume Information", "Recovery", "Boot", "EFI", "MSOCache", "PerfLogs" };
 
     /// <summary>Reading or moving such a file would fetch it first, and deleting it deletes it everywhere.</summary>
-    private static bool IsOnlyInCloud(FileAttributes a) => a.HasFlag(FileAttributes.Offline) || ((int)a & 0x440000) != 0; // RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS
+    public static bool IsOnlyInCloud(FileAttributes a) => a.HasFlag(FileAttributes.Offline) || ((int)a & 0x440000) != 0; // RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS
 
     public static bool IsIn(string path, string folder)
     {
