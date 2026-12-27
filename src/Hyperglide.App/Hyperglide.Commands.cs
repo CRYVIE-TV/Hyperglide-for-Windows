@@ -15,7 +15,7 @@ internal sealed partial class Hyperglide : ILocalCommandHost
         input = input.Trim();
         if (input.Length == 0) return;
         desk.Say("you", input);
-        if (TakeCallRequest(input) is not { } left) return;
+        if (TakeNoticeRequest(input) || TakeCallRequest(input) is not { } left) return;
         input = left;
         source = from;
         PerfTrace.Shared.Submitted(from == InputSource.Voice, input.Length);

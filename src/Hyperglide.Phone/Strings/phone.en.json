@@ -1,4 +1,9 @@
 {
+  "phone.notice.push": "New messages",
+  "phone.notice.count": "{0} – new messages: {1}",
+  "phone.notice.none": "Nothing new.",
+  "phone.notice.muted": "{0}: silent until {1}.",
+  "phone.notice.unmuted": "{0}: notifications are back.",
   "phone.alert.open": "Tap to open Jarvis’ page.",
   "phone.alert.asked.title": "Jarvis called as you asked",
   "phone.alert.missed.title": "Jarvis didn’t call on time",

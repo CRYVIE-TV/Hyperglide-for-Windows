@@ -56,6 +56,8 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
     private readonly Dictionary<string, DateTimeOffset> told = [];
     private readonly List<(Alert Alert, DateTimeOffset At)> held = [];
     private readonly List<Alert> stories = [];
+    /// <summary>Notifications that couldn't be sent, as while Tailscale or the network is down: tried again until the user is back.</summary>
+    private readonly List<(Alert Alert, DateTimeOffset Since, DateTimeOffset Next)> unsent = [];
     private readonly SemaphoreSlim line = new(1, 1);
     private readonly CancellationTokenSource stop = new();
     private DateTimeOffset answeredAt = DateTimeOffset.MinValue;
@@ -98,7 +100,23 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
             held.Remove(item);
             if (!seen && IsAway && item.Alert.StillMatters()) Go(item.Alert);
         }
+        SendAgain(now);
         CallAsPlanned(now);
+    }
+
+    private void SendAgain(DateTimeOffset now)
+    {
+        foreach (var item in unsent.Where(u => u.Next <= now).ToList())
+        {
+            unsent.Remove(item);
+            if (IsAway && now - item.Since < LatestCall && item.Alert.StillMatters()) _ = SendAsync(item.Alert, item.Since);
+        }
+    }
+    private async Task<bool> SendAsync(Alert alert, DateTimeOffset since)
+    {
+        bool sent = await sources.Notify(alert.Title, alert.Body);
+        if (!sent && IsAway && !stop.IsCancellationRequested) unsent.Add((alert, since, sources.Now() + RetryAfter));
+        return sent;
     }
 
     // ---- Planned calls. Kept in the settings, so they outlive the program.
@@ -212,7 +230,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
             }
             if (IsOver(alert) || result == CallResult.Answered && sources.HasTalked()) return;
             // After an answered call as well: it leads to the page, where the talking is private.
-            bool sent = await sources.Notify(alert.Title, alert.Body);
+            bool sent = await SendAsync(alert, sources.Now());
             if (alert.IsAsked && result != CallResult.Answered && !stop.IsCancellationRequested) OnCallFailed?.Invoke(result ?? CallResult.WrongAccount);
             if (alert.IsAnywhere && !sent && result != CallResult.Answered && !IsAway && !stop.IsCancellationRequested) OnUnheard?.Invoke(alert);
         }

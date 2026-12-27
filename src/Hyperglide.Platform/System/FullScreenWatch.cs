@@ -14,6 +14,9 @@ public sealed class FullScreenWatch
         return !filled.IsNull || Presence.IsFullScreen;
     }
 
+    /// <summary>Only what is in front counts, not a film on another screen.</summary>
+    public static bool IsFrontFull => Fills(Win.Foreground);
+
     private static bool Fills(HWND h)
     {
         if (!Win.IsShown(h) || PInvoke.IsIconic(h) || Win.Pid(h) == Win.OwnPid) return false;

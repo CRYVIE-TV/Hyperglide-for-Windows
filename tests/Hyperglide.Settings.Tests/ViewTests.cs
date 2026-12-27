@@ -116,6 +116,24 @@ public partial class ViewTests
         }
         v.Detach();
     });
+    [Fact] public void AppsAreChosenForNotifications() => Ui.Run(async b =>
+    {
+        const string discord = "notices.com.squirrel.Discord.Discord";
+        var v = new SettingsView(b.Services);
+        v.Select(SettingsSection.Behavior);
+        await Ui.Settle(); Lay(v);
+        Assert.False(b.Settings.ReadNotifications); Assert.DoesNotContain("WhatsApp", Texts(v));
+        await Turn(v, "notices.on");
+        Assert.Equal([new("com.squirrel.Discord.Discord", "Discord")], b.Settings.WatchedApps); // Only private messages, only in the bar.
+        await Turn(v, discord + ".aloud"); await Turn(v, "notices.wa"); await Turn(v, "notices.wa.phone");
+        Assert.Equal([new("com.squirrel.Discord.Discord", "Discord", Aloud: true), new("wa", "WhatsApp", Phone: true)], b.Settings.WatchedApps);
+        foreach (var language in new[] { InterfaceLanguage.Polish, InterfaceLanguage.English }) { L10n.SetSelection(language); await Ui.Settle(); Lay(v, 640); CheckShown(v, 640, $"notices {language}"); }
+        await Turn(v, discord); Assert.Equal(["wa"], b.Settings.WatchedApps.Select(a => a.Id));
+        b.Notices.Access = NoticeAccess.Denied; await b.Notices.RefreshAsync(); await Ui.Settle();
+        await Click(v, "notices.windows"); Assert.Equal(["ms-settings:privacy-notifications"], b.Links);
+        v.Detach();
+    });
+
     [Fact] public void WhatWasLearnedCanBeSeenAndForgotten() => Ui.Run(async b =>
     {
         var folder = Directory.CreateTempSubdirectory("hyperglide-learned-");

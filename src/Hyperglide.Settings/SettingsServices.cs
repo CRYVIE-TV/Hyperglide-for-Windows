@@ -28,6 +28,8 @@ public sealed record SettingsServices(AppSettings Settings, ISecretStore Secrets
     public Action? ForgetConversations { get; init; }
     /// <summary>What was learned about apps and sites. Null: the card isn't shown.</summary>
     public InterfaceMemory? Interfaces { get; init; }
+    /// <summary>Notifications of other apps. Null: the card isn't shown.</summary>
+    public INoticeApps? Notices { get; init; }
     /// <summary>What the app's own parts keep outside AppSettings. Null: those rows aren't shown.</summary>
     public BarOptions? Bar { get; init; }
 }

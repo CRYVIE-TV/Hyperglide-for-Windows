@@ -190,8 +190,10 @@ internal sealed class BehaviorSection : Section
     {
         obsAddress = Settings.ObsAddress;
         ReadObs();
+        if (Services.Notices is { } n) notices = new(Settings, n, Services.OpenLink, Refresh);
     }
-    public override void Dispose() { obsTest?.Cancel(); obsPassword = ""; }
+    private readonly NoticeCard? notices;
+    public override void Dispose() { obsTest?.Cancel(); obsPassword = ""; notices?.Dispose(); }
 
     private int learnedRevision;
     private bool showsLearned;
@@ -220,6 +222,7 @@ internal sealed class BehaviorSection : Section
                 l.Row(() => L10n.Tr("settings.language.picker"), LanguagePicker.Create(l, s, "behavior.language"))),
             l.Card(() => L10n.Tr("settings.behavior.confirm_every_change.header"), () => L10n.Tr(s.ConfirmEveryChange ? "settings.behavior.confirm_every_change.footer_on" : "settings.behavior.confirm_every_change.footer_off"),
                 Toggle("settings.behavior.confirm_every_change.toggle", () => s.ConfirmEveryChange, v => s.ConfirmEveryChange = v, "behavior.confirm")),
+            notices?.Build(l),
             Services.ForgetConversations is not { } forget ? null : l.Card(() => L10n.Tr("settings.memory.header"), () => L10n.Tr("settings.memory.footer"),
                 l.ToggleRow(() => L10n.Tr("settings.memory.toggle"), () => s.RememberConversations, v => s.RememberConversations = v, "behavior.memory", () => L10n.Tr("settings.memory.detail")),
                 l.Row(() => L10n.Tr(forgotten ? "settings.memory.forgotten" : "settings.memory.stored"), l.Button(() => L10n.Tr("settings.memory.forget"), () => { forget(); forgotten = true; Refresh(); }, id: "behavior.forget"))),

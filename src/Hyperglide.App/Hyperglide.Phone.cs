@@ -228,7 +228,7 @@ internal sealed partial class Hyperglide
             var call = promise.End(failed, stopped, title, L10n.Tr("phone.alert.open"), story);
             if (callTalk.IsOn) return; // In a call it is told at once.
             if (call is not null) alerts.Raise(call);
-            else if (!stopped && isLong) alerts.Raise(new("task", failed ? AlertWay.Call : AlertWay.Notify, failed ? "Your task did not work out." : "Your task is finished.", title, L10n.Tr("phone.alert.open"), story));
+            else if (!stopped && isLong) alerts.Raise(new("task" + DateTime.Now.Ticks, failed ? AlertWay.Call : AlertWay.Notify, failed ? "Your task did not work out." : "Your task is finished.", title, L10n.Tr("phone.alert.open"), story));
         });
     }
     private string ShortTask => taskText.Length > 80 ? taskText[..77] + "…" : taskText;

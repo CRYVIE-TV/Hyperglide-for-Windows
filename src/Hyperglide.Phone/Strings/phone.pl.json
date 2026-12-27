@@ -1,4 +1,9 @@
 {
+  "phone.notice.push": "Nowe wiadomości",
+  "phone.notice.count": "{0} – nowe wiadomości: {1}",
+  "phone.notice.none": "Nic nowego.",
+  "phone.notice.muted": "{0}: cisza do {1}.",
+  "phone.notice.unmuted": "{0}: znów powiadamiam.",
   "phone.alert.open": "Dotknij, żeby otworzyć stronę Jarvisa.",
   "phone.alert.asked.title": "Jarvis dzwonił na Twoją prośbę",
   "phone.alert.missed.title": "Jarvis nie zadzwonił na czas",

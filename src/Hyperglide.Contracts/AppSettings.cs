@@ -201,6 +201,12 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool RememberConversations { get => Get(false); set => Put(value); }
     /// <summary>What buttons and menus turned out to do is kept on this PC for the next task.</summary>
     public bool LearnInterfaces { get => Get(true); set => Put(value); }
+    /// <summary>Notifications of the apps in WatchedApps are read and told of.</summary>
+    public bool ReadNotifications { get => Get(false); set => Put(value); }
+    public IReadOnlyList<WatchedApp> WatchedApps { get => Get<IReadOnlyList<WatchedApp>>([]); set => Put(value); }
+    public NoticeDetail NoticeDetail { get => Get(NoticeDetail.Count); set => Put(value); }
+    /// <summary>Who wrote is also said aloud and shown on the phone, where others may hear or see it.</summary>
+    public bool SayNoticeSender { get => Get(false); set => Put(value); }
     /// <summary>The page for the phone, over Tailscale only.</summary>
     public bool PhoneAccess { get => Get(false); set => Put(value); }
     /// <summary>The Linphone account Jarvis calls from, and the user's own. The password is in the credential store.</summary>

@@ -111,6 +111,7 @@ internal sealed class Bench
     public readonly FakePhone Phone = new();
     public readonly FakeCalls Calls = new();
     public readonly FakeMail Mail = new();
+    public readonly FakeNotices Notices = new();
     public readonly FakeMicrophone Microphone = new();
     public readonly FakePermissions Permissions = new();
     public readonly FakeLogin Login = new();
@@ -145,10 +146,18 @@ internal sealed class Bench
         Keys = new(Vault);
         Models = new(Settings, Keys, Access);
         Shortcuts = new(Settings, HotKeys);
-        Services = new(Settings, Vault, Models, Shortcuts, VoiceModels, Microphone, Permissions, Login) { TestObs = (_, _, _) => Task.FromResult<string?>(null), OpenLink = Links.Add, ShowOnboarding = () => { }, Phone = Phone, Calls = Calls, Mail = Mail, Owner = Owner, Jarvis = Jarvis, TestJarvis = () => Jarvis.Tests++ };
+        Services = new(Settings, Vault, Models, Shortcuts, VoiceModels, Microphone, Permissions, Login) { TestObs = (_, _, _) => Task.FromResult<string?>(null), OpenLink = Links.Add, ShowOnboarding = () => { }, Phone = Phone, Calls = Calls, Mail = Mail, Notices = Notices, Owner = Owner, Jarvis = Jarvis, TestJarvis = () => Jarvis.Tests++ };
     }
     public void SetCodex(CodexAccountStatus? status, ulong revision = 1) { Codex = new(status, revision, CodexAccountContinuity.First); Access.NotifyAccountChanged(); }
     public void Use(string model) { Settings.Model = model; Settings.AiActivationState = AIActivationState.Activated; Settings.SavedProviders = [.. Settings.SavedProviders, Settings.ProviderId()]; }
+}
+
+public sealed class FakeNotices : INoticeApps
+{
+    public NoticeAccess Access { get; set; } = NoticeAccess.Allowed;
+    public IReadOnlyList<WatchedApp> Known { get; private set; } = [];
+    public Task RefreshAsync() { Known = [new("com.squirrel.Discord.Discord", "Discord"), new("wa", "WhatsApp")]; Changed?.Invoke(); return Task.CompletedTask; }
+    public event Action? Changed;
 }
 
 public sealed class FakePhone : IPhoneCenter

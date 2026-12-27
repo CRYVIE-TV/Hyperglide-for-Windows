@@ -153,6 +153,19 @@ public sealed class AlertTests
     }
 
     [Fact]
+    public void ANotificationThatCouldNotBeSentIsTriedAgain()
+    {
+        var r = new Rig { Dark = true, CanPush = false };
+        r.Pass(1);
+        r.Center.Raise(Rig.A("a", AlertWay.Notify)); Assert.Equal("push a", r.Take());
+        r.Pass(1); Assert.Equal("", r.Take());
+        r.CanPush = true; r.Pass(2); Assert.Equal("push a", r.Take());
+        r.Pass(5); Assert.Equal("", r.Take());
+        r.CanPush = false; r.Center.Raise(Rig.A("b", AlertWay.Notify)); r.Take();
+        r.Dark = false; r.Touch(); r.Take(); r.Pass(4); Assert.Equal("", r.Take()); // Back again: the bar has told.
+    }
+
+    [Fact]
     public void AFilmMeansHereAndADarkScreenAway()
     {
         var r = new Rig { Film = true };

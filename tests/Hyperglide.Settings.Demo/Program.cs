@@ -138,6 +138,7 @@ internal static class Program
         yield return Page("13e-phone-paired", SettingsSection.Phone, 700, b => { b.Settings.PhoneAccess = true; b.Phone.Put(new(PhonePhase.Ready, "dom.tail1.ts.net", true, true)); }, 660);
         yield return Page("13h-phone-calls", SettingsSection.Phone, 1800, b => { b.Settings.TalkInCalls = true; b.VoiceModels.States[b.Settings.VoiceAccuracy] = new(VoiceModelPhase.Ready); b.Calls.Code = "1"; b.Settings.PhoneAccess = true; b.Phone.Put(new(PhonePhase.Ready, "dom.tail1.ts.net", true)); b.Settings.UserSipName = "jan"; b.Settings.JarvisSipName = "jan-jarvis"; b.Calls.Password = "x"; b.Calls.Put(CallPhase.Idle, CallResult.Answered); });
         yield return Page("13i-phone-mail", SettingsSection.Phone, 2000, b => { b.Settings.UserMailAddress = "anna@example.com"; b.Mail.SaveClient("1234", ""); b.Mail.Put(MailPhase.Ready); });
+        yield return Page("13j-notices", SettingsSection.Behavior, 1900, b => { b.Settings.ReadNotifications = true; b.Settings.WatchedApps = [new("com.squirrel.Discord.Discord", "Discord", Aloud: true)]; });
         yield return Page("14-transcription", SettingsSection.Transcription, 700, b => b.VoiceModels.States[VoiceAccuracy.WhisperTurbo] = new(VoiceModelPhase.Downloading, 0.42));
         yield return Page("15-commands", SettingsSection.Commands, 1500, Aliases);
         yield return Page("16-commands-narrow", SettingsSection.Commands, 1500, Aliases, 660);
