@@ -17,6 +17,9 @@ internal static partial class LongTaskWords
     [GeneratedRegex(@"[""„”“«][^""„”“»]*[""”“»]")] private static partial Regex Quoted();
     /// <summary>The model's words: no secrets, and nothing that it typed or read.</summary>
     public static string Kept(string text) => Short(ConversationMemory.WithoutSecrets(Quoted().Replace(text, "“…”")), LongestStep);
+    /// <summary>"Restart the computer", "close Hyperglide": the app's end is how it succeeds, and offering it again would do it twice. In a longer order it is only a part.</summary>
+    public static bool EndsTheApp(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 8 && Ending().IsMatch(Fold(words));
+    [GeneratedRegex(@"\b(?:zamkn|zamyk|wylacz|wyloguj|zrestart|restart|uruchom ponownie|uspij|hibern|close|quit|exit|shut|turn off|log ?off|log ?out|sign out|reboot|sleep)\w*\b.*\b(?:komputer|laptop|system|windows|pc|computer|hyperglide|jarvis|program|down|off|out|mnie)\w*|\b(?:reboot|shut ?down|zrestartuj|wyloguj)\b")] private static partial Regex Ending();
     public static string KeptWords(string text) => Short(ConversationMemory.WithoutSecrets(text), LongestWords);
     public static string Short(string text, int longest)
     {

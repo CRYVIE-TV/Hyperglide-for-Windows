@@ -216,4 +216,44 @@ public sealed class LongTasksTests : IDisposable
         Assert.Single(tasks.Card!.Rows.OfType<FeatureRow.Entry>()); // It can still be removed.
     }
     [Fact] public void ThePromptStaysShort() => Assert.InRange(tasks.Prompt!.Length + tasks.Tools.Sum(t => t.Usage.Length), 1, 800);
+
+    // ---- Without a plan: the model thought the task short, and the app was closed in the middle
+
+    private const string Week = "To jeszcze raz w notatniku, przygotuj mi plan tygodnia, posiłki, treningi i zakupy każde osobno.";
+    private void Working(string words = Week) { host.Now += TimeSpan.FromMinutes(1); tasks.TaskBegan(words); tasks.Logged(LogKind.Step, L10n.Format("executor.activity.open", "Notepad")); tasks.Logged(LogKind.Step, "Naciśnij Ctrl+N"); }
+
+    [Fact] public async Task ATaskWithoutAPlanIsOfferedAfterTheAppWasClosedInTheMiddle()
+    {
+        Working(); Assert.Empty(tasks.Open); Assert.Null(tasks.ForTask(Week)); Assert.Null(tasks.StillOpen());
+        Start(); Assert.Equal((Week, LongStop.Restart), (Assert.Single(tasks.Open).Words, tasks.Open[0].Why));
+        Assert.Empty(host.Started); Later(); await tasks.Offering; Assert.Empty(host.Started); Assert.Single(host.Asked); // A no.
+        host.Answer = _ => true; Working("inne zadanie w notatniku"); Start(); Later(); await tasks.Offering;
+        Assert.Single(host.Started);
+        Assert.Contains("inne zadanie w notatniku", tasks.ForTask("")); Assert.Contains("Notepad", tasks.ForTask("")); Assert.Contains("ask again with `confirm`", tasks.ForTask(""));
+        tasks.TaskEnded(TaskEnd.Done); Assert.Equal(Week, Assert.Single(tasks.Open).Words);
+    }
+    [Theory] [InlineData(TaskEnd.Done)] [InlineData(TaskEnd.Stopped)] [InlineData(TaskEnd.Failed)]
+    public void WithoutAPlanNothingStaysOnceItHasEnded(TaskEnd end) { Working(); tasks.TaskEnded(end); Assert.Empty(tasks.Open); Assert.Empty(Start().Open); }
+    [Fact] public async Task APlanMadeLaterIsForTheSameTaskAndShortTasksPushNoneOut()
+    {
+        for (int i = 0; i < LongTasksFeature.MostOpen; i++) await BreakOff("zadanie " + i);
+        Working(); tasks.TaskEnded(TaskEnd.Done); Assert.Equal(LongTasksFeature.MostOpen, tasks.Open.Count);
+        Working(); await Use("task.plan", "posiłki", "treningi"); tasks.TaskEnded(TaskEnd.Stopped);
+        Assert.Equal(LongTasksFeature.MostOpen, tasks.Open.Count); Assert.Equal(Week, tasks.Open[0].Words);
+        Assert.Equal([1, 2, 3, 4, 5], tasks.Open.Select(t => t.Number).Order());
+        Working(); Assert.Equal(LongTasksFeature.MostOpen, Start().Open.Count);
+    }
+    [Theory] [InlineData("zrestartuj komputer", false)] [InlineData("wyłącz komputer", false)] [InlineData("zamknij Hyperglide", false)] [InlineData("shut down the PC", false)] [InlineData("restart the computer", false)]
+    [InlineData("zamknij kartę w Notatniku", true)] [InlineData("Przygotuj w notatniku plan tygodnia, posiłki, treningi i zakupy. W połowie zamknij Hyperglide z ikony i uruchom ponownie.", true)]
+    public void WhatEndsTheAppItselfIsNotOfferedAgain(string words, bool isKept) { Working(words); Assert.Equal(isKept ? 1 : 0, Start().Open.Count); }
+    [Fact] public void InACallNothingIsKept() { host.IsOnCall = true; Working(); host.IsOnCall = false; Assert.Empty(Start().Open); }
+    [Fact] public void ClosingTheAppIsNoStopByTheUser()
+    {
+        using var rig = new WholeRig();
+        rig.Host.Features!.TaskBegan(Week); rig.Host.Features.Logged(LogKind.Step, "Naciśnij Ctrl+N");
+        // The app closes its parts first and stops the agent afterwards.
+        var closing = rig.Host.Features; closing.Dispose(); closing.TaskChecked(new(OutcomeKind.Stopped, OutcomeCause.User)); closing.TaskEnded(TaskEnd.Stopped);
+        rig.Start();
+        Assert.Equal(LongStop.Restart, Assert.Single(rig.Of<LongTasksFeature>().Open).Why);
+    }
 }

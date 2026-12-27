@@ -83,8 +83,9 @@ public sealed class Features : IFeatureCards, IDisposable
     public bool IsAgreed(string instruction) => First(f => f.IsAgreed(instruction) ? f : null) is not null;
     public void Halted() => Each(f => f.Halted());
     public void TaskBegan(string instruction) => Each(f => f.TaskBegan(instruction));
-    public void TaskEnded(TaskEnd end) => Each(f => f.TaskEnded(end));
-    public void TaskChecked(TaskOutcome outcome) => Each(f => f.TaskChecked(outcome));
+    /// <summary>Not once the app is closing: it stops the agent after the parts, and that is neither the user's stop nor an end of the task.</summary>
+    public void TaskEnded(TaskEnd end) { if (!disposed) Each(f => f.TaskEnded(end)); }
+    public void TaskChecked(TaskOutcome outcome) { if (!disposed) Each(f => f.TaskChecked(outcome)); }
     public void Logged(LogKind kind, string text) => Each(f => f.Logged(kind, text));
     public void AiUsed(AiUse use) => Each(f => f.AiUsed(use));
 

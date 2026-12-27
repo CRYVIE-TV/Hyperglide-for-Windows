@@ -27,6 +27,7 @@ internal sealed class LongTask
     public int Number { get; set; }
     /// <summary>The user's own words, without secrets.</summary>
     public string Words { get; set; } = "";
+    /// <summary>None: the model made no plan. The program keeps such a task only while it runs, so that it isn't lost with the app.</summary>
     public List<LongStep> Steps { get; set; } = [];
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset ChangedAt { get; set; }
@@ -37,7 +38,7 @@ internal sealed class LongTask
     public bool IsClosed { get; set; }
     public bool WasOffered { get; set; }
     [JsonIgnore] public int DoneCount => Steps.Count(s => s.DoneAt is not null);
-    [JsonIgnore] public bool IsComplete => IsClosed || Steps.All(s => s.DoneAt is not null);
+    [JsonIgnore] public bool IsComplete => IsClosed || Steps.Count > 0 && Steps.All(s => s.DoneAt is not null);
 }
 internal sealed class LongStep
 {

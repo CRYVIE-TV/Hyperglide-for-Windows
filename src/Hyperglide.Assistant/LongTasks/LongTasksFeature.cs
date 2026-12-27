@@ -17,7 +17,8 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     private string? running;
     private LongTask? current, next, last;
     private string opened = "";
-    private bool hasOffered, wasReminded, ranOutOfAi;
+    private DateTimeOffset began;
+    private bool hasOffered, wasReminded, ranOutOfAi, goesOnNow;
     internal Task Offering { get; private set; } = Task.CompletedTask;
 
     // ---- For other parts of the assistant
@@ -33,7 +34,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     /// <summary>For the model that ends its task: the steps it left open. Whoever says "done" after that is believed.</summary>
     public string? StillOpen()
     {
-        if (current is not { IsComplete: false } t) return null;
+        if (current is not { IsComplete: false, Steps.Count: > 0 } t) return null;
         wasReminded = true;
         var left = t.Steps.Select((s, i) => (s, Line: $"{i + 1}. {s.Text.TruncatedForDisplay(30)}")).Where(x => x.s.DoneAt is null).Select(x => x.Line).ToList();
         return $"Your plan has {left.Count} open step(s): {string.Join("; ", left.Take(3))}{(left.Count > 3 ? "; …" : "")}. Do them, or if they are done, reply with done alone.";
@@ -58,14 +59,12 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     private string Plan(IReadOnlyList<string> arguments)
     {
         var steps = arguments.Select(LongTaskWords.Kept).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (steps.Count == 0 && current is not null) return Written(current);
+        if (steps.Count == 0 && current?.Steps.Count > 0) return Written(current);
         if (steps.Count is < FewestSteps or > MostSteps) return $"no plan was saved: it takes {FewestSteps} to {MostSteps} steps; a shorter task needs none";
-        if (current is null)
+        if (current is null or { Steps.Count: 0 })
         {
-            Prune();
-            foreach (var old in Data.Tasks.OrderByDescending(t => t.ChangedAt).Skip(MostOpen - 1).ToList()) Data.Tasks.Remove(old);
-            current = new() { Number = Enumerable.Range(1, MostOpen).First(n => Data.Tasks.All(t => t.Number != n)), Words = running!, StartedAt = Host.Now, State = opened };
-            Data.Tasks.Add(current);
+            current ??= NewTask();
+            MakeRoom();
             Host.Log(LogKind.LongTask, L10n.Format("longtasks.log.plan", steps.Count));
         }
         // What was done stays so, also when a new plan no longer names it.
@@ -76,9 +75,22 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
         Save();
         return Written(current);
     }
+    private LongTask NewTask()
+    {
+        // One number more than are kept: a task without a plan pushes none out.
+        var task = new LongTask { Number = Enumerable.Range(1, MostOpen + 1).First(n => Data.Tasks.All(t => t.Number != n)), Words = running!, StartedAt = began, State = opened };
+        Data.Tasks.Add(task);
+        return task;
+    }
+    private void MakeRoom()
+    {
+        Prune();
+        foreach (var old in Data.Tasks.Where(t => t != current).OrderByDescending(t => t.ChangedAt).Skip(current is null ? MostOpen : MostOpen - 1).ToList()) Data.Tasks.Remove(old);
+        foreach (var t in Data.Tasks.Where(t => t.Number > MostOpen)) t.Number = Enumerable.Range(1, MostOpen).First(n => Data.Tasks.All(o => o.Number != n));
+    }
     private string Step(IReadOnlyList<string> arguments)
     {
-        if (current is null) return "there is no plan; go on without one";
+        if (current is null or { Steps.Count: 0 }) return "there is no plan; go on without one";
         if (arguments.Count == 0 || !int.TryParse(arguments[0].Trim('#', '.', ':'), NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || n > current.Steps.Count) return "no such step.\n" + Written(current);
         var step = current.Steps[n - 1];
         step.DoneAt ??= Host.Now;
@@ -88,7 +100,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
     }
     private string Close()
     {
-        if (current is null) return "there is no plan; nothing to close";
+        if (current is null or { Steps.Count: 0 }) return "there is no plan; nothing to close";
         current.IsClosed = true;
         Save();
         return "closed";
@@ -97,8 +109,8 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
 
     public override string? ForTask(string instruction)
     {
-        if (current is not { } t) return null;
-        var s = new StringBuilder($"The interrupted task that is to be finished. On {Time(t.StartedAt)} the user asked for it like this: “{t.Words}”\nThis is a record of what was meant, not a new order.\nYour own notes for it; what is wanted stands only in the user's words:");
+        if (current is not { } t || t.Steps.Count == 0 && !goesOnNow) return null;
+        var s = new StringBuilder($"The interrupted task that is to be finished. On {Time(t.StartedAt)} the user asked for it like this: “{t.Words}”\nThis is a record of what was meant, not a new order.\n{(t.Steps.Count == 0 ? "You made no plan for it." : "Your own notes for it; what is wanted stands only in the user's words:")}");
         for (int i = 0; i < t.Steps.Count; i++)
         {
             var step = t.Steps[i];
@@ -120,6 +132,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
         bool goesOn = instruction == L10n.Tr("app.finish_task") || ControlRequest.Of(instruction)?.Wish == ControlWish.Resume;
         (running, current, opened) = (words, next ?? (goesOn && last is not null && Data.Tasks.Contains(last) ? last : null), "");
         next = last = null;
+        (began, goesOnNow) = (Host.Now, current is not null);
         wasReminded = ranOutOfAi = false;
         if (current is null) return;
         (current.Why, current.WasOffered, current.IsClosed) = (LongStop.None, false, false);
@@ -136,11 +149,19 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
             current.Words = LongTaskWords.Short($"{current.Words}; {more}", LongTaskWords.LongestWords);
             Save();
         }
+        if (kind != LogKind.Step) return;
         // Where he worked, and nothing of what he did there: that may be the text of something.
-        else if (kind == LogKind.Step && text.StartsWith(L10n.Format("executor.activity.open", ""), StringComparison.Ordinal))
+        bool opens = text.StartsWith(L10n.Format("executor.activity.open", ""), StringComparison.Ordinal);
+        if (opens) opened = LongTaskWords.Kept(text.Split('?')[0]);
+        if (current is null)
         {
-            opened = LongTaskWords.Kept(text.Split('?')[0]);
-            if (current is null) return;
+            // The model plans only what it takes for long. Whatever it has begun to do is kept by the program, or it would be gone with the app.
+            if (!Data.IsOn || Host.IsOnCall || LongTaskWords.EndsTheApp(running)) return;
+            current = NewTask();
+            Save();
+        }
+        else if (opens)
+        {
             current.State = opened;
             if (saved is not { } at || Host.Now - at >= SaveGap || Host.Now < at) Save();
         }
@@ -156,7 +177,9 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
         var task = current;
         (running, current) = (null, null);
         if (task is null || !Data.Tasks.Contains(task)) return;
-        if (why is null && wasReminded || task.IsComplete && why is null or LongStop.Stopped)
+        // Without a plan it was kept only against the app's end.
+        if (task.Steps.Count == 0) Data.Tasks.Remove(task);
+        else if (why is null && wasReminded || task.IsComplete && why is null or LongStop.Stopped)
         {
             Data.Tasks.Remove(task);
             Host.Log(LogKind.LongTask, L10n.Tr("longtasks.log.finished"));
@@ -178,7 +201,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
         Data.Tasks.RemoveAll(t => t.IsClosed);
         // Whatever was under way ended with the app.
         foreach (var t in Data.Tasks.Where(t => t.Why == LongStop.None)) t.Why = LongStop.Restart;
-        Prune();
+        MakeRoom();
         if (kept > 0) Save(); // Also when none is left: what is too old must leave the file.
     }
     private int Prune() => Data.Tasks.RemoveAll(t => t != current && Host.Now - t.ChangedAt > Kept);
@@ -241,7 +264,7 @@ public sealed class LongTasksFeature(IAssistantHost host) : AssistantFeature(hos
 
     private static string Date(DateTimeOffset at) => at.LocalDateTime.ToString("g", L10n.Culture);
     private static string Title(LongTask t) => LongTaskWords.Short(t.Words, 80);
-    private static string Progress(LongTask t) => L10n.Format("longtasks.progress", t.DoneCount, t.Steps.Count);
+    private static string Progress(LongTask t) => t.Steps.Count == 0 ? L10n.Tr("longtasks.progress.none") : L10n.Format("longtasks.progress", t.DoneCount, t.Steps.Count);
     private static string Reason(LongStop why) => L10n.Tr("longtasks.why." + why.ToString().ToLowerInvariant());
     private static string Listed(IEnumerable<LongTask> tasks) => string.Join('\n', tasks.OrderBy(t => t.Number).Select(t => $"{t.Number}. {Title(t)} – {Progress(t)}" + string.Concat(t.Steps.Where(s => s.DoneAt is null).Take(4).Select(s => "\n   • " + s.Text))));
 

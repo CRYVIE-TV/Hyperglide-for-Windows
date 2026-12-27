@@ -6,6 +6,7 @@
   "longtasks.list": "Unfinished tasks:",
   "longtasks.which": "Which task shall I finish? Give its number.",
   "longtasks.progress": "steps done: {0} of {1}",
+  "longtasks.progress.none": "no plan was saved",
   "longtasks.why.none": "under way",
   "longtasks.why.stopped": "stopped by you",
   "longtasks.why.failed": "ended because something did not work",

@@ -6,6 +6,7 @@
   "longtasks.list": "Niedokończone zadania:",
   "longtasks.which": "Które zadanie dokończyć? Podaj numer.",
   "longtasks.progress": "zrobione kroki: {0} z {1}",
+  "longtasks.progress.none": "bez zapisanego planu",
   "longtasks.why.none": "w toku",
   "longtasks.why.stopped": "zatrzymane przez Ciebie",
   "longtasks.why.failed": "przerwane, bo coś się nie udało",
