@@ -79,7 +79,7 @@ internal sealed class SettingsView : UserControl
     {
         SettingsSection.Ai => new AiSection(context, Center), SettingsSection.Voice => new VoiceSection(context), SettingsSection.Transcription => new TranscriptionSection(context),
         SettingsSection.Commands => new CommandsSection(context), SettingsSection.Shortcuts => new ShortcutsSection(context), SettingsSection.AstraClips => new AstraClipsSection(context, Center),
-        SettingsSection.Behavior => new BehaviorSection(context), SettingsSection.Phone => new PhoneSection(context), SettingsSection.Permissions => new PermissionsSection(context), _ => new AboutSection(context),
+        SettingsSection.Behavior => new BehaviorSection(context), SettingsSection.Phone => new PhoneSection(context), SettingsSection.Control => new ControlSection(context), SettingsSection.Permissions => new PermissionsSection(context), _ => new AboutSection(context),
     };
 
     // ---- Shell
@@ -140,8 +140,8 @@ internal sealed class SettingsView : UserControl
             b.IsChecked = Selected == s;
             b.Background = Selected == s ? Ui.Brush("RowActive") : System.Windows.Media.Brushes.Transparent; b.Tag = Ui.Brush(Selected == s ? "RowActive" : "RowHover");
             AutomationProperties.SetName(b, s.Title());
-            AutomationProperties.SetHelpText(b, L10n.Format("settings.sidebar.shortcut_hint", s.Subtitle(), s.ShortcutNumber()));
-            b.ToolTip = "Ctrl+" + s.ShortcutNumber();
+            AutomationProperties.SetHelpText(b, s.ShortcutNumber() is { } number ? L10n.Format("settings.sidebar.shortcut_hint", s.Subtitle(), number) : s.Subtitle());
+            if (s.ShortcutNumber() is { } digit) b.ToolTip = "Ctrl+" + digit;
         });
         b.Checked += (_, _) => { if (Selected != s) Select(s); }; // Not Click: a screen reader selects without one.
         b.PreviewKeyDown += (_, e) =>

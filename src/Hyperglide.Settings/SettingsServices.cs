@@ -30,9 +30,14 @@ public sealed record SettingsServices(AppSettings Settings, ISecretStore Secrets
     public InterfaceMemory? Interfaces { get; init; }
     /// <summary>Notifications of other apps. Null: the card isn't shown.</summary>
     public INoticeApps? Notices { get; init; }
+    /// <summary>The full stop, the log, the memory and the copies. Null: their page is empty.</summary>
+    public ControlOptions? Control { get; init; }
     /// <summary>What the app's own parts keep outside AppSettings. Null: those rows aren't shown.</summary>
     public BarOptions? Bar { get; init; }
 }
+
+/// <param name="Restart">False when the app couldn't start itself again.</param>
+public sealed record ControlOptions(Func<bool> IsHalted, Action<bool> SetHalted, LastingMemory Facts, ActionLog Log, DataCopies Copies, Func<bool> Restart);
 
 /// <summary>The bar's look and animations, and the consents to show the bar and the Shelf in recordings, which end with the app.</summary>
 public sealed record BarOptions(Func<bool> IsHybrid, Action<bool> SetHybrid, Func<bool> ShowsBarInCapture, Action<bool> SetBarInCapture,

@@ -6,7 +6,7 @@ using Microsoft.Win32;
 namespace Hyperglide.Bar;
 
 /// <summary>Menu entries TrayActions has no room for. An entry the app leaves null isn't in the menu.</summary>
-public sealed record TrayExtras(Action? ClearAnnotations = null, Func<bool>? LaunchesAtLogin = null, Action<bool>? SetLaunchAtLogin = null, Action? ShowLicenses = null);
+public sealed record TrayExtras(Action? ClearAnnotations = null, Func<bool>? LaunchesAtLogin = null, Action<bool>? SetLaunchAtLogin = null, Action? ShowLicenses = null, Func<bool>? IsHalted = null, Action<bool>? SetHalted = null);
 
 /// <summary>One menu entry; without a title, a separator.</summary>
 internal sealed record TrayItem(string? Title, Action? Run = null, bool Enabled = true, bool Checked = false, bool Radio = false, bool Default = false, IReadOnlyList<TrayItem>? Items = null)
@@ -31,6 +31,11 @@ internal static class TrayMenu
             new(L10n.Tr("menu.wake_word"), () => settings.WakeWord = !settings.WakeWord, Checked: settings.WakeWord),
             TrayItem.Separator,
         };
+        if (extras is { IsHalted: { } halted, SetHalted: { } set })
+        {
+            bool off = halted();
+            items.Insert(4, new(L10n.Tr(off ? "menu.resume" : "menu.halt") + (off ? "" : Key(ShortcutRole.Halt)), () => set(!off)));
+        }
         int group = items.Count;
         if (studio is not null)
         {

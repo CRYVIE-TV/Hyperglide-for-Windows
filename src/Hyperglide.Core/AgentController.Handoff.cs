@@ -24,6 +24,7 @@ public sealed partial class AgentController
         var used = recipients.Distinct().Select(r => orders.FirstOrDefault(o => o.Covers(r, labels))).ToList();
         if (used.Count == 0 || used.Contains(null)) return false;
         foreach (var order in used) orders.Remove(order!);
+        OnLog?.Invoke(LogKind.Ordered, string.Join(", ", recipients.Distinct()));
         return true;
     }
 

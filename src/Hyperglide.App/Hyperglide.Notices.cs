@@ -1,4 +1,5 @@
 using System.Windows.Threading;
+using Hyperglide.Core;
 using Hyperglide.Phone;
 using Hyperglide.Platform;
 using Hyperglide.Voice;
@@ -17,11 +18,12 @@ internal sealed partial class Hyperglide
         notices = new(settings, new()
         {
             IsAway = () => alerts.IsAway || isDark,
-            MustBeQuiet = () => agent.Phase.IsBusy || commands.IsBusy || panel.HasPendingConfirmation || clips.IsRecording || studio.IsActive || studio.IsRecording || IsOnPhone || calls.Phase != CallPhase.Idle || IsVoiceActive
+            MustBeQuiet = () => settings.Halted || agent.Phase.IsBusy || commands.IsBusy || panel.HasPendingConfirmation || clips.IsRecording || studio.IsActive || studio.IsRecording || IsOnPhone || calls.Phase != CallPhase.Idle || IsVoiceActive
                 || Presence.IsFullScreen || FullScreenWatch.IsFrontFull,
             IsInFront = app => ForegroundTracker.FrontApp is { } front && (front.AppId == app.Id || string.Equals(front.Name, app.Name, StringComparison.OrdinalIgnoreCase)),
             Announce = groups =>
             {
+                actions.Write(LogKind.Notice, NoticeText.Written(groups, NoticeDetail.Count)); // Only how many.
                 panel.ShowNotice(NoticeText.Written(groups, settings.NoticeDetail));
                 if (groups.Where(g => g.App.Aloud).ToList() is { Count: > 0 } aloud) fanout.Say(Aloud(aloud));
             },

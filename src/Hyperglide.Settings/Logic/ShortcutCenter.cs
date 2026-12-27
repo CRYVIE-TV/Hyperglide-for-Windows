@@ -4,7 +4,7 @@ namespace Hyperglide.Settings;
 /// problem the old combination keeps working and the reason is kept for Settings. No two are ever the same.</summary>
 public sealed class ShortcutCenter
 {
-    public static readonly ShortcutRole[] Roles = [ShortcutRole.Glide, ShortcutRole.Conversation, ShortcutRole.AstraClip];
+    public static readonly ShortcutRole[] Roles = [ShortcutRole.Glide, ShortcutRole.Conversation, ShortcutRole.Halt, ShortcutRole.AstraClip];
     private readonly AppSettings settings;
     private readonly IGlobalHotKeys keys;
     private readonly Dictionary<ShortcutRole, (Action Down, Action Up)> handlers = [];
@@ -17,7 +17,7 @@ public sealed class ShortcutCenter
         AstraClipWanted = settings.HoldsAstraClipShortcut;
         settings.PropertyChanged += (_, e) =>
         {
-            if (started && e.PropertyName is nameof(AppSettings.HotKeyText) or nameof(AppSettings.ConversationHotKeyText) or nameof(AppSettings.AstraClipHotKeyText)
+            if (started && e.PropertyName is nameof(AppSettings.HotKeyText) or nameof(AppSettings.ConversationHotKeyText) or nameof(AppSettings.AstraClipHotKeyText) or nameof(AppSettings.HaltHotKeyText)
                 or nameof(AppSettings.AstraClipConsent) or nameof(AppSettings.Model)) Refresh();
         };
     }

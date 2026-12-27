@@ -100,6 +100,17 @@ internal static class Program
 
     private static IEnumerable<(string, double, double, Func<FrameworkElement>)> Scenes()
     {
+        static FrameworkElement Control()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "Hyperglide.Settings.Demo", "control-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(folder); File.WriteAllText(Path.Combine(folder, "settings.json"), "{}");
+            Core.LastingMemory facts = new(Path.Combine(folder, "Memory", "facts.bin"), x => x, x => x, () => true);
+            facts.Add("Wolę krótkie odpowiedzi"); facts.Add("Mój brat ma na imię Marek");
+            Core.ActionLog log = new(Path.Combine(folder, "Actions"), x => x, x => x);
+            log.Write(Core.LogKind.Asked, "napisz do Marka, że będę później"); log.Write(Core.LogKind.Step, "Klikam „Marek”"); log.Write(Core.LogKind.Ordered, "Marek"); log.Write(Core.LogKind.Done, "");
+            Core.DataCopies copies = new(folder, "0.22.0+0b2867f516166"); copies.Make(Core.CopyReason.Asked);
+            return new SettingsView(Ready().Services with { Control = new(() => false, _ => { }, facts, log, copies, () => false) }, SettingsSection.Control);
+        }
         static SettingsView Open(Bench b, SettingsSection s, Action<SettingsView>? then = null) { var v = new SettingsView(b.Services, s); then?.Invoke(v); return v; }
         (string, double, double, Func<FrameworkElement>) Page(string name, SettingsSection s, double height, Action<Bench>? change = null, double width = 900, Action<SettingsView>? then = null) =>
             (name, width, height, () => { var b = Ready(); change?.Invoke(b); return Open(b, s, then); });
@@ -139,6 +150,7 @@ internal static class Program
         yield return Page("13h-phone-calls", SettingsSection.Phone, 1800, b => { b.Settings.TalkInCalls = true; b.VoiceModels.States[b.Settings.VoiceAccuracy] = new(VoiceModelPhase.Ready); b.Calls.Code = "1"; b.Settings.PhoneAccess = true; b.Phone.Put(new(PhonePhase.Ready, "dom.tail1.ts.net", true)); b.Settings.UserSipName = "jan"; b.Settings.JarvisSipName = "jan-jarvis"; b.Calls.Password = "x"; b.Calls.Put(CallPhase.Idle, CallResult.Answered); });
         yield return Page("13i-phone-mail", SettingsSection.Phone, 2000, b => { b.Settings.UserMailAddress = "anna@example.com"; b.Mail.SaveClient("1234", ""); b.Mail.Put(MailPhase.Ready); });
         yield return Page("13j-notices", SettingsSection.Behavior, 1900, b => { b.Settings.ReadNotifications = true; b.Settings.WatchedApps = [new("com.squirrel.Discord.Discord", "Discord", Aloud: true)]; });
+        yield return ("13k-control", 900, 2100, Control);
         yield return Page("14-transcription", SettingsSection.Transcription, 700, b => b.VoiceModels.States[VoiceAccuracy.WhisperTurbo] = new(VoiceModelPhase.Downloading, 0.42));
         yield return Page("15-commands", SettingsSection.Commands, 1500, Aliases);
         yield return Page("16-commands-narrow", SettingsSection.Commands, 1500, Aliases, 660);

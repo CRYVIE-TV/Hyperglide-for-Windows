@@ -77,6 +77,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
 
         perception = new PerceptionEngine(settings, tracker);
         overlay = new Overlay(settings, studio);
+        MakeControl();
         executor = new ActionExecutor(perception, overlay, settings, tracker) { Log = AppLog.Write };
         panel = new CommandPanel(settings, models, studio, barPreferences) { Delegate = this };
 
@@ -96,7 +97,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         fanout = new AgentUIFanout(panel, speaker, () => clips.IsRecording || studio.IsActive
             || (settings.JarvisMode && speech.IsListening && !manualVoiceStarting && !ptt.IsListeningOrStarting ? speech.IsMidUtterance : IsVoiceActive), () => settings.JarvisMode)
         {
-            OnAsked = text => { memory!.Heard(text); NoteTask(text); }, OnReplied = text => { memory!.Said(text); promise.Said(text); desk.Say("jarvis", text); },
+            OnAsked = text => { actions.Write(LogKind.Asked, text); memory!.Heard(text); NoteTask(text); }, OnReplied = text => { memory!.Said(text); promise.Said(text); desk.Say("jarvis", text); },
             OnTaskStarted = TaskStarted, OnNeedsAISetup = AISetupRequired,
             OnConnectionChanged = () => { promise.Drop(); overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
         };
@@ -130,7 +131,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 _ => ModelSessionErrorKind.Other,
             },
             OnPhaseChange = PhaseChanged,
-            Recall = text => memory!.Recall(text), Interfaces = interfaces,
+            Recall = text => memory!.Recall(text), Facts = facts.ForModel, OnLog = actions.Write, Interfaces = interfaces,
         };
         fallback = new(settings, models)
         {
@@ -182,7 +183,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         {
             ShowOnboarding = () => onboarding!.Show(),
             Owner = owner, Jarvis = jarvis, TestJarvis = () => speaker.Preview(L10n.Tr("voice.jarvis.greeting")),
-            ForgetConversations = memory.Forget, Interfaces = interfaces, Phone = phone, Calls = calls, Mail = mailbox, Notices = noticeReader,
+            ForgetConversations = () => { memory.Forget(); copies.Erase(Path.Combine("Memory", "conversations.bin")); }, Control = Control, Interfaces = interfaces, Phone = phone, Calls = calls, Mail = mailbox, Notices = noticeReader,
             Bar = new(() => barPreferences.HybridBar, on => barPreferences.HybridBar = on, () => studio.ShowBarInCapture, on => studio.ShowBarInCapture = on,
                 () => commands.Shelf.ShownInCapture, on => commands.Shelf.ShownInCapture = on, () => barPreferences.Animations, on => barPreferences.Animations = on),
         };
@@ -196,7 +197,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
             {
                 try { loginItem.IsEnabled = on; }
                 catch (InvalidOperationException e) { panel.Show(); panel.AgentError(e.Message); }
-            }, () => settingsWindow.Show(SettingsSection.About)));
+            }, () => settingsWindow.Show(SettingsSection.About), () => settings.Halted, on => { if (on) Halt(); else Resume(); }));
 
         settingsTimer = new(DispatcherPriority.Normal, ui) { Interval = SettingsDebounce };
         settingsTimer.Tick += (_, _) => { settingsTimer.Stop(); ConnectionSettingsChanged(); };
@@ -209,7 +210,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         panel.SetModel(settings.BarModelId);
         panel.CancelModelCheck = models.CancelSelection;
         panel.CurrentConnection = () => models.AgentSettings().Connection;
-        panel.MayRetry = agent.MayRepeatWhatIsShown;
+        panel.MayRetry = () => !settings.Halted && agent.MayRepeatWhatIsShown();
         panel.OnWillTakeKeyboard = commands.Targets.BarWillTakeKeyboard;
         panel.OnLostKeyboard = commands.Targets.BarLostKeyboard;
         panel.SetVoicePause(settings.VoiceCommitPause);
@@ -373,6 +374,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
     {
         shortcuts.SetHandlers(ShortcutRole.Glide, HotKeyPressed, () => Handle(ptt.HotkeyReleased()));
         shortcuts.SetHandlers(ShortcutRole.Conversation, ConversationPressed, () => { });
+        shortcuts.SetHandlers(ShortcutRole.Halt, Halt, () => { });
         shortcuts.SetHandlers(ShortcutRole.AstraClip, ClipPressed, clips.End);
         shortcuts.AstraClipWanted = settings.HoldsAstraClipShortcut;
         // A press in progress on a released or replaced shortcut can't be released any more: end it.

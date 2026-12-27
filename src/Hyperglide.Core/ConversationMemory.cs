@@ -21,6 +21,10 @@ public sealed partial class ConversationMemory(string path, Func<byte[], byte[]>
     private static partial Regex Secret();
     [GeneratedRegex(@"\d(?:[ -]?\d){8,}")] private static partial Regex LongNumber();
 
+    public static bool HoldsSecret(string text) => Secret().IsMatch(text) || LongNumber().IsMatch(text);
+    /// <summary>What may be kept of a text.</summary>
+    public static string WithoutSecrets(string text) => Secret().IsMatch(text) ? "[not kept: it mentioned a secret]" : LongNumber().Replace(text, "[number]");
+
     /// <summary>For a line that others might hear: without the sentences about secrets, and without long numbers.</summary>
     public static string ForOpenLine(string text, string leftOut)
     {
@@ -47,7 +51,7 @@ public sealed partial class ConversationMemory(string path, Func<byte[], byte[]>
     {
         text = text.Trim();
         if (!isOn() || text.Length == 0) return;
-        text = Secret().IsMatch(text) ? "[not kept: it mentioned a secret]" : LongNumber().Replace(text, "[number]");
+        text = WithoutSecrets(text);
         if (text.Length > LongestLine) text = text[..LongestLine] + "…";
         // A request an instant command could not carry out starts again as a task.
         if (user && Lines is [.., { User: true } last] && last.Text == text && now() - last.At < TimeSpan.FromMinutes(1)) return;

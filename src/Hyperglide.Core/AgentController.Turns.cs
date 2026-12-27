@@ -114,7 +114,7 @@ public sealed partial class AgentController
                     return;
                 }
                 lastScreenFingerprint = ScreenFingerprint.Of(observation);
-                text = TurnMessage.Task(instruction, ScreenText(observation, executor.TakeFeedback(), true), conversationTurns == 0 ? Recall(instruction) : null) + Situation();
+                text = TurnMessage.Facts(FactsToTell(conversationTurns == 0)) + TurnMessage.Task(instruction, ScreenText(observation, executor.TakeFeedback(), true), conversationTurns == 0 ? Recall(instruction) : null) + Situation();
                 break;
             case Outgoing.Steer:
                 if (pendingSteer is not { } steer) return;
@@ -129,7 +129,7 @@ public sealed partial class AgentController
                     return;
                 }
                 lastScreenFingerprint = ScreenFingerprint.Of(observation);
-                text = TurnMessage.Handoff(words, ScreenText(observation, executor.TakeFeedback(), true), steps) + Situation();
+                text = TurnMessage.Facts(FactsToTell(true)) + TurnMessage.Handoff(words, ScreenText(observation, executor.TakeFeedback(), true), steps) + Situation();
                 break;
             case Outgoing.Continuation continuation:
                 // A step failed or was refused: the model may have misread the screen, so it gets the whole list.

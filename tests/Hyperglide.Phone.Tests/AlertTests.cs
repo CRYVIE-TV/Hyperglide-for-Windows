@@ -153,6 +153,15 @@ public sealed class AlertTests
     }
 
     [Fact]
+    public void WhileHeIsStoppedNothingGoesOutAndPlannedCallsWait()
+    {
+        var r = new Rig { Dark = true };
+        r.Pass(1); r.Settings.Halted = true;
+        r.Center.Raise(Rig.A("a")); r.Pass(5); Assert.Equal("", r.Take());
+        r.Settings.Halted = false; r.Center.Raise(Rig.A("b")); Assert.Equal("call; push b", r.Take());
+    }
+
+    [Fact]
     public void ANotificationThatCouldNotBeSentIsTriedAgain()
     {
         var r = new Rig { Dark = true, CanPush = false };

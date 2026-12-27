@@ -17,6 +17,7 @@ internal sealed class ShortcutsSection(SettingsContext context) : Section(contex
             l.Card(() => L10n.Tr("settings.shortcuts.global_header"), () => L10n.Tr("settings.shortcuts.global_footer"),
                 ShortcutRow.Create(l, Services.Shortcuts, ShortcutRole.Glide, () => L10n.Tr(s.PushToTalk ? "settings.shortcuts.glide_ptt" : "settings.shortcuts.glide_bar")),
                 ShortcutRow.Create(l, Services.Shortcuts, ShortcutRole.Conversation, () => L10n.Tr("settings.shortcuts.conversation")),
+                ShortcutRow.Create(l, Services.Shortcuts, ShortcutRole.Halt, () => L10n.Tr("menu.halt")),
                 ShortcutRow.Create(l, Services.Shortcuts, ShortcutRole.AstraClip, () => L10n.Tr("settings.shortcuts.astra_clip"))),
             l.Card(() => L10n.Tr("settings.shortcuts.in_bar_header"), null,
                 Fixed("settings.shortcuts.in_bar.settings", "Ctrl+,"), Fixed("settings.shortcuts.in_bar.conversation", "Ctrl+D"), Fixed("settings.shortcuts.in_bar.cancel", "Esc")));

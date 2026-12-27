@@ -116,6 +116,35 @@ public partial class ViewTests
         }
         v.Detach();
     });
+    [Fact] public void TheUserStaysInControl() => Ui.Run(async b =>
+    {
+        var folder = Directory.CreateTempSubdirectory("hyperglide-control-");
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "settings.json"), "{}");
+            LastingMemory facts = new(Path.Combine(folder.FullName, "Memory", "facts.bin"), x => x, x => x, () => true);
+            ActionLog log = new(Path.Combine(folder.FullName, "Actions"), x => x, x => x);
+            DataCopies copies = new(folder.FullName, "1.0+abcdef0123");
+            bool halted = false; int restarts = 0;
+            var v = new SettingsView(b.Services with { Control = new(() => halted, on => halted = on, facts, log, copies, () => { restarts++; return true; }) });
+            v.Select(SettingsSection.Control); await Ui.Settle(); Lay(v);
+            await Click(v, "control.halt"); Assert.True(halted); Lay(v); await Click(v, "control.halt"); Assert.False(halted);
+            Get<TextBox>(v, "facts.new").Text = "I like short answers"; await Click(v, "facts.add");
+            var fact = Assert.Single(facts.All); Assert.Equal("", Get<TextBox>(v, "facts.new").Text);
+            Get<TextBox>(v, "facts.new").Text = "my password is abc"; await Click(v, "facts.add");
+            Assert.Single(facts.All); Assert.Contains(L10n.Tr("app.memory.secret"), Texts(v)); Assert.DoesNotContain("abc", string.Join(" ", log.Read(log.Days[0]).Select(e => e.Text)));
+            log.Write(LogKind.Step, "Click Save"); await Ui.Settle(); Lay(v); Assert.Contains("Click Save", Texts(v));
+            await Click(v, "copies.make"); var copy = Assert.Single(copies.All); Lay(v);
+            await Click(v, "copies.restore." + copy.Name); Assert.Equal(0, restarts); Lay(v);
+            foreach (var language in new[] { InterfaceLanguage.Polish, InterfaceLanguage.English }) { L10n.SetSelection(language); await Ui.Settle(); Lay(v, 640); CheckShown(v, 640, $"control {language}"); }
+            await Click(v, "copies.yes"); Assert.Equal(1, restarts); Assert.True(File.Exists(Path.Combine(folder.FullName, "Backups", "restore.txt")));
+            await Click(v, "facts.forget." + fact.Id); Assert.Empty(facts.All); Lay(v);
+            await Click(v, "log.clear"); Assert.NotEmpty(log.Days); Lay(v); await Click(v, "log.clear.yes"); Assert.Empty(log.Days);
+            v.Detach();
+        }
+        finally { folder.Delete(true); }
+    });
+
     [Fact] public void AppsAreChosenForNotifications() => Ui.Run(async b =>
     {
         const string discord = "notices.com.squirrel.Discord.Discord";
@@ -334,9 +363,9 @@ public partial class ViewTests
     });
     [Fact] public void SectionsStepAndHaveTheirNumbers()
     {
-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 0], SettingsSections.All.Select(s => s.ShortcutNumber()));
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 0, null], SettingsSections.All.Select(s => s.ShortcutNumber()));
         Assert.Equal((SettingsSection?)SettingsSection.Voice, SettingsSections.ForNumber(2));
-        Assert.Equal((SettingsSection?)SettingsSection.About, SettingsSections.ForNumber(0)); Assert.Null(SettingsSections.ForNumber(-1)); Assert.Null(SettingsSections.ForNumber(10));
+        Assert.Equal((SettingsSection?)SettingsSection.Permissions, SettingsSections.ForNumber(0)); Assert.Null(SettingsSections.ForNumber(-1)); Assert.Null(SettingsSections.ForNumber(10));
         Assert.Equal(SettingsSection.Ai, SettingsSection.Ai.Stepped(-1));
         Assert.Equal(SettingsSection.About, SettingsSection.About.Stepped(1));
         Assert.All(SettingsSections.All, s => { Assert.NotEqual("", s.Glyph()); Assert.DoesNotContain("settings.", s.Title() + s.Subtitle()); });

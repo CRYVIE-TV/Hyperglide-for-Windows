@@ -185,6 +185,19 @@ public sealed partial class AgentController : IActionExecutorDelegate
     public Func<DateTimeOffset?, Task<string?>>? OnUsageLimit { get; set; }
     /// <summary>What was said in earlier conversations, given the request that opens a new one.</summary>
     public Func<string, string?> Recall { get; set; } = _ => null;
+    /// <summary>What the user had him remember for good: told once in a conversation, and again when it has changed.</summary>
+    public Func<string?> Facts { get; set; } = () => null;
+    private string? toldFacts;
+    private string? FactsToTell(bool anew)
+    {
+        var known = Facts();
+        if (!anew && known == toldFacts) return null;
+        bool gone = !anew && known is null;
+        toldFacts = known;
+        return gone ? "Nothing any more: forget what stood here before." : known;
+    }
+    /// <summary>For the log of all actions.</summary>
+    public Action<LogKind, string>? OnLog { get; set; }
     /// <summary>What controls turned out to do. Null: nothing is learned.</summary>
     public InterfaceMemory? Interfaces { get; set; }
     /// <summary>Times each request.</summary>
@@ -380,11 +393,13 @@ public sealed partial class AgentController : IActionExecutorDelegate
         // The last moment before the effect, after any wait. Refusing cancels the queue, this action included.
         if (RefuseIfBlocked(action) || StopIfConnectionChanged()) return;
         if ((action.TouchesUI || action is AgentAction.SendMail) && !runsInstantly) steps.Add(description);
+        if (action.TouchesUI || action.IsMail) OnLog?.Invoke(LogKind.Step, action is AgentAction.Type or AgentAction.Set or AgentAction.Key ? action.UiDescriptionWithoutText() : description);
         ui.AgentActivity(description);
     }
 
     public void ExecutorDidFail(AgentAction action, string error)
     {
+        OnLog?.Invoke(LogKind.Failed, action.UiDescriptionWithoutText() + " – " + error);
         if (ConsentGuard.IsConsentStop(error))
         {
             instantRunFailed = false;
@@ -407,7 +422,9 @@ public sealed partial class AgentController : IActionExecutorDelegate
         int gen = generation;
         if (Phase != AgentPhase.Confirming) phaseBeforeConfirm = Phase;
         Phase = AgentPhase.Confirming;
+        OnLog?.Invoke(LogKind.Question, message);
         bool approved = await ui.AgentConfirmAsync(message);
+        OnLog?.Invoke(approved ? LogKind.Approved : LogKind.Declined, "");
         if (gen != generation) return false;
         var restored = phaseBeforeConfirm ?? AgentPhase.Acting;
         phaseBeforeConfirm = null;

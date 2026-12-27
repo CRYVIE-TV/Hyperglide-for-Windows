@@ -52,6 +52,12 @@ internal static class Program
         try
         {
             quit.Reset(); // From here on it is meant for this instance.
+            // Before anything reads the settings or the memory.
+            if (Hyperglide.NewCopies().RestoreIfAsked() is { } restored)
+            {
+                AppLog.Write(restored ? "An earlier copy of the settings and the memory is back." : "The earlier copy couldn't be put back; everything stayed as it was.");
+                L10n.SetSelection(new AppSettings(AppSettings.DefaultPath).InterfaceLanguage);
+            }
             // For graphics drivers or remote displays that leave WPF windows blank.
             if (args.Contains("--software-rendering")) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };

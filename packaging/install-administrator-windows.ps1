@@ -3,13 +3,30 @@
 # for signing programs only, signs the build with it, deletes its private key (nobody can sign anything else with it), and asks Windows
 # once to trust the certificate and to install. Run it again for every update. Undo: uninstall Hyperglide and remove
 # "Hyperglide on this PC" from the trusted root certificates of the computer (certlm.msc).
+# With -Previous it puts back the build that was installed before the last one, without building. Settings and data stay; Settings > Control goes back to an earlier copy of those.
 #Requires -Version 7
+param([switch]$Previous)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $subject = 'CN=Hyperglide on this PC'
 $version = ([xml](Get-Content "$root\Directory.Build.props" -Raw)).Project.PropertyGroup.Version
 $setup = "$root\artifacts\release\Hyperglide-$version-this-pc-setup.exe"
 $public = "$root\artifacts\release\Hyperglide-$version-this-pc.cer"
+$before = "$root\artifacts\previous"
+
+if ($Previous) {
+    ($setup, $public) = ("$before\setup.exe", "$before\signer.cer")
+    if (-not (Test-Path $setup) -or -not (Test-Path $public)) { throw 'there is no previous build' }
+}
+else {
+# What is installed now, to go back to. Only a build that Windows really runs.
+$running = Get-AuthenticodeSignature "$env:ProgramFiles\Hyperglide\Hyperglide.exe" -ErrorAction SilentlyContinue
+if ((Test-Path $setup) -and (Test-Path $public) -and $running.SignerCertificate -and
+    $running.SignerCertificate.Thumbprint -eq [Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile($public).Thumbprint) {
+    New-Item -ItemType Directory $before -Force | Out-Null
+    Copy-Item $setup "$before\setup.exe" -Force
+    Copy-Item $public "$before\signer.cer" -Force
+}
 
 $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable `
     -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -KeyUsage DigitalSignature -TextExtension '2.5.29.19={critical}{text}ca=false' -NotAfter (Get-Date).AddYears(10)
@@ -21,6 +38,7 @@ finally {
     Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey
     # Windows keeps a copy of a new self-signed certificate among the intermediate ones.
     Get-ChildItem Cert:\CurrentUser\CA | Where-Object Thumbprint -eq $certificate.Thumbprint | Remove-Item
+}
 }
 
 # What runs as administrator comes from a folder only administrators can change, and only if it is still what was built here.

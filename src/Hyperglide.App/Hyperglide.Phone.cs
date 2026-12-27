@@ -29,7 +29,7 @@ internal sealed partial class Hyperglide
         alerts = new(settings, new()
         {
             Idle = () => activity.Idle, IsDark = () => isDark, IsFullScreen = () => Presence.IsFullScreen, IsPhoneOpen = () => desk.IsOpen,
-            MayCall = () => calls.IsReady && calls.Phase == CallPhase.Idle, Call = CallAsync, IsLineBusy = () => calls.Phase != CallPhase.Idle, HasTalked = () => callTalk.HasSpoken && !panel.HasPendingConfirmation, Notify = phone.NotifyAsync,
+            MayCall = () => calls.IsReady && calls.Phase == CallPhase.Idle, Call = CallAsync, IsLineBusy = () => settings.Halted || calls.Phase != CallPhase.Idle, HasTalked = () => callTalk.HasSpoken && !panel.HasPendingConfirmation, Notify = (title, body) => { actions.Write(LogKind.Notice, title); return phone.NotifyAsync(title, body); },
         })
         {
             OnReturned = Returned,
@@ -160,6 +160,7 @@ internal sealed partial class Hyperglide
     /// <summary>To the user's own saved account, the only one PhoneCalls knows. The result isn't told to whoever hasn't entered a code asked for.</summary>
     private async Task<CallResult> CallAsync(Alert alert)
     {
+        actions.Write(LogKind.Phone, alert.Title);
         callTalk.Result = alert.Result;
         try { return await calls.CallAsync(alert.WordsWith(settings.CallCodeFirst || !JarvisVoice.CanReadMessage(alert.Result) ? "" : alert.Result), alert.Spoken); }
         finally { callTalk.Result = ""; }
@@ -214,6 +215,7 @@ internal sealed partial class Hyperglide
     private void TaskOver(bool failed)
     {
         lastTaskEnd = DateTimeOffset.Now;
+        if (taskBegan is not null) actions.Write(taskStopped ? LogKind.Stopped : failed || unanswered ? LogKind.TaskFailed : LogKind.Done, "");
         if (taskBegan is null && !promise.IsGiven) return;
         bool isLong = taskBegan is { } b && DateTimeOffset.Now - b >= LongTask, stopped = taskStopped, noAnswer = unanswered;
         failed |= noAnswer;

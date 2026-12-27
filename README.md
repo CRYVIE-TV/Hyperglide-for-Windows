@@ -78,6 +78,7 @@ Moving the mouse or typing pauses a running task. You can change the global shor
 
 ## Privacy
 
+- Settings › Control says in plain words which data goes to the AI and which never does. The same page stops everything, shows the log of all actions and what Jarvis remembers, and goes back to an earlier copy of the memory and the settings.
 - When you give a task, the text of the window and, if needed, a screenshot go to the AI you chose.
 - Your voice is recognized on this PC.
 - API keys are in Windows Credential Manager. Everything else is in `%LOCALAPPDATA%\Hyperglide`.

@@ -28,6 +28,9 @@ public sealed class Permissions : IPermissionsProviding
     /// <summary>False when the user declined the prompt. On true the caller ends this instance.</summary>
     public bool RestartElevated() => Elevation.OperatesAdministratorWindows || Start(new(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas", Arguments = "--restarted" });
 
+    /// <summary>True when the next instance is starting: it waits until this one has ended.</summary>
+    public static bool Restart() => Start(new(Environment.ProcessPath!) { UseShellExecute = true, Arguments = "--restarted" });
+
     private static bool Start(ProcessStartInfo info)
     {
         try { using var p = info.Verb == "runas" ? Process.Start(info) : ProgramStart.Start(info); return true; }

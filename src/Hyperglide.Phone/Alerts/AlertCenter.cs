@@ -109,7 +109,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
         foreach (var item in unsent.Where(u => u.Next <= now).ToList())
         {
             unsent.Remove(item);
-            if (IsAway && now - item.Since < LatestCall && item.Alert.StillMatters()) _ = SendAsync(item.Alert, item.Since);
+            if (IsAway && !settings.Halted && now - item.Since < LatestCall && item.Alert.StillMatters()) _ = SendAsync(item.Alert, item.Since);
         }
     }
     private async Task<bool> SendAsync(Alert alert, DateTimeOffset since)
@@ -174,7 +174,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
     public void Raise(Alert alert)
     {
         if (alert.IsAsked) { asked = alert; _ = DeliverAsync(alert); return; }
-        if (!settings.PhoneAlerts) return;
+        if (!settings.PhoneAlerts || settings.Halted) return;
         // Someone who has just left counts as here for ten minutes: it waits to see.
         if (IsAway || alert.IsAnywhere) Go(alert); else held.Add((alert, sources.Now()));
     }
@@ -205,7 +205,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
             && calls.Count < CallsADay && calls.Count(c => now - c < TimeSpan.FromHours(1)) < CallsAnHour;
     }
     /// <summary>Back at the PC, or no longer true: nothing more is sent.</summary>
-    private bool IsOver(Alert alert) => stop.IsCancellationRequested || !alert.StillMatters() || alert.IsAsked && !ReferenceEquals(alert, asked) || !alert.IsAsked && !alert.IsAnywhere && !IsAway;
+    private bool IsOver(Alert alert) => stop.IsCancellationRequested || settings.Halted || !alert.StillMatters() || alert.IsAsked && !ReferenceEquals(alert, asked) || !alert.IsAsked && !alert.IsAnywhere && !IsAway;
 
     private async Task DeliverAsync(Alert alert)
     {

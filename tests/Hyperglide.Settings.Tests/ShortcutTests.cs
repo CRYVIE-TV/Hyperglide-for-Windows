@@ -11,7 +11,7 @@ public class ShortcutTests
     [Fact] public void TheClipShortcutIsHeldOnlyWhileClipsAreUsed() => Ui.Run(b =>
     {
         Assert.Empty(b.Shortcuts.Start());
-        Assert.Equal([ShortcutRole.Glide, ShortcutRole.Conversation], b.HotKeys.Held.Keys);
+        Assert.Equal([ShortcutRole.Glide, ShortcutRole.Conversation, ShortcutRole.Halt], b.HotKeys.Held.Keys);
         b.Settings.AstraClipConsent = true; b.Settings.Model = AppSettings.AstraClipModelId;
         Assert.Equal(HotKeyCombo.ControlAltV, b.HotKeys.Held[ShortcutRole.AstraClip]);
         b.Settings.Model = "sonnet";
@@ -63,7 +63,7 @@ public class ShortcutTests
         Assert.NotNull(b.Shortcuts.Change(ShortcutRole.Glide, null));
         Assert.Null(b.Shortcuts.Change(ShortcutRole.Conversation, null));
         Assert.Null(b.Settings.HotKey(ShortcutRole.Conversation));
-        Assert.Equal([ShortcutRole.Glide], b.HotKeys.Held.Keys);
+        Assert.Equal([ShortcutRole.Glide, ShortcutRole.Halt], b.HotKeys.Held.Keys);
     });
     [Fact] public void AClipShortcutChangedWhileUnusedIsTakenLater() => Ui.Run(b =>
     {

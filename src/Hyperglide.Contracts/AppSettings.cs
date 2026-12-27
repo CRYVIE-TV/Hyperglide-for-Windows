@@ -172,10 +172,12 @@ public sealed class AppSettings : INotifyPropertyChanged
     public string HotKeyText { get => Get(HotKeyCombo.ControlAltSpace.StorageString); set => Put(value); }
     public string ConversationHotKeyText { get => Get(HotKeyCombo.ControlAltD.StorageString); set => Put(value); }
     public string AstraClipHotKeyText { get => Get(HotKeyCombo.ControlAltV.StorageString); set => Put(value); }
+    public string HaltHotKeyText { get => Get(HotKeyCombo.ControlAltQ.StorageString); set => Put(value); }
     public HotKeyCombo? HotKey(ShortcutRole role) => role switch
     {
         ShortcutRole.Glide => HotKeyCombo.Parse(HotKeyText) ?? HotKeyCombo.ControlAltSpace,
         ShortcutRole.Conversation => HotKeyCombo.Parse(ConversationHotKeyText),
+        ShortcutRole.Halt => HotKeyCombo.Parse(HaltHotKeyText),
         _ => HotKeyCombo.Parse(AstraClipHotKeyText),
     };
     public void SetHotKey(ShortcutRole role, HotKeyCombo? combo)
@@ -183,6 +185,7 @@ public sealed class AppSettings : INotifyPropertyChanged
         var s = combo?.StorageString ?? "";
         if (role == ShortcutRole.Glide) { if (combo is not null) HotKeyText = s; }
         else if (role == ShortcutRole.Conversation) ConversationHotKeyText = s;
+        else if (role == ShortcutRole.Halt) HaltHotKeyText = s;
         else AstraClipHotKeyText = s;
     }
 
@@ -199,6 +202,10 @@ public sealed class AppSettings : INotifyPropertyChanged
     public BarAnchor BarAnchor { get => Get(BarAnchor.Center); set => Put(value); }
     /// <summary>What was said is kept on this PC, and a new conversation is told of it.</summary>
     public bool RememberConversations { get => Get(false); set => Put(value); }
+    /// <summary>What the user told him to remember goes to the AI with their tasks.</summary>
+    public bool UseFacts { get => Get(true); set => Put(value); }
+    /// <summary>The user stopped everything. Nothing starts again before they say so, also after a restart.</summary>
+    public bool Halted { get => Get(false); set => Put(value); }
     /// <summary>What buttons and menus turned out to do is kept on this PC for the next task.</summary>
     public bool LearnInterfaces { get => Get(true); set => Put(value); }
     /// <summary>Notifications of the apps in WatchedApps are read and told of.</summary>
