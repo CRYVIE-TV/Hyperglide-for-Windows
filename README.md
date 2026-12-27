@@ -13,7 +13,7 @@ It reads the window in front, clicks and types for you, or draws on the screen t
 
 **English** · [Polski](README.pl.md)
 
-<img src="docs/images/listening.png" width="720" alt="The Hyperglide bar listening and writing down spoken words">
+<img src="docs/images/listening.en.png" width="720" alt="The Hyperglide bar listening and writing down spoken words">
 
 </div>
 
@@ -21,36 +21,85 @@ This is an unofficial Windows port, in C# and WPF, of [Hyperglide](https://githu
 
 ## What it does
 
-- **Works in your apps.** Say or type a task. Hyperglide reads the window's controls, then clicks, types and scrolls.
-- **Shows you how.** It can circle buttons and number the steps right on your screen.
-- **Understands speech locally.** Parakeet or Whisper runs on your PC, so your voice never leaves it.
-- **Talks like Jarvis.** Turn it on in Settings › Voice: replies, questions and errors are read aloud by a calm British butler, in English. The voice is synthetic, made on your PC, and isn't a copy of the film actor's.
-- **Remembers, if you like.** Turn on conversation memory in Settings › Behavior: after a restart it knows what you last talked about. Encrypted, on your PC, never the screen’s contents.
-- **Hands-free, if you like.** Say “Jarvis, open Notepad”, and answer its questions with a spoken “yes” or “no”. After that, just keep talking: no name needed until a minute of silence or “that’s all”. Talk over Jarvis and he stops to listen while his work goes on. All of this is off until you turn them on in Settings › Voice. While “Jarvis” is on, the microphone stays open; the sound is recognized on your PC and never saved or sent.
-- **Lives on your desktop, if you like.** Turn on the sphere in Settings › Behavior: rings of light that open when Jarvis listens, spin while he works and pulse with his voice. Clicks go through it, recordings leave it out, and it leaves for full-screen games and films.
-- **Bar or avatar.** In Settings › Behavior you choose how Hyperglide looks: a bar along the top of the screen, or the sphere with the same panel beside it and nothing along the top. Both can do the same.
-- **Reaches you when you are away.** Talk to Jarvis from your phone over a private page (Tailscale, never on the public internet) and approve risky steps with a button there. Say “call me when you’re done” and he rings your phone through a free Linphone account when the task ends, and briefly gives the result; “call me tomorrow at 8:30” plans a call, which outlives a restart. Unanswered, he tries only once more. When a task fails, a decision is waiting, a disk is nearly full or the graphics card overheats, a notification comes; if you allow it, he also rings on his own then, within quiet hours and limits. All of it is off until you set it up in Settings › Phone.
-- **Talks on the phone.** When Jarvis calls you over Linphone, or you ring him, you can speak to him in that call and hear his answers. A risky step is approved only by a call code on the phone’s keypad, never by a spoken yes; sentences about passwords and codes are left out. Off until you turn it on in Settings › Phone.
-- **Doesn’t stop at a limit.** When Claude’s plan is used up, another AI you have set up (Codex, for example) can finish the task: it gets the list of steps already done, doesn’t repeat them and asks for approval anew. Once the plan is renewed, Hyperglide goes back to Claude. Off until you turn it on in Settings › AI.
-- **Listens to you, not to itself.** It takes what the loudspeakers play out of the microphone, and once you record a short sample in Settings › Voice, it obeys only your voice. The recording isn't kept; an encrypted description of the voice stays on this PC. It is a convenience, not a lock.
-- **Uses the AI you have.** Claude Code or Codex with your existing sign-in, OpenCode, Ollama, LM Studio, or your own API key.
-- **Asks first.** Sending, publishing, paying and deleting need your OK. It refuses to type into password fields.
-- **Keeps a Shelf.** Save screenshots, selections and notes by voice, and paste them later.
-- **Speaks English and Polish.** The interface is in both languages. Most built-in local command phrases are Polish.
+Say or type a task, and Hyperglide carries it out in the apps you already use. Its assistant is called **Jarvis**: he can talk, remember, look after the PC and reach you on the phone. Whatever goes further than a task in front of you can be switched off in Settings.
 
 | It asks before risky steps | It points things out on the screen |
 |:---:|:---:|
-| <img src="docs/images/confirm.png" alt="Question before moving files to the Recycle Bin"> | <img src="docs/images/overlay.png" alt="Numbered hints drawn over a window"> |
+| <img src="docs/images/confirm.en.png" alt="Question before moving files to the Recycle Bin"> | <img src="docs/images/overlay.en.png" alt="Numbered hints drawn over a window"> |
+| **It answers in the bar** | **It shows when it can't hear you** |
+| <img src="docs/images/answer.en.png" alt="An answer in three numbered steps"> | <img src="docs/images/muted.en.png" alt="The bar with the microphone muted for Jarvis"> |
+
+### In your apps
+
+- **Works for you.** It reads the window's controls, then clicks, types and scrolls. Moving the mouse or typing yourself pauses it.
+- **Shows you how.** It can circle buttons and number the steps right on your screen.
+- **Asks first.** Sending, publishing, paying and deleting need your OK, and it refuses to type into password fields. When you tell it to write to a certain person, that is the OK for one message to that person.
+- **Uses the AI you have.** Claude Code or Codex with your existing sign-in, OpenCode, Ollama, LM Studio, or your own API key. When Claude's plan is used up, another AI you have set up can finish the task, if you turn that on in Settings › AI.
+- **Learns interfaces.** It notes what the buttons, tabs and shortcuts of apps and sites open, and uses that next time. Only common interface words are kept, never your texts.
+- **Keeps a Shelf.** Save screenshots, selections and notes by voice, and paste them later.
+
+### Voice
+
+- **Understands speech locally.** Parakeet or Whisper runs on your PC, so your voice never leaves it.
+- **Talks like Jarvis.** A calm British butler reads replies, questions and errors aloud, always in English; you can speak Polish to him. The voice is synthetic, made on your PC, and isn't a copy of the film actor's.
+- **Hands-free, if you like.** Say “Jarvis, open Notepad”, then just keep talking: no name needed until a minute of silence or “that's all”. Talk over him and he stops to listen while his work goes on. Answer his questions with a spoken “yes” or “no”.
+- **Mute only for him.** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>J</kbd> or the button in the bar closes the microphone for Hyperglide, also after a restart. Discord and other programs keep theirs.
+- **Listens to you, not to itself.** It takes what the loudspeakers play out of the microphone, and once you record a short sample, it obeys only your voice. The recording isn't kept. It is a convenience, not a lock.
+
+### Bar or sphere
+
+In Settings › Behavior you choose how Hyperglide looks: a bar along the top of the screen, or a sphere of light with the same panel beside it. Clicks go through the sphere, recordings leave it out, and it leaves for full-screen games and films.
+
+<div align="center">
+<img src="docs/images/sphere.png" width="820" alt="The sphere in four states: listening, working, speaking and waiting for an answer"><br>
+<sub>Listening · working · speaking · waiting for your answer</sub>
+</div>
+
+### Assistant
+
+Each part has its own card in Settings › Assistant.
+
+- **Looks after the PC.** Temperatures, disks, busy programs, updates, autostart and large files. He only reads by himself and asks before every change.
+- **Keeps your schedule.** “Remind me tomorrow at 9”, repeated work, a morning report, quiet hours, and a daily limit for the AI.
+- **Finishes long tasks.** The plan and the progress outlive a restart, and he offers to go on. Every task ends as done, not done or not sure.
+- **Looks things up.** He searches the internet in the background and names the sources he really read.
+- **Uses tools.** He finds and reads files. Tidying files (with undo), Google Calendar, notes to your phone and your own connections stay off until you switch them on.
+- **Works in the background.** Up to three tasks at once, without your mouse or keyboard. They only read and prepare; a change they want waits for your yes.
+- **Learns procedures and follows goals.** You see and can edit the whole text of a procedure before it is kept. Once a week he looks at a goal and proposes one next step.
+- **Proposes his own improvements.** At most once in two weeks, only with evidence, and each needs your yes. A set of test tasks, started only by you, measures whether he gets better.
+
+### When you are away
+
+- **On your phone.** Talk to Jarvis over a private page (Tailscale, never on the public internet) and approve risky steps with a button there.
+- **By phone call.** “Call me when you're done” or “call me tomorrow at 8:30” rings your phone through a free Linphone account. You can also ring him and talk. In a call, a risky step is approved only by a code on the keypad, never by a spoken yes.
+- **Notifications.** He can tell you about messages in the apps you choose, Discord first. Their words go to no AI. The phone gets a notice when a task fails, a decision waits or the PC has a problem.
+- **A mailbox of his own.** A Gmail account whose address is fixed in the source. You see every email in full before it goes out.
+
+All of this is off until you set it up in Settings › Phone and Settings › Behavior.
+
+### Memory and control
+
+- **Remembers what you tell him.** “My favourite food is pizza” is enough; he confirms it and you can undo it. Passwords and codes are never kept.
+- **Stops at once.** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd> or “stop everything” ends tasks, speech and calls. Nothing starts again, not even after a restart, until you say “resume”.
+- **Shows what it did.** Settings › Control has the log of all actions, the memory, the rules on which data goes to the AI, and daily copies you can go back to.
+
+The interface is in English and Polish. Most built-in local command phrases are Polish.
 
 <details>
-<summary><b>Settings: choosing the AI</b></summary>
+<summary><b>Settings: AI, Assistant and Control</b></summary>
 <br>
 <img src="docs/images/settings.en.png" width="760" alt="AI providers in the settings">
+<br><br>
+<img src="docs/images/assistant.en.png" width="760" alt="The parts of the assistant in the settings">
+<br><br>
+<img src="docs/images/control.en.png" width="760" alt="Stopping, memory, data, the log and the copies in the settings">
 </details>
+
+<sub>The pictures are drawn by the app's own views with made-up data.</sub>
 
 ## Getting started
 
-**[Download the latest installer](https://github.com/CRYVIE-TV/hyperglide-For-Windows/releases/latest)** for Windows 11 (x64), then follow the steps below.
+**[Download the latest installer](https://github.com/CRYVIE-TV/hyperglide-For-Windows/releases/latest)** for Windows 11 (x64), then follow the steps below. This page describes the current source, which can be ahead of the installer; the [changelog](CHANGELOG.md) lists what isn't released yet.
 
 To build it yourself instead, you need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and PowerShell 7.
 
@@ -72,7 +121,9 @@ pwsh packaging/build.ps1
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd>, hold | Talk; letting go sends it |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd> | Hands-free conversation |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>, hold | Astra clip: up to 10 s of screen and sound, described by Codex (off until you turn it on) |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>J</kbd> | Mute or unmute the microphone, for Jarvis only |
 | <kbd>Esc</kbd> <kbd>Esc</kbd> | Stop the task |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd> | Stop Jarvis completely, until you resume him |
 
 Moving the mouse or typing pauses a running task. You can change the global shortcuts in Settings. If the main one is taken, setup picks another.
 
@@ -83,10 +134,9 @@ Moving the mouse or typing pauses a running task. You can change the global shor
 - What Jarvis reads with his tools goes there too: files (on by default, can be turned off), and, once you turn them on, your calendar and the services you connect. Tasks in the background and from the schedule read only what their words name; the weekly look sends the goal it is about, and Jarvis’s own improvements only counts and causes of failures.
 - Looking things up sends the words of the search to Wikipedia and Mwmbl, or to Brave or your own SearXNG if you choose them, and the pages that are read see your internet address.
 - Goals, procedures, the schedule, plans and results are encrypted on this PC. The daily copies hold them too; uninstalling offers to delete everything.
-- Your voice is recognized on this PC.
-- API keys are in Windows Credential Manager. Everything else is in `%LOCALAPPDATA%\Hyperglide`.
+- Your voice is recognized on this PC. While - API keys are in Windows Credential Manager. Everything else is in `%LOCALAPPDATA%\Hyperglide`.
 - If you give it the link of a GitHub issue to watch, GitHub is asked for new comments every 3 minutes, without signing in.
-- The error log doesn't record your commands or what is on the screen.
+- The error log doesn't record your commands or what is on the screen. The log of actions does hold your instructions: it is encrypted, goes to no AI and is cleared after 90 days.
 
 ## Good to know
 
@@ -106,13 +156,18 @@ dotnet test Hyperglide.slnx
 |---|---|
 | `src/Hyperglide.App` | Start-up, and how the parts are connected |
 | `src/Hyperglide.Core` | The agent loop and safety checks |
+| `src/Hyperglide.Assistant` | The parts on the Assistant page: care, schedule, tools, goals and the rest |
 | `src/Hyperglide.Backends` | Claude Code, Codex, OpenCode and HTTP providers |
 | `src/Hyperglide.Platform` | Reading the screen, mouse, keyboard, shortcuts |
 | `src/Hyperglide.Voice` | Microphone, speech models, Astra clips |
 | `src/Hyperglide.Commands` | Local commands, Shelf, OBS, T3 Code |
+| `src/Hyperglide.Phone`, `src/Hyperglide.Mail` | The page for the phone; the mailbox and the calendar |
 | `src/Hyperglide.Bar`, `src/Hyperglide.Settings` | The interface |
+| `src/Hyperglide.Avatar` | The sphere, a program of its own |
+| `src/Hyperglide.Start` | Starts other programs with ordinary rights |
+| `src/Hyperglide.Abstractions`, `src/Hyperglide.Contracts` | What the parts share |
 
-The rules of the port are in [docs/PORTING.md](docs/PORTING.md). Some tests open small windows of their own, so leave the mouse and keyboard alone while they run.
+The rules of the port are in [docs/PORTING.md](docs/PORTING.md). Some tests open small windows of their own, so leave the mouse and keyboard alone while they run, or leave them out with `--filter "Category!=Desktop"`. Ideas for later are in [docs/POMYSLY.md](docs/POMYSLY.md) (in Polish).
 
 ## Contact
 
