@@ -47,8 +47,8 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 
 ## Zostało (za zgodą użytkownika)
 - Wszystkie etapy są połączone; zadania testowe na prawdziwym AI: 22 z 22 (2026-12-27).
-- Zainstalowane 2026-12-27 10:34 jako e52009f (kopia danych: `%LOCALAPPDATA%\Hyperglide-backup-2026-12-27-etapy`; `-Previous` wraca do ba10da1).
+- Zainstalowane 2026-12-27 10:34 jako e52009f (kopia danych: `%LOCALAPPDATA%\Hyperglide-backup-2026-12-27-etapy`).
 - Próba na żywo, część 1 (zatrzymanie i wznowienie głosem, pamięć, „tak” po wyniku z tła): potwierdzona przez użytkownika 2026-12-27.
-- Część 2: użytkownik zgłosił tylko punkt 9 (restart w trakcie zadania): zadanie bez planu przepadało. Naprawione w kodzie, czeka na zgodę na instalację i powtórkę punktu 9.
+- Część 2: użytkownik zgłosił tylko punkt 9 (restart w trakcie zadania): zadanie bez planu przepadało. Naprawione w kodzie, zainstalowane 2026-12-27 jako 74383cb (kopia danych: `Hyperglide-backup-2026-12-27-restart`; `-Previous` wraca teraz do e52009f), czeka na powtórkę punktu 9.
 - Zauważone w dzienniku, niezmienione: zamknięcie karty bez zapisu pyta dwa razy (pytanie modelu, a dwa kroki później pytanie programu).
 - Potem: raport rano oraz cofnięcie wersji (`-Previous`) i powrót, za osobną zgodą.
