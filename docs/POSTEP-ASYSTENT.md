@@ -27,7 +27,7 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 | 3 | a | 7 Procedury | Procedures | gotowe | 709b533 |
 | 3 | c | 11 Zadania w tle | Background | gotowe | 0a7de26 |
 | 3 | b | 9 Cele i projekty | Goals | gotowe | 0ebf384 |
-| 4 | a | 13 Własne ulepszenia | Improvements | w toku na etap/a | |
+| 4 | a | 13 Własne ulepszenia | Improvements | przegląd | 50093b9 na etap/a |
 
 ## Jak wznowić
 1. `git status`, `git log --oneline -15`, `git worktree list`; niedokończona praca jest na gałęziach `etap/*`.
@@ -39,7 +39,7 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 ## Znalezione po drodze, do zrobienia przez agenta głównego
 - `AssistantTool.Question` jest synchroniczne: `care.end` i `care.recycle` mogą wstrzymać interfejs do 3 s przed pytaniem.
 - Części asystenta łączy ze sobą tylko `src/Hyperglide.Assistant/FeatureLinks.cs` (agent główny), np. raport poranny bierze stan komputera z etapu 3.
-- Przegląd całości (wszystkie części razem: „tak”, „cofnij”, kolejność, długość instrukcji) w toku na etap/c; nie zmienia folderu Improvements.
+- Przegląd całości: gotowe (7be09c4). Etap 13 wymaga podłączenia z `artifacts/agents/improvements-wiring.patch`; robi to recenzent na etap/a.
 
 ## Kroki użytkownika
 - Kalendarz (etap 8): w tym samym projekcie Google Cloud co poczta włączyć Google Calendar API, dodać zakres `calendar.events` (albo `calendar.events.readonly`), w trybie „Testing” dodać konto jako testera, potem połączyć w Ustawienia › Asystent › Narzędzia.
