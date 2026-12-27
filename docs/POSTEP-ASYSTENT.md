@@ -44,3 +44,8 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 ## Kroki użytkownika
 - Kalendarz (etap 8): w tym samym projekcie Google Cloud co poczta włączyć Google Calendar API, dodać zakres `calendar.events` (albo `calendar.events.readonly`), w trybie „Testing” dodać konto jako testera, potem połączyć w Ustawienia › Asystent › Narzędzia.
 - Szukanie (etap 10): opcjonalny klucz Brave albo własny adres SearXNG na karcie; bez nich głównie Wikipedia.
+
+## Zostało (za zgodą użytkownika)
+- Wszystkie etapy są połączone; zadania testowe na prawdziwym AI: 22 z 22 (2026-12-27).
+- Instalacja: najpierw kopia danych, potem `packaging/install-administrator-windows.ps1`.
+- Próba na żywo: zatrzymanie i wznowienie głosem i z telefonu, pamięć, każdy etap, „tak” po wyniku z tła, pierwsze minuty rana, krok wysyłający coś w zadaniu zaczętym przez Jarvisa, cofnięcie wersji (`-Previous`).
