@@ -1,4 +1,5 @@
 using Hyperglide.Assistant.Care;
+using Hyperglide.Assistant.Goals;
 using Hyperglide.Assistant.Initiative;
 using Hyperglide.Assistant.Tools;
 namespace Hyperglide.Assistant;
@@ -17,6 +18,8 @@ public static class FeatureLinks
             return CareText.Summary(report, L10n.Language) is { Length: > 0 } text
                 ? new(L10n.Tr("initiative.report.pc"), text, report.Findings.Count switch { 0 => "Your computer is in good order.", 1 => "One thing on your computer needs a look.", var n => $"{n} things on your computer need a look." }) : null;
         });
+        var goals = all.Get<GoalsFeature>();
+        initiative.AddReportPart("goals", _ => Task.FromResult(goals.ForReport()));
         var tools = all.Get<ToolsFeature>();
         initiative.AddReportPart("calendar", async cancel =>
         {

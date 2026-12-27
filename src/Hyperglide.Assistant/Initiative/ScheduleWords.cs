@@ -24,6 +24,8 @@ internal static partial class ScheduleWords
     [GeneratedRegex(@"\G(?:(?<o>o)|ze|zeby|aby|by|iz|to|that|about|of)\s+", Plain)] private static partial Regex Joins();
     /// <summary>A question about something that was: "przypomnij mi, o czym mówiliśmy".</summary>
     [GeneratedRegex(@"^(?:(?:co|czym|kim|kto|kogo|komu|jak|jaki\w*|gdzie|kiedy|czy|czemu|dlaczego|ile|ktor\w*|czego|what|how|who|whom|whose|where|when|why|which|whether|if)(?!\p{L})|to\s+co\b|tym\s*,?\s*(?:co|jak|ze)\b)|\b(?:wczoraj\w*|przedwczoraj|temu|yesterday|ago)\b", Plain)] private static partial Regex Asks();
+    /// <summary>"O tym", and nothing says what: whoever has just been talking of it knows.</summary>
+    [GeneratedRegex(@"^(?:tym|nim|niej|nich|to|it|this|that|them)(?:\s+(?:na|for))?\s*$", Plain)] private static partial Regex Bare();
     [GeneratedRegex(@"[.!?;]\s+\S|[\r\n]")] private static partial Regex Sentences();
     /// <summary>A call is the phone's to plan.</summary>
     [GeneratedRegex(@"\b(?:za|prze|od)dzwon\b|\bzadzwonisz\b|\b(?:call|ring|phone)\s+me\b|\bgive\s+me\s+a\s+(?:call|ring)\b", Plain)] private static partial Regex Calls();
@@ -126,7 +128,7 @@ internal static partial class ScheduleWords
         var joined = Joins().Match(flat, start);
         if (!joined.Success && !mayBeBare) return null;
         int at = start + (joined.Success ? joined.Length : 0);
-        if (at >= end || Asks().IsMatch(flat[at..end]) || More().IsMatch(flat[at..end])) return null;
+        if (at >= end || Bare().IsMatch(flat[at..end]) || Asks().IsMatch(flat[at..end]) || More().IsMatch(flat[at..end])) return null;
         return (text[(joined.Groups["o"].Success ? start : at)..end], at);
     }
 

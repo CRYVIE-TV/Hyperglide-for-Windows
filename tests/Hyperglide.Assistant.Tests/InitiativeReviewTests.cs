@@ -98,4 +98,8 @@ public sealed class InitiativeReviewTests : IDisposable
         Assert.Equal(3, Host.Asked.Count); Assert.Empty(Host.Started);
         Assert.DoesNotContain(Host.Told.Skip(told), t => t.Aloud?.Contains("done") == true);
     }
+    [Theory, InlineData("przypomnij mi o tym jutro o 9"), InlineData("przypomnij mi jutro o 9 o tym"), InlineData("przypomnij mi o tym jutro"), InlineData("jutro o 9 przypomnij mi o tym"), InlineData("jutro o 9 przypomnij mi to"), InlineData("remind me about it tomorrow at 9"), InlineData("remind me of that in an hour"), InlineData("remind me tomorrow at 9 about this"), InlineData("set a reminder about it for tomorrow at 9")]
+    public void AReminderOfItSaysNothingOfWhat(string said) => Assert.Null(ScheduleWords.Of(said, InitiativeRig.At(3, 4, 10), InitiativeRig.Warsaw));
+    [Theory, InlineData("przypomnij mi o tym spotkaniu jutro o 9", "o tym spotkaniu"), InlineData("przypomnij mi jutro o 9 o tym, żeby kupić mleko", "o tym, żeby kupić mleko"), InlineData("przypomnij mi jutro o 9 o nim i o Ani", "o nim i o Ani"), InlineData("remind me about that parcel tomorrow at 9", "that parcel"), InlineData("remind me tomorrow at 9 about it and the rent", "it and the rent"), InlineData("przypomnij mi jutro o 9 o Tymku", "o Tymku"), InlineData("remind me about IT tomorrow at 9", null)]
+    public void WhatHasMoreWordsIsStillAReminder(string said, string? text) => Assert.Equal(text, (ScheduleWords.Of(said, InitiativeRig.At(3, 4, 10), InitiativeRig.Warsaw) as ScheduleWish.Add)?.Text);
 }

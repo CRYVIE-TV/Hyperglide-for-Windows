@@ -7,7 +7,8 @@ public sealed class InitiativeFeature : AssistantFeature
     private static readonly TimeSpan UndoFor = TimeSpan.FromMinutes(5), ListedFor = TimeSpan.FromMinutes(10);
     private readonly Func<TimeZoneInfo> zone;
     private readonly FeatureStore<InitiativeSettings> store;
-    private readonly Turns turns;
+    /// <summary>One turn for all that speaks unasked: Goals takes it from here.</summary>
+    internal readonly Turns turns;
     private readonly UnaskedNotes notes;
     private DateTimeOffset zoneRead;
     private (Action Back, DateTimeOffset At, bool IsNewest)? undo;
