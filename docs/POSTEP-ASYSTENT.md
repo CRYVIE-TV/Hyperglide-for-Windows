@@ -24,7 +24,7 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 | 2 | a | 6 Sprawdzanie siebie (+ Core/AgentController*) | Checks | gotowe | afc1e90 (3fe596e) |
 | 2 | b | 8 Narzędzia (+ Hyperglide.Mail dla kalendarza) | Tools | gotowe | 848b4f9 |
 | 2 | c | 10 Szukanie informacji ze źródłami | Research | gotowe | b918433 |
-| 3 | a | 7 Procedury | Procedures | w toku na etap/a | |
+| 3 | a | 7 Procedury | Procedures | przegląd | 7c4bd09 na etap/a |
 | 3 | c | 11 Zadania w tle | Background | w toku na etap/c | |
 | 3 | b | 9 Cele i projekty | Goals | w toku na etap/b | |
 | 4 | a | 13 Własne ulepszenia | Improvements | czeka | |
@@ -39,6 +39,7 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 ## Znalezione po drodze, do zrobienia przez agenta głównego
 - `AssistantTool.Question` jest synchroniczne: `care.end` i `care.recycle` mogą wstrzymać interfejs do 3 s przed pytaniem.
 - Części asystenta łączy ze sobą tylko `src/Hyperglide.Assistant/FeatureLinks.cs` (agent główny), np. raport poranny bierze stan komputera z etapu 3.
+- Etap 7, przy łączeniu: w `WireFeatures` przed `FeatureLinks.Connect` ustawić `ProceduresFeature.IsCommand = words => LocalCommand.Recognize(words) is not null`; w `Core/InstantCommands.cs` do `BlockedOpenWords` dodać "procedure".
 
 ## Kroki użytkownika
 - Kalendarz (etap 8): w tym samym projekcie Google Cloud co poczta włączyć Google Calendar API, dodać zakres `calendar.events` (albo `calendar.events.readonly`), w trybie „Testing” dodać konto jako testera, potem połączyć w Ustawienia › Asystent › Narzędzia.
