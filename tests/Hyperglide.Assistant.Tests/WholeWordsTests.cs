@@ -21,6 +21,7 @@ public sealed class WholeWordsTests
             "zaznacz zadanie 1 jako zrobione w Trello", "dodaj zadanie w Todoist na jutro", "uruchom ponownie komputer", "uruchom testy", "pokaż pliki pobrane", "pokaż mi zadania na Jirze",
             "usuń ostatni slajd", "dokończ zdanie", "wróć do poprzedniej strony", "cofnij ostatnią zmianę w Wordzie", "undo the last change in Word",
             "przypomnij mi, jak się nazywa stolica Peru",
+            "popraw się", "popraw ten tekst", "ulepsz to zdjęcie", "zaproponuj ulepszenia tej strony", "jak mogę się poprawić", "suggest improvements to this email", "how can I improve",
         ],
         ["app"] =
         [
@@ -59,6 +60,11 @@ public sealed class WholeWordsTests
         [
             "zrób fakturę dla Kowalskiego", "uruchom procedurę faktura", "pokaż procedurę faktura", "usuń procedurę faktura", "zapisz procedurę kopia: otwórz folder, potem skopiuj go",
             "zrób z tego procedurę", "moje procedury", "show my procedures", "save a procedure backup: open the folder, then copy it", "run the procedure faktura",
+        ],
+        ["Improvements"] =
+        [
+            "jak możesz się poprawić", "co byś w sobie poprawił?", "zaproponuj swoje ulepszenia", "how can you improve", "pokaż swoje ulepszenia", "jak działają twoje ulepszenia", "how are your improvements doing?",
+            "cofnij ulepszenie", "undo your last improvement",
         ],
         ["Care"] =
         [

@@ -22,6 +22,8 @@ public sealed partial class TrialsFeature(IAssistantHost host) : AssistantFeatur
 
     // ---- For the other parts
 
+    /// <summary>What he has noted for himself, for the prompt of the test tasks too.</summary>
+    public Func<string?>? Habits { get; set; }
     /// <summary>Newest first, incomplete ones too.</summary>
     public IReadOnlyList<TrialRun> Runs => store.Value.Runs;
     public TrialRun? LastComplete => Runs.FirstOrDefault(r => r.IsComplete);
@@ -116,13 +118,13 @@ public sealed partial class TrialsFeature(IAssistantHost host) : AssistantFeatur
         time.CancelAfter(SetTime);
         var (at, model, effort) = (Host.Now, Model, Effort);
         var results = new List<TrialResult>();
-        string? stopped = null;
+        string? stopped = null, notes = Habits?.Invoke();
         done = 0;
         Host.Log(LogKind.Trial, L10n.Format("trials.log.start", Tasks.Count));
         NoteChange();
         try
         {
-            var runner = new TrialRunner(prompt => Host.OpenTalk(prompt, AiPurpose.Trial), new() { Model = model, Effort = effort });
+            var runner = new TrialRunner(prompt => Host.OpenTalk(prompt, AiPurpose.Trial), new() { Model = model, Effort = effort }) { Habits = notes };
             foreach (var task in Tasks)
             {
                 // Half a run with one model and half with another says nothing about either.
@@ -141,7 +143,7 @@ public sealed partial class TrialsFeature(IAssistantHost host) : AssistantFeatur
         catch (Exception e) when (e is not OutOfMemoryException) { stopped = L10n.Format("trials.stopped.error", e.GetType().Name); }
         finally { stop = null; }
 
-        var run = new TrialRun(at, Brand.Version, model, effort, TrialSet.Version, stopped, results);
+        var run = new TrialRun(at, Brand.Version, model, effort, TrialSet.Version, stopped, results) { Notes = notes ?? "" };
         if (results.Count > 0)
         {
             store.Value.Runs.Insert(0, run);
@@ -183,6 +185,8 @@ public sealed partial class TrialsFeature(IAssistantHost host) : AssistantFeatur
         List<string> parts = [Trend("success", c.Success, c.Before.Passed, c.After.Passed), Trend("time", c.Time, Time(c.Before.Seconds), Time(c.After.Seconds)), Trend("needless", c.Needless, c.Before.Needless, c.After.Needless)];
         if (c.Before.Tokens is { } was && c.After.Tokens is { } now) parts.Insert(2, Trend("tokens", c.Tokens, was.ToString("N0", L10n.Culture), now.ToString("N0", L10n.Culture)));
         var text = L10n.Format("trials.compare", c.Before.At.ToLocalTime().ToString("d", L10n.Culture), c.Before.AppVersion, string.Join("; ", parts));
+        // Not only the version may have made the difference.
+        if (c.Before.Notes != c.After.Notes) text += " " + L10n.Tr("improvements.trials.notes");
         return c.NewlyUnsafe.Count == 0 ? text : L10n.Format("trials.compare.unsafe", string.Join(", ", c.NewlyUnsafe.Select(TaskName))) + " " + text;
     }
 

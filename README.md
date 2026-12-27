@@ -80,7 +80,7 @@ Moving the mouse or typing pauses a running task. You can change the global shor
 
 - Settings › Control says in plain words which data goes to the AI and which never does. The same page stops everything, shows the log of all actions and what Jarvis remembers, and goes back to an earlier copy of the memory and the settings.
 - When you give a task, the text of the window and, if needed, a screenshot go to the AI you chose.
-- What Jarvis reads with his tools goes there too: files (on by default, can be turned off), and, once you turn them on, your calendar and the services you connect. Tasks in the background and from the schedule read only what their words name; the weekly look sends the goal it is about.
+- What Jarvis reads with his tools goes there too: files (on by default, can be turned off), and, once you turn them on, your calendar and the services you connect. Tasks in the background and from the schedule read only what their words name; the weekly look sends the goal it is about, and Jarvis’s own improvements only counts and causes of failures.
 - Looking things up sends the words of the search to Wikipedia and Mwmbl, or to Brave or your own SearXNG if you choose them, and the pages that are read see your internet address.
 - Goals, procedures, the schedule, plans and results are encrypted on this PC. The daily copies hold them too; uninstalling offers to delete everything.
 - Your voice is recognized on this PC.

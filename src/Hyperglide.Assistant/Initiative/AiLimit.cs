@@ -18,6 +18,8 @@ internal sealed class AiLimitData
     /// <summary>What the user allowed on top, only for that day.</summary>
     public int Extra { get; set; }
     public DateOnly ExtraOn { get; set; }
+    /// <summary>At what percentage of the limit the first note comes.</summary>
+    public int WarnAt { get; set; } = 80;
     public Dictionary<DateOnly, AiDay> Days { get; set; } = [];
     /// <summary>The highest share already told on that day, and of which limit.</summary>
     public int Told { get; set; }
@@ -86,20 +88,23 @@ internal sealed class AiLimit(IAssistantHost host, Func<TimeZoneInfo> zone, Turn
     }
     private void Put(string what) { isUnsaved = true; Save(); host.Log(LogKind.Limit, what); }
 
+    /// <summary>In percent. It only moves the note, never the limit.</summary>
+    public int WarnAt { get => store.Value.WarnAt; set { store.Value.WarnAt = Math.Clamp(value, 50, 95); isUnsaved = true; Save(); } }
+
     /// <summary>One note near the limit and one at it.</summary>
     public void Tick()
     {
         Save();
         int allowed = Allowed, used = Used.Total;
         if (allowed == 0 || !turns.IsFree) return;
-        int share = used >= allowed ? 100 : used >= allowed * 0.8 ? 80 : 0;
+        int near = WarnAt, share = used >= allowed ? 100 : used >= allowed * near / 100.0 ? near : 0;
         var data = store.Value;
         if (share <= (data.ToldOn == Today && data.ToldOf == allowed ? data.Told : 0)) return;
         (data.Told, data.ToldOf, data.ToldOn, isUnsaved) = (share, allowed, Today, true);
         Save();
         host.Log(LogKind.Limit, L10n.Format("initiative.limit.use", used, allowed));
         if (share == 100) turns.Tell(L10n.Format("initiative.limit.reached", used, allowed), "Today's limit for the AI is used up, sir. I will finish what is running, and start nothing new.");
-        else turns.Tell(L10n.Format("initiative.limit.near", used, allowed), "Eighty percent of today's limit for the AI is used, sir.");
+        else turns.Tell(L10n.Format("initiative.limit.near", used, allowed), $"{(near == 80 ? "Eighty" : near)} percent of today's limit for the AI is used, sir.");
     }
 
     /// <summary>"120 z 300 odpowiedzi…", for the card and the user's question.</summary>

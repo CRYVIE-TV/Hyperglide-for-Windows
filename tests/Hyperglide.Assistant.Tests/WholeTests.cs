@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Hyperglide.Assistant.Background;
 using Hyperglide.Assistant.Care;
 using Hyperglide.Assistant.Goals;
+using Hyperglide.Assistant.Improvements;
 using Hyperglide.Assistant.Initiative;
 using Hyperglide.Assistant.LongTasks;
 using Hyperglide.Assistant.Procedures;
@@ -52,6 +53,46 @@ public sealed class WholeTests(Xunit.Abstractions.ITestOutputHelper output)
         rig.Say("dokończ zadanie");
         Assert.Equal("", rig.Say("tak"));
         Assert.Empty(rig.Host.Started);
+    }
+    [Theory, InlineData("goal"), InlineData("bar"), InlineData("told"), InlineData("task"), InlineData("procedure"), InlineData("reminder")]
+    public void AYesReachesHisImprovementOnlyWhileItsQuestionIsTheNewest(string between)
+    {
+        using var rig = new WholeRig();
+        rig.HasProcedure(); rig.HasGoal();
+        var it = rig.Of<ImprovementsFeature>();
+        rig.ImprovementAsks();
+        switch (between)
+        {
+            case "goal": rig.GoalAsks(); break;
+            case "bar": _ = rig.Host.ConfirmAsync("Usunąć plik?"); break;
+            case "told": rig.Host.Tell("Coś innego", null, false); break;
+            case "task": rig.Host.Features!.TaskBegan("otwórz Excela"); rig.End(); break;
+            case "procedure": rig.Say("uruchom procedurę faktura"); break; // Asks for the client.
+            case "reminder": rig.Say("przypomnij mi za 20 minut o praniu"); break;
+        }
+        Assert.NotEqual("Improvements", rig.Say("tak"));
+        Assert.Null(it.Habits); Assert.NotNull(it.Open);
+        rig.ImprovementAsks();
+        Assert.Equal("Improvements", rig.Say("tak")); Assert.NotNull(it.Habits);
+    }
+    [Fact] public void HisQuestionEndsTheOneOfBefore()
+    {
+        using var rig = new WholeRig();
+        rig.GoalAsks(); rig.ImprovementAsks();
+        Assert.Equal("Improvements", rig.Say("tak"));
+        Assert.Empty(rig.Host.Started);
+    }
+    [Fact] public void ALoneUndoOfHisImprovementIsForTheNewestChangeToo()
+    {
+        using var rig = new WholeRig();
+        var it = rig.Of<ImprovementsFeature>();
+        rig.Say("przypomnij mi jutro o 10 o praniu");
+        rig.ImprovementAsks(); rig.Say("tak");
+        Assert.Equal("Improvements", rig.Say("cofnij")); Assert.Null(it.Habits); Assert.Single(rig.Of<InitiativeFeature>().Schedule.Entries);
+        Assert.Equal("", rig.Say("cofnij"));
+        rig.ImprovementAsks(OutcomeCause.NotSeen); rig.Say("tak");
+        rig.Say("przypomnij mi jutro o 11 o obiedzie");
+        Assert.Equal("Initiative", rig.Say("cofnij")); Assert.NotNull(it.Habits);
     }
     [Fact] public void ATaskOrABarsQuestionEndsAnOpenQuestionToo()
     {

@@ -41,7 +41,8 @@ public sealed class InitiativeFeature : AssistantFeature
     internal MailWatch Mail { get; }
     internal MorningReport Report { get; }
     internal InitiativeSettings Settings => store.Value;
-    private void SaveSettings() { store.Save(); NoteChange(); }
+    internal int NotesToday => notes.ToldToday;
+    internal void SaveSettings() { store.Save(); NoteChange(); }
 
     // ---- For the other parts of the assistant
 

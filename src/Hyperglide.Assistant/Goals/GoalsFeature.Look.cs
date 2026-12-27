@@ -19,7 +19,7 @@ public sealed partial class GoalsFeature
     /// <summary>The question that still stands.</summary>
     private GoalProposal? Open => Data.Open is { } p && ById(p.Goal) is { State: GoalState.Active } ? p : null;
 
-    private void SetLooks(bool on) { (Data.Looks, Data.SetAt) = (on, Host.Now); Save(); }
+    internal void SetLooks(bool on) { (Data.Looks, Data.SetAt) = (on, Host.Now); Save(); }
     private void SetPlan(DayOfWeek day, TimeOnly at) { (Data.Day, Data.At, Data.Looks, Data.SetAt) = (day, at, true, Host.Now); Save(); }
 
     public override void Tick()

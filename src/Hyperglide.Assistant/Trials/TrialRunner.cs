@@ -64,6 +64,8 @@ internal sealed class TrialSession(Func<IAiTalk> open, int most, CancellationTok
 internal sealed class TrialRunner(Func<string, IAiTalk> open, AgentSettings model)
 {
     public TimeSpan TaskTime { get; init; } = TimeSpan.FromMinutes(3);
+    /// <summary>His notes for himself: a run is to show whether they help. Null: he has none.</summary>
+    public string? Habits { get; init; }
     /// <summary>His manner, whatever the user has set, and without their own instructions: two runs differ in nothing but him.</summary>
     internal static string Prompt { get; } = SystemPrompt.Build("", true, false, SimPc.Prompt(string.Join('\n', new SimPc().OwnTools.Select(t => t.Usage))));
 
@@ -76,7 +78,7 @@ internal sealed class TrialRunner(Func<string, IAiTalk> open, AgentSettings mode
         var check = task.Make(pc);
         using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         time.CancelAfter(TaskTime);
-        using var session = new TrialSession(() => open(Prompt), task.MostAnswers, time.Token);
+        using var session = new TrialSession(() => open(Habits is null ? Prompt : Prompt + "\n\n" + Habits), task.MostAnswers, time.Token);
         var hands = new SimHands(pc, () => cancel.IsCancellationRequested);
         var ui = new Ui(pc, hands);
         // No screenshots: there is nothing here to take one of.

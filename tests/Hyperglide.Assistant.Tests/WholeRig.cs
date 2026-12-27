@@ -27,7 +27,7 @@ internal sealed class WholeRig : IDisposable
         [
             new CareFeature(h, Pc) { SampleTime = TimeSpan.Zero }, new InitiativeFeature(h, InitiativeRig.Warsaw), new LongTasksFeature(h), new ChecksFeature(h), new ProceduresFeature(h),
             new ToolsFeature(h, new FileDesk(new PcCare(), new CarePlaces(Host.Folder, [], [Host.Folder])) { AsksWindows = false }, new ConnectionCaller(Service)) { Calendar = Calendar, Zone = InitiativeRig.Warsaw },
-            new ResearchFeature(h, Web, new FakeWeb(), TimeSpan.Zero), new BackgroundFeature(h), new GoalsFeature(h, InitiativeRig.Warsaw), new TrialsFeature(h), new ImprovementsFeature(h),
+            new ResearchFeature(h, Web, new FakeWeb(), TimeSpan.Zero), new BackgroundFeature(h), new GoalsFeature(h, InitiativeRig.Warsaw), new TrialsFeature(h), new ImprovementsFeature(h, InitiativeRig.Warsaw),
         ]);
         FeatureLinks.Connect(Host.Features);
         Of<InitiativeFeature>().Settings.IsReportOn = withReport;
@@ -47,7 +47,7 @@ internal sealed class WholeRig : IDisposable
     }
     public void Wait()
     {
-        foreach (var t in new[] { Of<GoalsFeature>().Looking, Of<GoalsFeature>().Removing, Of<ProceduresFeature>().Working, Of<LongTasksFeature>().Offering, Of<BackgroundFeature>().Accepting, Of<InitiativeFeature>().Schedule.Running, Of<InitiativeFeature>().Report.Running, Of<CareFeature>().Running, Of<ResearchFeature>().Running })
+        foreach (var t in new[] { Of<GoalsFeature>().Looking, Of<GoalsFeature>().Removing, Of<ProceduresFeature>().Working, Of<LongTasksFeature>().Offering, Of<BackgroundFeature>().Accepting, Of<InitiativeFeature>().Schedule.Running, Of<InitiativeFeature>().Report.Running, Of<CareFeature>().Running, Of<ResearchFeature>().Running, Of<ImprovementsFeature>().Looking, Of<ImprovementsFeature>().Accepting })
             t.Wait(5000);
     }
     public void Tick() { Host.Features!.Tick(); Wait(); }
@@ -99,11 +99,19 @@ internal sealed class WholeRig : IDisposable
         Host.Store<BackgroundData>("background").Also(s => { s.Value.Results.Add(r); s.Value.Untold.Add(r.Id); s.Save(); });
         return r;
     }
+    /// <summary>He has just asked whether to change something about himself.</summary>
+    public void ImprovementAsks(OutcomeCause cause = OutcomeCause.StepFailed)
+    {
+        for (int i = 0; i < 12; i++) Host.Features!.TaskChecked(new(i < 6 ? OutcomeKind.Done : OutcomeKind.Unsure, i < 6 ? OutcomeCause.None : cause) { Work = TaskWork.Screen });
+        Assert.Equal("Improvements", Say("jak możesz się poprawić"));
+        Assert.NotNull(Of<ImprovementsFeature>().Open);
+    }
     public void HasEverything()
     {
         HasProposal();
         Restart();
         HasGoal(); HasProcedure(); HasLongTask();
+        ImprovementAsks(); Assert.Equal("Improvements", Say("tak"));
         Assert.Equal("Initiative", Say("przypomnij mi jutro o 9 o śmieciach"));
         Ticks(60);
     }

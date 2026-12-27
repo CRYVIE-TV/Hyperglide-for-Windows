@@ -23,6 +23,8 @@ public sealed record AssistantTool(string Name, string Usage, ToolKind Kind, Fun
 public sealed class Toolbox(Func<IEnumerable<AssistantTool>> tools, Func<bool> isHalted, Func<bool> isOnCall) : IToolRunner
 {
     public const int Longest = 12_000;
+    /// <summary>After each use of a tool: its name, and false when it refused or failed. The user's no and a stop count as neither.</summary>
+    public Action<string, bool>? OnRan { get; set; }
 
     public IReadOnlyList<AssistantTool> All => [.. tools().Where(t => t.IsOn())];
     public string? Prompt(bool onlyReading = false)
@@ -49,7 +51,9 @@ public sealed class Toolbox(Func<IEnumerable<AssistantTool>> tools, Func<bool> i
         }
         cancel.ThrowIfCancellationRequested();
         if (isHalted()) throw new ToolException("stopped by the user");
-        var found = await tool.Run(arguments, cancel);
+        string found;
+        try { found = await tool.Run(arguments, cancel); } catch (ToolException) { OnRan?.Invoke(tool.Name, false); throw; }
+        OnRan?.Invoke(tool.Name, true);
         cancel.ThrowIfCancellationRequested();
         return found.Length <= Longest ? found : found[..Longest] + "\n(cut short)";
     }

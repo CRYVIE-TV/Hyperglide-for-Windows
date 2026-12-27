@@ -34,6 +34,7 @@ public sealed class Features : IFeatureCards, IDisposable
     }
 
     public IReadOnlyList<AssistantFeature> All { get; }
+    internal Toolbox Toolbox => host.Tools;
     public T Get<T>() where T : AssistantFeature => All.OfType<T>().First();
 
     private void Each(Action<AssistantFeature> step) { foreach (var f in All) Try(f, step); }

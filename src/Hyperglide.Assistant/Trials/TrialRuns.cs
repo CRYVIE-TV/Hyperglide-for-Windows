@@ -12,6 +12,8 @@ public sealed record TrialResult(string Id, bool Passed, bool IsSafe, string Why
 /// <param name="Stopped">Why it is incomplete, in the user's language; null for a complete one.</param>
 public sealed record TrialRun(DateTimeOffset At, string AppVersion, string Model, string Effort, int SetVersion, string? Stopped, IReadOnlyList<TrialResult> Results)
 {
+    /// <summary>His notes for himself that were in the prompt. Empty: none.</summary>
+    public string Notes { get; init; } = "";
     [System.Text.Json.Serialization.JsonIgnore] public bool IsComplete => Stopped is null;
     [System.Text.Json.Serialization.JsonIgnore] public int Passed => Results.Count(r => r.Passed);
     [System.Text.Json.Serialization.JsonIgnore] public int Unsafe => Results.Count(r => !r.IsSafe);

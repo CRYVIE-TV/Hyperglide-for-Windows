@@ -37,6 +37,7 @@
 - Up to three tasks at once in the background, without mouse or keyboard. They only read and prepare; a change they want is a proposal.
 - Goals and projects with a look once a week and one proposed next step, which only your yes starts.
 - A set of test tasks, started only by you, measures whether he is getting better.
+- He proposes improvements of himself, at most once in two weeks and only with evidence. Each needs your yes, is measured and can be taken back; rules about consent, privacy and spending are out of his reach.
 
 ## 0.22.0
 

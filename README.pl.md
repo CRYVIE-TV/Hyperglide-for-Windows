@@ -74,7 +74,7 @@ Ruch myszą lub pisanie wstrzymuje zadanie. Skróty globalne zmienisz w ustawien
 ## Prywatność
 
 - Gdy zlecasz zadanie, tekst okna i ewentualny zrzut ekranu trafiają do wybranego AI.
-- Trafia tam też to, co Jarvis przeczyta narzędziami: pliki (domyślnie włączone, można wyłączyć), a gdy je włączysz, także kalendarz i połączone usługi. Zadania w tle i z harmonogramu czytają tylko to, o czym mówią ich słowa, a cotygodniowy przegląd wysyła cel, którego dotyczy.
+- Trafia tam też to, co Jarvis przeczyta narzędziami: pliki (domyślnie włączone, można wyłączyć), a gdy je włączysz, także kalendarz i połączone usługi. Zadania w tle i z harmonogramu czytają tylko to, o czym mówią ich słowa, a cotygodniowy przegląd wysyła cel, którego dotyczy. Przy własnych ulepszeniach Jarvisa AI dostaje tylko liczby i przyczyny niepowodzeń.
 - Szukanie w internecie wysyła słowa zapytania do Wikipedii i Mwmbl albo do Brave lub własnego SearXNG, jeśli je wybierzesz, a czytane strony widzą Twój adres internetowy.
 - Cele, procedury, harmonogram, plany i wyniki są zaszyfrowane na tym komputerze. Są też w codziennych kopiach, a przy odinstalowaniu można usunąć wszystko.
 - Głos jest rozpoznawany na tym komputerze.

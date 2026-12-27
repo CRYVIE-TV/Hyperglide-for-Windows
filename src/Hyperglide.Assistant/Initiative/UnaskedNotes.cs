@@ -33,6 +33,8 @@ internal sealed class UnaskedNotes(IAssistantHost host, Func<TimeZoneInfo> zone,
     public IReadOnlyList<UnaskedNote> Waiting => store.Value.Notes;
     public IReadOnlyList<UnaskedNote> OfNight => [.. store.Value.Night.Where(n => host.Now - n.At < TimeSpan.FromHours(24))];
 
+    public int ToldToday => store.Value.Day == Clock.Day(host.Now, zone()) ? store.Value.Told : 0;
+
     public void Add(string key, string shown, string aloud, string phoneTitle, bool isUrgent)
     {
         var all = store.Value.Notes;

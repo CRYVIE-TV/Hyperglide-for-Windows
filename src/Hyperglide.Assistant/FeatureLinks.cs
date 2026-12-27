@@ -1,8 +1,10 @@
 using Hyperglide.Assistant.Background;
 using Hyperglide.Assistant.Care;
 using Hyperglide.Assistant.Goals;
+using Hyperglide.Assistant.Improvements;
 using Hyperglide.Assistant.Initiative;
 using Hyperglide.Assistant.Tools;
+using Hyperglide.Assistant.Trials;
 namespace Hyperglide.Assistant;
 
 /// <summary>What the parts give each other. Here, so that none of them has to know the others.</summary>
@@ -33,5 +35,18 @@ public static class FeatureLinks
             catch (ToolException e) { return new(L10n.Tr("tools.calendar.report"), e.Message, "I could not read your calendar."); }
             return new(L10n.Tr("tools.calendar.report"), day.Count == 0 ? L10n.Tr("tools.calendar.free") : tools.DayText(day), day.Count switch { 0 => "Your calendar is free today.", 1 => "You have one event today.", var n => $"You have {n} events today." });
         });
+        if (all.All.OfType<ImprovementsFeature>().FirstOrDefault() is not { } improvements) return;
+        var s = initiative.Settings;
+        // All he may ever propose to change; ImprovementSettings says to what.
+        improvements.Dials = new Dictionary<ImprovementSetting, ImprovementDial>
+        {
+            [ImprovementSetting.NotesADay] = new(() => s.NotesADay, n => { s.NotesADay = n; initiative.SaveSettings(); }),
+            [ImprovementSetting.ReportAt] = new(() => s.ReportAt.Hour * 60 + s.ReportAt.Minute, n => { s.ReportAt = new(n / 60, n % 60); initiative.SaveSettings(); }, () => s.IsReportOn),
+            [ImprovementSetting.GoalLooks] = new(() => goals.Data.Looks ? 1 : 0, n => goals.SetLooks(n == 1), () => goals.Data.IsOn),
+            [ImprovementSetting.LimitWarning] = new(() => initiative.Limit.WarnAt, n => initiative.Limit.WarnAt = n, () => initiative.Limit.Limit > 0),
+        };
+        improvements.NotesToday = () => initiative.NotesToday;
+        all.Get<TrialsFeature>().Habits = () => improvements.Habits;
+        all.Toolbox.OnRan = improvements.ToolRan;
     }
 }
