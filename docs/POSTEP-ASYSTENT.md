@@ -25,7 +25,7 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 | 2 | b | 8 Narzędzia (+ Hyperglide.Mail dla kalendarza) | Tools | gotowe | 848b4f9 |
 | 2 | c | 10 Szukanie informacji ze źródłami | Research | gotowe | b918433 |
 | 3 | a | 7 Procedury | Procedures | przegląd | 7c4bd09 na etap/a |
-| 3 | c | 11 Zadania w tle | Background | w toku na etap/c | |
+| 3 | c | 11 Zadania w tle | Background | przegląd | b0de093 na etap/c |
 | 3 | b | 9 Cele i projekty | Goals | w toku na etap/b | |
 | 4 | a | 13 Własne ulepszenia | Improvements | czeka | |
 
