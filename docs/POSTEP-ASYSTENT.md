@@ -47,5 +47,5 @@ Ten plik wystarcza, żeby wznowić pracę po przerwie. Aktualizuje go tylko agen
 
 ## Zostało (za zgodą użytkownika)
 - Wszystkie etapy są połączone; zadania testowe na prawdziwym AI: 22 z 22 (2026-12-27).
-- Instalacja: najpierw kopia danych, potem `packaging/install-administrator-windows.ps1`.
+- Zainstalowane 2026-12-27 10:34 jako e52009f (kopia danych: `%LOCALAPPDATA%\Hyperglide-backup-2026-12-27-etapy`; `-Previous` wraca do ba10da1).
 - Próba na żywo: zatrzymanie i wznowienie głosem i z telefonu, pamięć, każdy etap, „tak” po wyniku z tła, pierwsze minuty rana, krok wysyłający coś w zadaniu zaczętym przez Jarvisa, cofnięcie wersji (`-Previous`).
