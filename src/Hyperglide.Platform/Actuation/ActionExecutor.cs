@@ -6,7 +6,8 @@ namespace Hyperglide.Platform;
 /// has read the feedback (TakeFeedback) or called CancelAll: the batch was planned on that command.</para>
 /// <para>An approval covers ONE live effect (ConsentSnapshot): operation, app, window and element, recipient, amount, content, warning and other fields. Right before
 /// the effect, also after the glide and before each of several shortcuts, all of it is read again; any change, or anything that can't be verified, stops the action
-/// and drops the queue. A `confirm` the model wrote never stands in for that.</para>
+/// and drops the queue. A `confirm` the model wrote never stands in for that, but for
+/// one case: "Don't save" for a document that the user has just agreed by name to close without saving (DiscardConsent).</para>
 /// <para>Text never goes into a password field, by `type`, `set`, keys or paste, whatever the user approved. Clicking such a field is fine.</para></summary>
 public sealed partial class ActionExecutor : IActionExecuting
 {
@@ -72,6 +73,9 @@ public sealed partial class ActionExecutor : IActionExecuting
     /// <summary>A `confirm` that was left to the next action, which seemed certain to ask by itself. That was judged by the screen the model saw; when the live
     /// screen gives no reason to ask, the action asks this instead, before its effect.</summary>
     private string? owedQuestion;
+    /// <summary>The owed question is the agent loop's own about that very step, not one that the model wrote.</summary>
+    private bool owesGates;
+    private readonly DiscardConsent discards = new();
     /// <summary>The running action has already sent some text.</summary>
     private bool hasSentText;
 
@@ -121,6 +125,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     {
         instantTarget = null;
         owedQuestion = readMail = toolAnswers = null;
+        discards.Clear();
         generation++;
         queue.Clear();
         working = false;
@@ -146,7 +151,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     private string? toolAnswers;
     public string? TakeToolAnswers() => Interlocked.Exchange(ref toolAnswers, null);
     public string? TakeMail() => Interlocked.Exchange(ref readMail, null);
-    public void TaskEnded() => (focusBeforeKey, typedLine, readMail, toolAnswers) = (null, default, null, null);
+    public void TaskEnded() { (focusBeforeKey, typedLine, readMail, toolAnswers) = (null, default, null, null); discards.Clear(); }
 
     // ---- Queue
 
@@ -306,8 +311,8 @@ public sealed partial class ActionExecutor : IActionExecuting
             case AgentAction.Confirm confirm:
                 Announce(action, action.UiActivityDescription(), cancel);
                 // The next action asks by itself, with everything it is about: one question is enough.
-                if (NextActionAsks(queue.FirstOrDefault()?.Action)) owedQuestion = confirm.Question;
-                else await AskAsync(confirm.Question, cancel);
+                if (queue.FirstOrDefault()?.Action is { } next && NextActionAsks(next)) (owedQuestion, owesGates) = (confirm.Question, confirm.Question == RiskGate.Question(next, resolver.LastObservation, null));
+                else { await AskAsync(confirm.Question, cancel); discards.Approved(confirm.Question, access.Uptime); }
                 break;
         }
     }
@@ -367,7 +372,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         }
         if (snapshot.IsUnverifiable) throw Unverifiable;
         unreadTargets = 0;
-        if (!IsOrdered(request, snapshot)) await AskAsync(ConsentGuard.FormatPrompt(snapshot), cancel);
+        if (!IsOrdered(request, snapshot) && !await IsAgreedDiscardAsync(request, snapshot, cancel)) await AskAsync(ConsentGuard.FormatPrompt(snapshot), cancel);
         if (request.Operation != ConsentOperation.Password) owedQuestion = null; // About what goes into a field, not about the step.
         return new(snapshot, request, access.Uptime);
     }
@@ -386,6 +391,11 @@ public sealed partial class ActionExecutor : IActionExecuting
             _ => false,
         };
     }
+
+    /// <summary>Whether the user has just said yes to closing this very document without saving. Verified again before the click like any other approval.</summary>
+    private async Task<bool> IsAgreedDiscardAsync(ConsentRequest request, ConsentSnapshot live, CancellationToken cancel) =>
+        !settings.ConfirmEveryChange && request is { Operation: ConsentOperation.Delete, IsKeyAction: false, Element: { } button } && (owedQuestion is null || owesGates)
+        && discards.Covers(live.Target.ElementLabel, await Now(access.DialogTextAsync(button), cancel), access.Uptime);
 
     /// <summary>Reads until the target can be verified or the time is up. What was read last counts, with every check.</summary>
     private async Task<ConsentRead> ReadAgainAsync(ConsentRequest request, CancellationToken cancel)

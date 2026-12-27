@@ -75,4 +75,40 @@ public sealed class ConfirmMergeTests
         var (rig, asked) = await Go("confirm \"Wysłać zgłoszenie?\"\nclick #9\nclick #13", false);
         Assert.Single(asked); Assert.True(rig.Input.IsUntouched);
     });
+
+    // ---- Closing without saving: the clicks that close the tab lie between the question and the button
+
+    private static void Unsaved(Rig rig, string document)
+    {
+        rig.Resolver.SeenApp = "Notatnik";
+        rig.Resolver.Elements[9] = rig.Resolver.Elements[9] with { Label = "Nie zapisuj" }; rig.Resolver.Native[9] = new object();
+        rig.Access.Identity = new("AXButton", "Nie zapisuj", true);
+        rig.Access.Form = new() { AppName = "Notatnik", AppId = "notepad", ElementLabel = "Nie zapisuj", Amount = null, Warning = $"Notatnik Czy chcesz zapisać zmiany w pliku {document}?" };
+    }
+    private const string Close = "confirm \"Zamknąć kartę „Góry” bez zapisywania?\"\nclick #13\nclick #9";
+    [Fact] public void ClosingANamedDocumentWithoutSavingIsOneQuestion() => Pump.Run(async () =>
+    {
+        var (rig, asked) = await Go(Close, prepare: r => Unsaved(r, "Góry"));
+        Assert.Contains("„Góry”", Assert.Single(asked)); Assert.Equal(2, rig.Input.Clicks.Count);
+    });
+    [Fact] public void AnotherDocumentInTheDialogIsAskedAbout() => Pump.Run(async () =>
+    {
+        var (_, asked) = await Go(Close, prepare: r => Unsaved(r, "Praca magisterska"));
+        Assert.Equal(2, asked.Count);
+    });
+    [Fact] public void WhoeverWantsEveryChangeConfirmedIsAskedEachTime() => Pump.Run(async () =>
+    {
+        var (_, asked) = await Go(Close, prepare: r => { Unsaved(r, "Góry"); r.Settings.ConfirmEveryChange = true; });
+        Assert.Contains(asked, q => q.Contains("Nie zapisuj"));
+    });
+    [Fact] public void ANewQuestionOfTheModelIsNeverDroppedWithoutAWord() => Pump.Run(async () =>
+    {
+        var (_, asked) = await Go("confirm \"Zamknąć kartę „Góry” bez zapisywania?\"\nclick #13\nconfirm \"Usunąć też plik z dysku?\"\nclick #9", prepare: r => Unsaved(r, "Góry"));
+        Assert.True(asked.Count >= 2);
+    });
+    [Fact] public void ANoClosesNothing() => Pump.Run(async () =>
+    {
+        var (rig, asked) = await Go(Close, false, r => Unsaved(r, "Góry"));
+        Assert.Single(asked); Assert.True(rig.Input.IsUntouched);
+    });
 }
