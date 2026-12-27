@@ -124,6 +124,22 @@ public static partial class ActionParser
             case "draw" or "path" or "line" or "scribble" or "sketch" or "polyline": return ParseDraw(c, line);
             case "clear" or "erase" or "cleanup" or "clearall" or "clear-annotations" or "clear_annotations": return Do(new AgentAction.ClearAnnotations());
 
+            case "remember" or "memorize":
+            {
+                if (c.Peek() is not { Quoted: true }) return new ParseResult.Prose(line);
+                var fact = c.Next()!;
+                string? quote = null, replaces = null;
+                bool open = fact.Unterminated;
+                while (c.Next() is { } part)
+                    switch (part.Quoted ? "" : part.Text.ToLowerInvariant().TrimEnd(':', '='))
+                    {
+                        case "from" when c.Next() is { Quoted: true } words: quote = words.Text; open |= words.Unterminated; break;
+                        case "replaces" when c.Next() is { } id: replaces = id.Text; break;
+                        default: return Bad(RememberUsage);
+                    }
+                return open ? Bad(UnterminatedQuoteReason) : fact.Text.Length == 0 || string.IsNullOrEmpty(quote) ? Bad(RememberUsage) : Do(new AgentAction.Remember(fact.Text, quote, replaces));
+            }
+
             case "mail" or "email" or "e-mail": return ParseMail(first, c, line);
 
             case "confirm" or "ask" or "approve" or "askuser" or "ask_user":
@@ -187,6 +203,7 @@ public static partial class ActionParser
         return Do(new AgentAction.Click(target, button, count, mods));
     }
 
+    private const string RememberUsage = "remember needs the fact and the user's exact words: remember \"…\" from \"…\"";
     private const string MailUsage = "mail needs e.g. mail to \"a@b.com\" subject \"…\" text \"…\", mail list \"search\" or mail read 3";
 
     /// <summary>Strict, unlike the rest: a part that isn't understood must not be left out of a message.</summary>

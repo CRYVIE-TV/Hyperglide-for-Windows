@@ -216,6 +216,7 @@ internal sealed partial class Hyperglide
     private void TaskOver(bool failed)
     {
         lastTaskEnd = DateTimeOffset.Now;
+        if (taskStopped) notes.DropOwed(); else KeepOwed();
         if (taskBegan is not null) actions.Write(taskStopped ? LogKind.Stopped : failed || unanswered ? LogKind.TaskFailed : LogKind.Done, "");
         if (taskBegan is null && !promise.IsGiven) return;
         bool isLong = taskBegan is { } b && DateTimeOffset.Now - b >= LongTask, stopped = taskStopped, noAnswer = unanswered;

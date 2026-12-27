@@ -233,6 +233,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
     {
         Model.HistoryExpanded = Model.ShowsEffortDial = false;
         ClearNewThreadNotice();
+        ClearMemoryNote();
         ResolveConfirmation(false, restoreFocus: false);
         // Hiding ends listening and a clip being recorded; a clip already sent brings the bar back with its description.
         if (Model.IsListening || Model.ClipStatus?.IsCapturing == true) Delegate?.PanelCancelledVoice();
@@ -459,6 +460,18 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         StartCollapseTimer();
     }
 
+    /// <summary>What Jarvis has just noted about the user. It stays until the next task, or until the bar goes.</summary>
+    public void ShowMemoryNote(string text, Action undo)
+    {
+        Model.SetMemoryNote(text, undo);
+        if (Model.Phase.IsBusy) return; // Shown when the task has ended.
+        bool wasVisible = IsVisible;
+        Show();
+        if (!wasVisible) Model.AutoShown = true;
+        StartCollapseTimer();
+    }
+    public void ClearMemoryNote() => Model.SetMemoryNote(null);
+
     public void NoteStopRequested() => Model.StopRequested = true;
 
     public void ClearConversation()
@@ -551,6 +564,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
     public void AgentTaskStarted(string instruction)
     {
         ClearNewThreadNotice();
+        ClearMemoryNote();
         if (!Model.Phase.IsBusy) Model.TaskDragged = false;
         Model.HistoryExpanded = Model.ShowsEffortDial = false;
         // A failed instant command retries through the model while the same task is still active.
@@ -606,7 +620,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
             if (Model.IsListening || Model.HistoryExpanded || Model.ShowsEffortDial || HasPendingConfirmation) elapsed = 0;
             else if (!Model.IsHovered && !Model.PanelIsKey) elapsed += BarTiming.CollapseTick;
             var shown = Model.Surface == BarSurface.Error ? Model.NewestError?.Text : Model.LatestReply?.Text;
-            if (elapsed < BarTiming.CollapseDelay(BarTiming.WordCount(shown))) { After("collapse", BarTiming.CollapseTick, Tick); return; }
+            if (elapsed < Math.Max(BarTiming.CollapseDelay(BarTiming.WordCount(shown)), Model.MemoryNote is null ? 0 : BarTiming.MemoryNote)) { After("collapse", BarTiming.CollapseTick, Tick); return; }
             Model.Outcome = null;
             if (Model.AutoShown) Hide();
         }

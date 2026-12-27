@@ -357,6 +357,10 @@ public sealed partial class AgentController
                 turn.HadValidOutput = turn.SawDone = true;
                 turn.ClosedBy = "done";
                 break;
+            case ParseResult.Command { Action: AgentAction.Remember note } when !turn.Halted:
+                turn.HadValidOutput = true;
+                OnRemember?.Invoke(note);
+                break;
             case ParseResult.Command { Action: AgentAction.Look look }:
                 turn.HadValidOutput = turn.SawLook = true;
                 turn.WantScreenshot |= look.Screenshot;

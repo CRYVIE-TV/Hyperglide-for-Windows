@@ -204,6 +204,8 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool RememberConversations { get => Get(false); set => Put(value); }
     /// <summary>What the user told him to remember goes to the AI with their tasks.</summary>
     public bool UseFacts { get => Get(true); set => Put(value); }
+    /// <summary>He also keeps lasting facts from an ordinary conversation, unasked.</summary>
+    public bool LearnFacts { get => Get(true); set => Put(value); }
     /// <summary>The user stopped everything. Nothing starts again before they say so, also after a restart.</summary>
     public bool Halted { get => Get(false); set => Put(value); }
     /// <summary>What buttons and menus turned out to do is kept on this PC for the next task.</summary>

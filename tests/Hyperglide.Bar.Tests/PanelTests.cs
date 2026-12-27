@@ -399,6 +399,19 @@ public class PanelStateTests : PanelTest
     }
 
     [Fact]
+    public void WhatWasNotedShowsAfterTheTaskWithAWayBack()
+    {
+        int undone = 0;
+        Panel.AgentTaskStarted("moim ulubionym jedzeniem jest pizza"); Panel.AgentPhaseChanged(AgentPhase.Thinking);
+        Panel.ShowMemoryNote("Zapamiętane: pizza", () => undone++);
+        Assert.False(Model.ShowsMemoryNote);
+        Panel.AgentPhaseChanged(AgentPhase.Idle);
+        Assert.True(Model.ShowsMemoryNote && Model.SheetIsVisible);
+        Model.MemoryUndo!(); Assert.Equal(1, undone);
+        Panel.AgentTaskStarted("coś innego"); Assert.Null(Model.MemoryNote);
+    }
+
+    [Fact]
     public void SetupHintButtonGoesAwayWithItsAction()
     {
         int done = 0;

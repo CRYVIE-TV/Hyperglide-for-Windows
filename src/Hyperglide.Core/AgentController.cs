@@ -187,6 +187,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
     public Func<string, string?> Recall { get; set; } = _ => null;
     /// <summary>What the user had him remember for good: told once in a conversation, and again when it has changed.</summary>
     public Func<string?> Facts { get; set; } = () => null;
+    /// <summary>The model proposes something to remember; whether it is kept is decided there.</summary>
+    public Action<AgentAction.Remember>? OnRemember { get; set; }
     private string? toldFacts;
     private string? FactsToTell(bool anew)
     {

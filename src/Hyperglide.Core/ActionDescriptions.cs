@@ -43,6 +43,7 @@ public static class ActionDescriptions
             case Confirm c: return "Confirm: " + c.Question.TruncatedForDisplay(60);
             case Done: return "Done";
             case SendMail: return "mail to …"; // Without what is in it.
+            case Remember: return "remember …"; // Without what is in it.
             case ListMail: return "mail list";
             case ReadMail r: return $"mail read {r.Number}";
             default: return "Unknown command";

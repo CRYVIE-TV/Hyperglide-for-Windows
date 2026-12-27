@@ -98,14 +98,17 @@ public abstract record AgentAction
     public sealed record ListMail(string Query) : AgentAction;
     public sealed record ReadMail(int Number) : AgentAction;
 
+    /// <summary>A lasting fact about the user, for the memory. Quote: the user's own words it rests on. Replaces: the entry it changes.</summary>
+    public sealed record Remember(string Fact, string Quote, string? Replaces) : AgentAction;
+
     /// <summary>Handled by the agent loop, never reaches the input layer.</summary>
-    public bool IsControl => this is Look or Done;
+    public bool IsControl => this is Look or Done or Remember;
     public bool TouchesUI => this is Click or Move or Drag or Scroll or Type or Set or Key or Open;
     public bool IsMail => this is SendMail or ListMail or ReadMail;
     public EffectKind EffectKind => this switch
     {
         _ when TouchesUI || IsMail => EffectKind.Effect,
-        Wait or Done or ClearAnnotations => EffectKind.Control,
+        Wait or Done or ClearAnnotations or Remember => EffectKind.Control,
         Look or Say or Annotate => EffectKind.Guidance,
         Confirm => EffectKind.Effect,
         _ => EffectKind.Unknown,

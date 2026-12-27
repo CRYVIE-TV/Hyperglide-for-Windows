@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace Hyperglide.Core;
 
-/// <summary>What the user told Jarvis to remember. Only their own words get in, never anything from a screen, a page, a mail or the AI model, and nothing that looks like a secret.
+/// <summary>What Jarvis keeps for good about the user. Only their own words get in (see MemoryNotes), never anything from a screen, a page, a mail or the AI model, and nothing that looks like a secret.
 /// The model hears of it as information about the user; it is no order and no approval. One encrypted file. UI thread.</summary>
 public sealed class LastingMemory(string path, Func<byte[], byte[]> protect, Func<byte[], byte[]> unprotect, Func<bool> isOn, Func<DateTimeOffset>? clock = null)
 {
@@ -28,6 +28,9 @@ public sealed class LastingMemory(string path, Func<byte[], byte[]> protect, Fun
     public Outcome Change(string id, string text) => Check(ref text) is { } wrong ? wrong : Put([.. Facts!.Select(f => f.Id == id ? f with { Text = text, At = now() } : f)]);
     public Outcome Remove(string id) => Facts is null ? Outcome.Unavailable : Put([.. Facts.Where(f => f.Id != id)]);
 
+    /// <summary>An entry as it was before a change, with its date.</summary>
+    public Outcome PutBack(Fact fact) => Facts is null ? Outcome.Unavailable : Put([.. Facts.Select(f => f.Id == fact.Id ? fact : f)]);
+
     private Outcome? Check(ref string text)
     {
         text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -42,8 +45,11 @@ public sealed class LastingMemory(string path, Func<byte[], byte[]> protect, Fun
         return wanted.Count == 0 ? [] : [.. All.Where(f => { var has = Regex.Matches(TextTools.Fold(f.Text), @"[\p{L}\d]+").Select(m => m.Value).ToList(); return wanted.All(w => has.Any(h => h.StartsWith(w, StringComparison.Ordinal))); })];
     }
 
+    /// <summary>By this the model names an entry that has changed.</summary>
+    internal static string IdForModel(Fact fact) => fact.Id[..6];
+
     /// <summary>For the model; null when there is nothing to tell.</summary>
-    public string? ForModel() => !isOn() || All.Count == 0 ? null : string.Join('\n', All.Select(f => "- " + f.At.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ": " + f.Text.Replace('<', '‹').Replace('>', '›')));
+    public string? ForModel() => !isOn() || All.Count == 0 ? null : string.Join('\n', All.Select(f => "- [" + IdForModel(f) + "] " + f.At.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ": " + f.Text.Replace('<', '‹').Replace('>', '›')));
 
     private List<Fact>? Load()
     {
@@ -90,6 +96,13 @@ public sealed partial record ControlRequest(ControlWish Wish, string Text = "")
     [GeneratedRegex(Polite + @"(?:(?:zapami[eę]taj|pami[eę]taj)(?:\s+(?:sobie|to))?\s*(?:,?\s*[zż]e\s+|:\s*)|remember(?:\s+that\s+|\s*:\s*))(?<text>.+)$", Loose | RegexOptions.Singleline)] private static partial Regex Remembers();
     [GeneratedRegex(Polite + @"(?:zapomnij\s*(?:,?\s*[zż]e\s+|:\s*|o\s+(?:tym\s*,?\s*[zż]e\s+)?)|(?:usu[nń]|skasuj)\s+z\s+pami[eę]ci\s*(?:,?\s*[zż]e\s+|:\s*)?|forget(?:\s+(?:that|about)\s+|\s*:\s*))(?<text>.+?)" + End, Loose)] private static partial Regex Forgets();
     [GeneratedRegex(Polite + @"(?:co\s+(?:o\s+mnie\s+(?:pami[eę]tasz|wiesz)|pami[eę]tasz\s+o\s+mnie)|poka[zż]\s+(?:(?:mi|swoj[aą])\s+)*pami[eę][cć]|what\s+do\s+you\s+(?:remember|know)\s+about\s+me|show\s+(?:me\s+)?your\s+memory)" + End, Loose)] private static partial Regex Recalls();
+
+    [GeneratedRegex(Polite + @"(?:(?:cofnij|wycofaj|usu[nń]|skasuj)\s+(?:(?:to|ten|ostatni)\s+)?(?:zapis|wpis|zapami[eę]tanie)|nie\s+(?:zapami[eę]tuj|zapisuj)\s+tego|zapomnij\s+(?:to|o\s+tym)|(?:don['’]t\s+(?:remember|save|note)|forget)\s+(?:that|it|this)|undo\s+(?:that\s+)?(?:note|memory))" + End, Loose)] private static partial Regex Undoes();
+    [GeneratedRegex(Polite + @"(?:cofnij(?:\s+to)?|undo(?:\s+(?:that|it))?)" + End, Loose)] private static partial Regex UndoesNewest();
+
+    /// <summary>He is told to take back what he has just noted.</summary>
+    /// <param name="newest">It was the very last thing that happened: then a lone "cofnij" will do.</param>
+    public static bool IsUndo(string text, bool newest) => Undoes().IsMatch(text.Trim()) || newest && UndoesNewest().IsMatch(text.Trim());
 
     /// <param name="stopped">He, or his last task, was stopped: then also what "wznów" is misheard as.</param>
     public static ControlRequest? Of(string text, bool stopped = false)

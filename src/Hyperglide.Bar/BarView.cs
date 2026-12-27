@@ -223,8 +223,9 @@ internal sealed class BarView : Grid
         check.Show(m.ShowsModelCheck ? m.CheckingModelId : null, () => (Checking(m.CheckingModelId!), null));
 
         bool hintFits = m.CheckingModelId is null && m.SetupHint is not null && !m.Phase.IsBusy && !listening && m.Confirmation is null && m.ClipStatus is null;
-        hint.Show(hintFits && (hybrid || s is BarSurface.Typing or BarSurface.Finished or BarSurface.Conversation) && !(s == BarSurface.Finished && !hybrid && m.LatestReply is null && !m.SheetIsVisible)
-            ? (m.SetupHint, m.SetupHintActionTitle) : null, () => (Hint(m.SetupHint!, m.SetupHintActionTitle, m.SetupHintAction), null));
+        bool noteFits = m.ShowsMemoryNote && (hybrid || s is BarSurface.Typing or BarSurface.Finished or BarSurface.Conversation);
+        hint.Show(noteFits ? ("memory", m.MemoryNote, m.MemoryUndo) : hintFits && (hybrid || s is BarSurface.Typing or BarSurface.Finished or BarSurface.Conversation) && !(s == BarSurface.Finished && !hybrid && m.LatestReply is null && !m.SheetIsVisible)
+            ? (m.SetupHint, m.SetupHintActionTitle) : null, () => (noteFits ? Hint(m.MemoryNote!, L10n.Tr("bar.memory.undo"), m.MemoryUndo, false) : Hint(m.SetupHint!, m.SetupHintActionTitle, m.SetupHintAction), null));
 
         object? below = hybrid || !m.SheetIsVisible ? null
             : m.ShowsHistory ? ("history", m.ShownMessages.Count, m.ShownMessages.LastOrDefault()?.Id, m.RetryInstruction, m.CheckingModelId is null, m.Phase.IsBusy)
@@ -794,7 +795,7 @@ internal sealed class BarView : Grid
         return row;
     }
 
-    private UIElement Hint(string text, string? actionTitle, Action? action)
+    private UIElement Hint(string text, string? actionTitle, Action? action, bool isSetup = true)
     {
         var words = Look.Selectable(text, 12.5, Look.Secondary, 18);
         var icon = Glyph(GlyphKind.Info);
@@ -802,7 +803,7 @@ internal sealed class BarView : Grid
         icon.Margin = new(0, 2, 0, 0);
         var row = Look.Split(new Border { Width = GlyphWidth, Margin = new(Lead - 1, 0, TextX - Lead - GlyphWidth, 0), Child = icon }, new Border { Child = words }, null);
         row.Margin = new(0, 2, SheetTrailing, 0);
-        var column = Look.Column(10, row, actionTitle is null || action is null ? null : Buttons(TextButton(actionTitle, true, action, help: L10n.Tr("bar.hint.choose_ai.a11y_hint"))));
+        var column = Look.Column(10, row, actionTitle is null || action is null ? null : Buttons(TextButton(actionTitle, isSetup, action, help: isSetup ? L10n.Tr("bar.hint.choose_ai.a11y_hint") : null)));
         column.Margin = new(0, 0, 0, SheetBottom);
         return column;
     }

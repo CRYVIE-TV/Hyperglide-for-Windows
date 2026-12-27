@@ -55,6 +55,8 @@ internal static class Snapshots
 
     private static void Bars()
     {
+        Bar("memory-only", true, p => { p.AgentTaskStarted("Moim ulubionym jedzeniem jest pizza"); p.AgentPhaseChanged(AgentPhase.Thinking); p.ShowMemoryNote("Zapamiętane: Ulubione jedzenie to pizza", () => { }); p.AgentPhaseChanged(AgentPhase.Idle); });
+        Bar("memory-reply", true, p => { Talk(p, ("Lubię jazz. Która godzina?", "It is ten past two, sir.")); p.ShowMemoryNote("Zapamiętane: Lubi jazz", () => { }); });
         Bar("01-resting", true, p => p.Show());
         Bar("02-resting-classic", false, p => p.Show());
         Bar("03-typing", true, p => p.FocusInput());

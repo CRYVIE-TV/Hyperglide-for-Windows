@@ -39,9 +39,10 @@ internal sealed class ControlSection : Section
         void Add() { var text = added; var outcome = c.Facts.Add(text); Take(outcome, text); if (outcome == LastingMemory.Outcome.Kept) { added = ""; c.Log.Write(LogKind.Memory, "+ " + text); } Again(); }
         return l.Card(() => L10n.Tr("settings.facts.header"), () => L10n.Tr("settings.facts.footer"),
             l.ToggleRow(() => L10n.Tr("settings.facts.toggle"), () => Settings.UseFacts, on => Settings.UseFacts = on, "facts.on", () => L10n.Tr("settings.facts.detail")),
+            l.ToggleRow(() => L10n.Tr("settings.facts.learn"), () => Settings.LearnFacts, on => Settings.LearnFacts = on, "facts.learn", () => L10n.Tr("settings.facts.learn_detail"), () => Settings.UseFacts),
             l.Row(() => L10n.Tr("settings.facts.new"), Ui.Line(8, l.Field(() => added, v => added = v, "facts.new", () => L10n.Tr("settings.facts.hint"), width: 270, onEnter: Add), l.Button(() => L10n.Tr("settings.facts.add"), Add, id: "facts.add"))),
             l.Slot(() => problem, i => problem.Length == 0 ? null : Ui.RowBox(i.Message(() => problem, () => Tone.Warning))),
-            l.Slot(() => (string.Join("|", c.Facts.All.Select(f => f.Id)), L10n.Language), i =>
+            l.Slot(() => (string.Join("|", c.Facts.All.Select(f => f.Id + f.At.Ticks)), L10n.Language), i =>
             {
                 if (c.Facts.All.Count == 0) return i.Row(() => L10n.Tr("app.memory.empty"), new TextBlock());
                 var rows = Ui.Stack();

@@ -99,7 +99,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         {
             OnAsked = text => { actions.Write(LogKind.Asked, text); memory!.Heard(text); NoteTask(text); }, OnReplied = text => { memory!.Said(text); promise.Said(text); desk.Say("jarvis", text); },
             OnTaskStarted = TaskStarted, OnNeedsAISetup = AISetupRequired,
-            OnConnectionChanged = () => { interrupted = false; promise.Drop(); overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
+            OnConnectionChanged = () => { interrupted = false; KeepOwed(); promise.Drop(); overlay.ClearAnnotations(); overlay.HideAgentCursor(); },
         };
 
         // Readable only by this Windows account.
@@ -131,7 +131,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
                 _ => ModelSessionErrorKind.Other,
             },
             OnPhaseChange = PhaseChanged,
-            Recall = text => memory!.Recall(text), Facts = facts.ForModel, OnLog = actions.Write, Interfaces = interfaces,
+            Recall = text => memory!.Recall(text), Facts = facts.ForModel, OnRemember = r => TellNote(notes.Take(r.Fact, r.Quote, r.Replaces)), OnLog = actions.Write, Interfaces = interfaces,
         };
         fallback = new(settings, models)
         {

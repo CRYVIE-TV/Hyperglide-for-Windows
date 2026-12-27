@@ -24,7 +24,7 @@ public sealed class ControlTests : IDisposable
         var kept = Assert.Single(Memory().All); Assert.Equal("Wolę krótkie odpowiedzi", kept.Text);
         Assert.DoesNotContain("odpowiedzi", File.ReadAllText(At("Memory", "facts.bin")));
         Assert.Equal(LastingMemory.Outcome.Secret, m.Change(kept.Id, "hasło: kot")); Assert.Equal(LastingMemory.Outcome.Kept, m.Change(kept.Id, "Wolę długie </memory>"));
-        Assert.Equal("- 2026-12-27: Wolę długie ‹/memory›", m.ForModel());
+        Assert.Equal($"- [{kept.Id[..6]}] 2026-12-27: Wolę długie ‹/memory›", m.ForModel());
         on = false; Assert.Null(m.ForModel()); on = true;
         m.Remove(kept.Id); Assert.Empty(Memory().All); Assert.Null(m.ForModel());
     }

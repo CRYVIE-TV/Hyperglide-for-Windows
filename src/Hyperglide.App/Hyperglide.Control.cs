@@ -12,6 +12,7 @@ internal sealed partial class Hyperglide
 {
     private readonly ActionLog actions = new(Path.Combine(ProductName.DataFolder, "Actions"), d => ProtectedData.Protect(d, null, DataProtectionScope.CurrentUser), d => ProtectedData.Unprotect(d, null, DataProtectionScope.CurrentUser));
     private LastingMemory facts = null!;
+    private MemoryNotes notes = null!;
     private readonly DataCopies copies = NewCopies();
 
     internal static DataCopies NewCopies() => new(ProductName.DataFolder, (Environment.ProcessPath is { } path ? System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductVersion : null) ?? "");
@@ -19,6 +20,7 @@ internal sealed partial class Hyperglide
     private void MakeControl()
     {
         facts = new(Path.Combine(ProductName.DataFolder, "Memory", "facts.bin"), d => ProtectedData.Protect(d, null, DataProtectionScope.CurrentUser), d => ProtectedData.Unprotect(d, null, DataProtectionScope.CurrentUser), () => settings.UseFacts);
+        notes = new(facts, () => settings.UseFacts && settings.LearnFacts);
         _ = Task.Run(copies.MakeIfDue);
     }
 
@@ -87,6 +89,10 @@ internal sealed partial class Hyperglide
             }
             return true;
         }
+        // In a call it may be anyone who holds the phone: nothing said there is noted or taken back.
+        if (callTalk.IsOn) notes.Forget();
+        else if (notes.CanUndo && ControlRequest.IsUndo(input, notes.IsNewest)) { UndoNote(); return true; }
+        else notes.Heard(input);
         switch (request?.Wish)
         {
             case ControlWish.Stop when agent.Phase.IsBusy || commands.IsBusy:
@@ -103,12 +109,10 @@ internal sealed partial class Hyperglide
                 Tell(L10n.Tr("app.memory.not_in_calls"), "That I do only at the computer, sir.");
                 return true;
             case ControlWish.Remember:
-                var outcome = facts.Add(request.Text);
-                if (outcome == LastingMemory.Outcome.Kept) actions.Write(LogKind.Memory, "+ " + request.Text);
-                Tell(L10n.Format("app.memory." + outcome.ToString().ToLowerInvariant(), request.Text, LastingMemory.Longest), outcome switch
-                {
-                    LastingMemory.Outcome.Kept => "I shall remember that, sir.", LastingMemory.Outcome.Known => "I know that already, sir.", LastingMemory.Outcome.Secret => "I don't keep secrets of that kind, sir.", _ => "I could not note that, sir.",
-                }, outcome is not (LastingMemory.Outcome.Kept or LastingMemory.Outcome.Known));
+                notes.Owe(request.Text);
+                // With earlier entries there may be one to change: that takes the model. A secret never gets to it.
+                if (settings.UseFacts && facts.All.Count > 0 && !agent.Phase.IsBusy && !ConversationMemory.HoldsSecret(request.Text) && request.Text.Length <= LastingMemory.Longest && Refusal is null) return false;
+                KeepOwed();
                 return true;
             case ControlWish.Recall:
                 Tell(facts.All.Count == 0 ? L10n.Tr("app.memory.empty") : L10n.Tr("app.memory.list") + "\n" + string.Join("\n", facts.All.TakeLast(12).Select(f => "• " + f.Text)) + (facts.All.Count > 12 ? "\n" + L10n.Format("app.memory.more", facts.All.Count - 12) : ""),
@@ -122,6 +126,35 @@ internal sealed partial class Hyperglide
                 return true;
         }
         return false; // "Zapomnij o tym" and the like are the assistant's.
+    }
+
+    private void KeepOwed() { if (notes.KeepOwed() is { } note) TellNote(note); }
+
+    /// <summary>Unasked, only what was really noted is told.</summary>
+    private void TellNote(MemoryNotes.Note note)
+    {
+        if (note.Result is NoteResult.Kept or NoteResult.Updated)
+        {
+            bool isNew = note.Result == NoteResult.Kept;
+            actions.Write(LogKind.Memory, isNew ? "+ " + note.Text : $"✎ {note.Before} → {note.Text}");
+            var text = L10n.Format(isNew ? "app.memory.kept" : "app.memory.updated", note.Text);
+            panel.ClearVoiceTranscribing();
+            panel.ShowMemoryNote(text, UndoNote);
+            desk.Say("jarvis", text);
+            if (settings.JarvisMode) fanout.Say(isNew ? "Noted, sir." : "Updated, sir.");
+        }
+        else if (note.WasAsked) Tell(L10n.Format("app.memory." + note.Result.ToString().ToLowerInvariant(), note.Text, LastingMemory.Longest), note.Result switch
+        {
+            NoteResult.Known => "I know that already, sir.", NoteResult.Secret => "I don't keep secrets of that kind, sir.", NoteResult.Unclear => "What shall I remember, sir?", _ => "I could not note that, sir.",
+        }, note.Result != NoteResult.Known);
+    }
+
+    private void UndoNote()
+    {
+        panel.ClearMemoryNote();
+        if (notes.Undo() is not { } undone) { Tell(L10n.Tr("app.memory.unavailable"), "I could not do that, sir.", true); return; }
+        actions.Write(LogKind.Memory, undone.Back is null ? "– " + undone.Gone : $"↶ {undone.Gone} → {undone.Back}");
+        Tell(undone.Back is null ? L10n.Format("app.memory.forgotten", undone.Gone) : L10n.Format("app.memory.back", undone.Back), undone.Back is null ? "Forgotten, sir." : "As it was, sir.");
     }
 
     private void Tell(string text, string aloud, bool failed = false)

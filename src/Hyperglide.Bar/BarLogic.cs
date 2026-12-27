@@ -116,7 +116,7 @@ public sealed class EscapeArming
 public static class BarTiming
 {
     public const double HeadlineMinInterval = 0.25, HoverDwell = 0.15, HoverSuppression = 0.6, ShrinkDelay = 0.36,
-        SettleTimeout = 3, NewThreadNotice = 2.5, CollapseTick = 0.25;
+        SettleTimeout = 3, NewThreadNotice = 2.5, MemoryNote = 12, CollapseTick = 0.25;
 
     /// <summary>How long Finished stays: at least 8 s, about 3.5 words a second, at most 30 s.</summary>
     public static double CollapseDelay(int words) => Math.Min(30, Math.Max(8, words / 3.5));

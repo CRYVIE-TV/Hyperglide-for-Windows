@@ -100,6 +100,11 @@ public sealed partial class BarModel
     public string? SetupHint { get => setupHint; set => Set(ref setupHint, value); }
     public string? SetupHintActionTitle { get => setupHintActionTitle; set => Set(ref setupHintActionTitle, value); }
     public Action? SetupHintAction { get; set; }
+    /// <summary>What was just noted about the user, with a way back.</summary>
+    public string? MemoryNote { get; private set; }
+    public Action? MemoryUndo { get; private set; }
+    public void SetMemoryNote(string? text, Action? undo = null) { if (text is null && MemoryNote is null) return; (MemoryNote, MemoryUndo) = (text, undo); Raise(); }
+    public bool ShowsMemoryNote => MemoryNote is not null && !phase.IsBusy && !isListening && confirmation is null && clipStatus is null;
     public string ModelId { get => modelId; set => Set(ref modelId, value); }
     /// <summary>A picked model still being checked: nothing is sent, Try Again waits, the pill keeps the previous model.</summary>
     public string? CheckingModelId { get => checkingModelId; set => Set(ref checkingModelId, value); }
@@ -324,14 +329,14 @@ public sealed partial class BarModel
 
     /// <summary>Whether anything shows below the rows.</summary>
     public bool SheetIsVisible => UsesHybridCard
-        ? LatestReply is not null || (setupHint is not null && !phase.IsBusy && !isListening && confirmation is null && clipStatus is null)
+        ? LatestReply is not null || ShowsMemoryNote || (setupHint is not null && !phase.IsBusy && !isListening && confirmation is null && clipStatus is null)
         : Surface switch
         {
             BarSurface.Resting or BarSurface.Clip => false,
             BarSurface.Listening or BarSurface.Transcribing => VoiceReply is not null,
-            BarSurface.Typing => setupHint is not null,
+            BarSurface.Typing => setupHint is not null || ShowsMemoryNote,
             BarSurface.Working => LatestReply is not null,
-            BarSurface.Finished => LatestReply is not null || setupHint is not null,
+            BarSurface.Finished => LatestReply is not null || setupHint is not null || ShowsMemoryNote,
             BarSurface.Steering => ShowsHistory || LatestReply is not null,
             BarSurface.Error => NewestError is not null,
             _ => true,
