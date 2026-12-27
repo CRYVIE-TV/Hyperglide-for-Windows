@@ -109,7 +109,7 @@ public sealed partial class CareFeature
             if (CareRules.IsForbidden(folder.Path, places)) throw new ToolException("that folder belongs to Windows, to programs or to somebody else");
             folders = [folder.Path];
         }
-        if (!await files.WaitAsync(0, both.Token)) throw new ToolException("a search is already under way");
+        await files.WaitAsync(both.Token); // A job in the background may be searching: this one waits its turn.
         BigFiles found;
         try { var old = Host.Now.LocalDateTime.AddYears(-1); found = await Task.Run(() => pc.FindBigFiles(folders, old, both.Token), both.Token); }
         finally { files.Release(); }

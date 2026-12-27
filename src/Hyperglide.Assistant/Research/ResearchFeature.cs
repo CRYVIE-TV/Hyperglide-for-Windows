@@ -75,11 +75,14 @@ public sealed partial class ResearchFeature : AssistantFeature
     /// <summary>Newest first.</summary>
     public IReadOnlyList<ResearchResult> Results => Data.Results;
     /// <summary>web.search and web.read for a ReadingLoop of another part, with a memory of their own: addresses count as known from its searches, its pages and `userWords` only.</summary>
-    public IReadOnlyList<ReadingTool> NewWebTools(string userWords)
+    public IReadOnlyList<ReadingTool> NewWebTools(string userWords) => NewWebWork(userWords).Tools;
+    /// <summary>The same with what is read, for a part that names its sources. Of `modelWords` only the addresses count that the task on the screen knows.</summary>
+    internal (IReadOnlyList<ReadingTool> Tools, ReadTrail Read) NewWebWork(string userWords, string modelWords = "")
     {
         var mine = NewTrail();
         mine.HearUser(userWords);
-        return [.. mine.Tools.Select(t => t with { Run = (a, cancel) => IsOn ? t.Run(a, cancel) : throw new ToolException("looking things up is switched off") })];
+        mine.TakeOver(trail, modelWords);
+        return ([.. mine.Tools.Select(t => t with { Run = (a, cancel) => IsOn ? t.Run(a, cancel) : throw new ToolException("looking things up is switched off") })], mine);
     }
     /// <summary>Begins or queues a research; the user is told the result when it is ready. The question must be the user's own words.</summary>
     /// <returns>Why not, in the user's language. Null: it was taken on.</returns>
@@ -259,7 +262,7 @@ public sealed partial class ResearchFeature : AssistantFeature
         if (r.Sources.Count > 0) s.Append("\n\n").Append(L10n.Tr("research.sources")).Append('\n').AppendJoin('\n', r.Sources.Select(Line));
         return s.ToString();
     }
-    private static string Line(ResearchSource s) => $"[{s.Number}] {s.Title} – {s.Site}, {s.Date?.ToString("d", L10n.Culture) ?? L10n.Tr("research.no_date")}\n{s.Address}";
+    internal static string Line(ResearchSource s) => $"[{s.Number}] {s.Title} – {s.Site}, {s.Date?.ToString("d", L10n.Culture) ?? L10n.Tr("research.no_date")}\n{s.Address}";
 
     public override string? ForTask(string instruction)
     {

@@ -73,7 +73,7 @@ public sealed partial class ToolsFeature
         NotOnCall();
         var (search, folder, walks) = Wanted(a, Host.Now.LocalDateTime);
         using var both = Linked(cancel);
-        if (!await searching.WaitAsync(0, both.Token)) throw new ToolException("a search is already under way");
+        await searching.WaitAsync(both.Token); // Jobs in the background search too: the second one waits its turn.
         try
         {
             var (files, fromIndex, isPartial) = await Task.Run(() => desk.Find(search, folder, walks, both.Token), both.Token);

@@ -297,4 +297,12 @@ public sealed class ToolsFilesTests : IDisposable
         Assert.Equal(isTaken, Is(a));
         if (isTaken) Assert.True(rig.Host.Told.Single().Aloud!.All(char.IsAscii));
     }
+
+    [Fact] public async Task SearchesAtTheSameTimeWaitForEachOther()
+    {
+        for (var i = 0; i < 40; i++) rig.File($"faktura {i}.txt");
+        // Refusing the second one would fail a job in the background only because another one is searching.
+        var found = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => rig.Use("files.find", "faktura", "walk")));
+        Assert.All(found, f => Assert.Contains("faktura", f));
+    }
 }

@@ -39,38 +39,44 @@ internal sealed partial record ResearchAnswer(string Text, string? Disagreement,
     {
         var parts = Parts(reply);
         if (NotFound().IsMatch(reply)) return new("", null, NothingAloud, [], false, false);
+        var (text, cited, invented) = Cite(parts.Answer, sources);
+        var (disagreement, also, inventedToo) = Cite(parts.Disagree, sources);
+        invented |= inventedToo;
+        if (Nothing().IsMatch(disagreement)) disagreement = "";
+        var used = sources.Where(s => cited.Contains(s) || also.Contains(s)).ToList();
+        if (used.Count == 0 || !text.Any(char.IsLetter)) return new("", null, NothingAloud, [], invented, true);
+        bool uncited = IsUncited(text + "\n" + disagreement);
+        return new(text, disagreement.Length > 0 ? disagreement : null, Spoken(parts.Short) + (invented || uncited ? " Part of it has no source, so please look at the screen." : ""), used, invented, uncited);
+    }
+
+    /// <summary>A text held against what was read: numbers and addresses of nothing that was read are gone from it. Also for other parts that name sources.</summary>
+    /// <param name="keeps">Addresses that stay though they were not read, as those the user gave.</param>
+    internal static (string Text, IReadOnlyList<ReadSource> Cited, bool HadInvented) Cite(string text, IReadOnlyList<ReadSource> sources, Func<string, bool>? keeps = null)
+    {
         var cited = new HashSet<int>();
         bool invented = false;
-        string Checked(string text)
+        text = SourceList().Replace(Brackets(text), "");
+        text = Linked().Replace(text, m => m.Groups[1].Value + " " + Named(m.Groups[2].Value));
+        text = Address().Replace(text, m => Named(m.Value));
+        text = Reference().Replace(text, m =>
         {
-            text = SourceList().Replace(Brackets(text), "");
-            text = Linked().Replace(text, m => m.Groups[1].Value + " " + Named(m.Groups[2].Value));
-            text = Address().Replace(text, m => Named(m.Value));
-            text = Reference().Replace(text, m =>
-            {
-                var kept = m.Groups[1].Value.Split([',', ';'], StringSplitOptions.TrimEntries).SelectMany(Range).Select(n => sources.FirstOrDefault(s => s.Number == n)).ToList();
-                if (kept.Contains(null)) invented = true;
-                foreach (var s in kept.OfType<ReadSource>()) cited.Add(s.Number);
-                return string.Concat(kept.OfType<ReadSource>().Select(s => $"[{s.Number}]"));
-            });
-            text = Marks().Replace(text, "");
-            return HtmlText.Clean(BeforeStop().Replace(Spaces().Replace(text, " "), "$1"));
-        }
+            var kept = m.Groups[1].Value.Split([',', ';'], StringSplitOptions.TrimEntries).SelectMany(Range).Select(n => sources.FirstOrDefault(s => s.Number == n)).ToList();
+            if (kept.Contains(null)) invented = true;
+            foreach (var s in kept.OfType<ReadSource>()) cited.Add(s.Number);
+            return string.Concat(kept.OfType<ReadSource>().Select(s => $"[{s.Number}]"));
+        });
+        text = Marks().Replace(text, "");
+        return (HtmlText.Clean(BeforeStop().Replace(Spaces().Replace(text, " "), "$1")), [.. sources.Where(s => cited.Contains(s.Number))], invented);
         string Named(string address)
         {
+            if (keeps?.Invoke(address) == true) return address;
             if (Uri.TryCreate(address.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + address : address, UriKind.Absolute, out var uri) && sources.FirstOrDefault(s => WebAddress.Key(s.Page.Address) == WebAddress.Key(uri)) is { } s) return $"[{s.Number}]";
             invented = true;
             return "";
         }
-        var text = Checked(parts.Answer);
-        var disagreement = Checked(parts.Disagree);
-        if (Nothing().IsMatch(disagreement)) disagreement = "";
-        var used = sources.Where(s => cited.Contains(s.Number)).ToList();
-        if (used.Count == 0 || !text.Any(char.IsLetter)) return new("", null, NothingAloud, [], invented, true);
-        // A number is a claim however short its sentence is.
-        bool uncited = (text + "\n" + disagreement).Split('\n').SelectMany(Sentences).Any(s => !s.EndsWith(':') && s.Count(char.IsLetter) >= (ListNumber().Replace(s, "").Any(char.IsDigit) ? 6 : 25) && !Reference().IsMatch(s));
-        return new(text, disagreement.Length > 0 ? disagreement : null, Spoken(parts.Short) + (invented || uncited ? " Part of it has no source, so please look at the screen." : ""), used, invented, uncited);
     }
+    /// <summary>Some claim in it has no source. A number is a claim however short its sentence is.</summary>
+    internal static bool IsUncited(string text) => text.Split('\n').SelectMany(Sentences).Any(s => !s.EndsWith(':') && s.Count(char.IsLetter) >= (ListNumber().Replace(s, "").Any(char.IsDigit) ? 6 : 25) && !Reference().IsMatch(s));
 
     /// <summary>Some models write 【1】 or [^1]; in another dress a number would slip past the check.</summary>
     private static string Brackets(string text) => Dressed().Replace(text, "[$1]");
