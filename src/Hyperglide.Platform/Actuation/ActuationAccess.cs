@@ -104,4 +104,7 @@ internal interface IActuationAccess
     Task<PressOutcome> PressAsync(object element);
     /// <summary>Null when that couldn't be found out.</summary>
     Task<bool?> IsInsideWebPageAsync(object element);
+    /// <summary>Whether a double-click at the point, or Return where the keyboard is, starts a program from File Explorer or the desktop, whatever
+    /// its name looks like. Null: it is a file there, but which can't be told.</summary>
+    Task<bool?> StartsProgramAsync(PointD? point);
 }

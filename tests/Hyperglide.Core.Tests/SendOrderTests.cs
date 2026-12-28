@@ -25,6 +25,23 @@ public class SendOrderTests
     [InlineData("czy Ania napisała", "Ania"), InlineData("napisz do niej", "Ania"), InlineData("napisz do wszystkich", "Ania"), InlineData("otwórz czat z Anią", "Ania"), InlineData("write a note", "Anna")]
     public void NothingElseCounts(string words, string recipient) => Assert.False(Covers(words, recipient));
 
+    [Theory] // The name of one person is often a form of another's.
+    [InlineData("tell Paula I'm late", "Paula", "Paul"), InlineData("send a message to Daniela saying hi", "Daniela", "Daniel"), InlineData("ask Karola if she is in", "Karola", "Karol"), InlineData("message Alexa: hi", "Alexa Smith", "Alex Smith")]
+    [InlineData("tell Paul I'm late", "Paul", "Paula"), InlineData("write to Anna Marka that ok", "Anna Marka", "Anna Marek"), InlineData("zapytaj Paula, czy będzie", "Paul", "Paula"), InlineData("powiadom Daniela, że ok", "Daniel", "Daniela")]
+    [InlineData("powiedz Paula, że ok", "Paula", "Paul"), InlineData("napisz Pauli, że ok", "Paula", "Paul"), InlineData("napisz do Marka, że ok", "Marek", "Mark"), InlineData("napisz Jackowi, że ok", "Jacek", "Jack"), InlineData("tell Mark that ok", "Mark", "Marek")]
+    public void SimilarNamesAreOtherPeople(string words, string meant, string other)
+    {
+        Assert.True(Covers(words, meant));
+        Assert.False(Covers(words, other));
+    }
+
+    [Fact] public void ASimilarNameBesideItAsksOnlyWhereTheFormsAreTheSame()
+    {
+        Assert.True(Covers("tell Paula I'm late", "Paula", "Paul", "Paula"));
+        Assert.False(Covers("napisz do Marka", "Marek", "Mark"));
+        Assert.True(Covers("napisz do Jana Wilka, że ok", "Jan Wilk")); // A surname may well end like that.
+    }
+
     [Fact] public void TwoPeopleOfThatNameOnScreenAreAsking()
     {
         Assert.False(Covers("napisz do Ani", "Ania Kowalska", "Ania Nowak"));

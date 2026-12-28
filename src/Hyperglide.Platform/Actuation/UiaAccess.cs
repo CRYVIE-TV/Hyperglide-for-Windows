@@ -311,6 +311,14 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
     public Task<bool?> IsInsideWebPageAsync(object element) => Read<bool?>(c =>
         Native(element) is { } e && c.Read(e) is { } node && Locate(c, node) is { } place ? place.Path.Any(n => n.Role == "AXWebArea") : null, null);
 
+    public Task<bool?> StartsProgramAsync(PointD? point)
+    {
+        var window = point is { } p ? WindowAt(p) : default;
+        if (window.IsNull || Win.Pid(window) == Win.OwnPid) window = Win.Root(tracker.OwnWindowInFront ? (HWND)tracker.Target : Win.Foreground);
+        if (!FolderItems.IsFolderWindow(window)) return Task.FromResult<bool?>(false);
+        return Read<bool?>(c => (point is { } at ? c.At(at) : c.Focused()) is { } e ? FolderItems.StartsProgram(c, e, window, point is null) : null, null, KeyTargetMs);
+    }
+
     public Task<TextState?> TextStateAsync(object element) => Read(_ => Native(element) is { } e ? State(e) : null, null);
 
     private static TextState? State(IUIAutomationElement e) => UiaClient.Try(() =>

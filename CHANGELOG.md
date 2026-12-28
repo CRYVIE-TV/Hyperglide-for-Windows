@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.23.0
 
+- Fixed: an order to write to one person could also count for somebody with a similar name: “tell Paula” for Paul, “zapytaj Paula” for Paula, “napisz do Marka” for a contact called Mark. In English the name now has to be the same, and in Polish he asks when its form may belong to two names.
+- Fixed: File Explorer hides the endings of files, so a program shown as “invoice” was started by a double-click or Return without a question. The file itself is now looked at, on the desktop and in every folder, and he asks when it can't be told. Shortcuts on the desktop start as before; shortcuts in other folders ask.
+- Fixed: “Stop Jarvis completely” left a question on the bar when it didn't come from a task, and after a quick “resume” a yes to it still counted. Every question is now withdrawn, and none is asked while he is stopped.
 - Fixed: buttons that name a payment only after another word (“Agree and pay”, “Book now”, “Zamówienie z obowiązkiem zapłaty”) were clicked without the question that “Pay now” gets.
 - Fixed: a reminder that came while nobody was at the PC was shown for a few seconds and lost. It now comes again when you are back, or goes to the phone once you are away.
 - Fixed: “co drugi dzień o 8”, “monthly at 9” or “next week at 9” made one reminder for the next day. The assistant now works such days out and asks.

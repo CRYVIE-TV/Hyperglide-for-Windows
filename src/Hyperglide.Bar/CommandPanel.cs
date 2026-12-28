@@ -184,6 +184,8 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
             case nameof(AppSettings.HotKeyText): Model.HotKeyName = settings.HotKey(ShortcutRole.Glide)?.DisplayName ?? ""; break;
             case nameof(AppSettings.MuteHotKeyText): Model.MuteKeyName = settings.HotKey(ShortcutRole.Mute)?.DisplayName ?? ""; break;
             case nameof(AppSettings.MicrophoneMuted): Model.MicrophoneMuted = settings.MicrophoneMuted; break;
+            // Whoever asked, and however he was stopped: a yes after "resume" must not reach what was asked before.
+            case nameof(AppSettings.Halted) when settings.Halted: ResolveConfirmation(false); break;
             case nameof(AppSettings.PushToTalk): Model.PushToTalk = settings.PushToTalk; break;
             case nameof(AppSettings.VoiceCommitPause): Model.VoicePause = settings.VoiceCommitPause; break;
             case nameof(AppSettings.BarAnchor) when Model.Anchor != settings.BarAnchor:
@@ -644,6 +646,7 @@ public sealed class CommandPanel : IPanelPresenting, IDisposable
         // A newer question declines the pending one and inherits its focus state.
         bool wasKey = confirming is not null ? wasKeyBeforeConfirm : IsVisible && IsFocused;
         ResolveConfirmation(false, restoreFocus: false);
+        if (settings.Halted) return Task.FromResult(false);
         Told?.Invoke();
         var token = Guid.NewGuid();
         var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

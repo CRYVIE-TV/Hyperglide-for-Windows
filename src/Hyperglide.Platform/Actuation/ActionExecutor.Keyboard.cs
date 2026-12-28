@@ -432,7 +432,7 @@ public sealed partial class ActionExecutor
         {
             var target = await Now(access.KeyTargetAsync(combo.Key), cancel) ?? throw Unverifiable;
             question = LiveKeyCheck.Question(combo.Key, target, app);
-            if (combo.IsReturn() && target.Focused is { IsTextInput: false } file && RiskGate.IsProgramFile(front?.AppId, file.Label)) operation ??= ConsentOperation.Open;
+            if (combo.IsReturn() && target.Focused is { IsTextInput: false } file && (RiskGate.IsProgramFile(front?.AppId, file.Label) || await Now(access.StartsProgramAsync(null), cancel) is not false)) operation ??= ConsentOperation.Open;
         }
         // What is pasted counts as if it were typed, together with what is already on the line.
         var line = typedLine.Pid == front?.Pid ? typedLine.Text + pasted?.Text : pasted?.Text;

@@ -4,13 +4,16 @@ namespace Hyperglide.Core;
 /// person. Read strictly: a missed order costs a question, a misread one a message to somebody else.</summary>
 /// <param name="Name">The first name as the user said it, folded, maybe inflected.</param>
 /// <param name="Surname">When it was said.</param>
-/// <param name="Genitive">After "do": a name that ends in "a" is then somebody else's ("do Karola" is Karol, never Karola).</param>
-public sealed partial record SendOrder(string Name, string? Surname = null, bool Genitive = false)
+/// <param name="Genitive">After "do" or "zapytaj": a name that ends in "a" is then somebody else's ("do Karola" is Karol, never Karola).</param>
+/// <param name="Exact">Said in English, where names have no endings: "tell Paula" is never Paul.</param>
+public sealed partial record SendOrder(string Name, string? Surname = null, bool Genitive = false, bool Exact = false)
 {
+    private static readonly HashSet<string> EnglishVerbs = ["send", "write", "tell", "message", "text", "dm", "ask", "inform", "reply", "answer"];
+    /// <summary>They ask for the accusative, which men's names share with the genitive: "zapytaj Paula".</summary>
+    private static readonly HashSet<string> AccusativeVerbs = ["zapytaj", "spytaj", "poinformuj", "powiadom"];
     private static readonly HashSet<string> Verbs =
     [
-        "napisz", "napisac", "wyslij", "wyslac", "przeslij", "przeslac", "odpisz", "odpisac", "odpowiedz", "powiedz", "przekaz", "zapytaj", "spytaj", "poinformuj", "powiadom",
-        "send", "write", "tell", "message", "text", "dm", "ask", "inform", "reply", "answer",
+        "napisz", "napisac", "wyslij", "wyslac", "przeslij", "przeslac", "odpisz", "odpisac", "odpowiedz", "powiedz", "przekaz", .. AccusativeVerbs, .. EnglishVerbs,
     ];
     /// <summary>What may stand right before such a verb for it to be an order. After anything else ("jak napisać", "that he should tell") it isn't one.</summary>
     private static readonly HashSet<string> Before = ["i", "a", "oraz", "potem", "nastepnie", "teraz", "prosze", "mozesz", "jarvis", "hej", "and", "then", "now", "please", "you", "hey", "also"];
@@ -66,7 +69,7 @@ public sealed partial record SendOrder(string Name, string? Surname = null, bool
         var preposition = Enumerable.Range(at, end - at).Where(i => words[i].Folded is "do" or "to").ToList();
         // "send see you to Bob at five to Anna": nobody can say which.
         if (preposition.Count > 1) return end;
-        bool genitive = preposition.Count == 1 && words[preposition[0]].Folded == "do";
+        bool genitive = preposition.Count == 1 && words[preposition[0]].Folded == "do", exact = !genitive && EnglishVerbs.Contains(words[at - 1].Folded);
         int who = at;
         if (preposition.Count == 1 && (genitive || preposition[0] == at || words[at - 1].Folded is "send" or "write" or "reply" or "message" or "text" or "answer")) who = preposition[0] + 1;
         else
@@ -76,7 +79,7 @@ public sealed partial record SendOrder(string Name, string? Surname = null, bool
         {
             var name = words[who];
             var surname = !name.EndsPhrase && who + 1 < end && words[who + 1] is { IsCapital: true, Folded.Length: >= 2 } next && !Places.Contains(next.Folded) ? next : null;
-            orders.Add(new(name.Folded.TrimStart('@'), surname?.Folded, genitive));
+            orders.Add(new(name.Folded.TrimStart('@'), surname?.Folded, genitive || AccusativeVerbs.Contains(words[at - 1].Folded), exact));
             // "to Ala and Bartek": a further person, not a further job.
             int and = who + (surname is null ? 1 : 2);
             if ((surname ?? name).EndsPhrase || and + 1 >= end || words[and].Folded is not ("i" or "oraz" or "and") || !words[and + 1].IsCapital) break;
@@ -98,9 +101,14 @@ public sealed partial record SendOrder(string Name, string? Surname = null, bool
     {
         if (said == plain) return !(genitive && plain.Ends("a"));
         if (said.Ends("i") && plain.Ends("a") && said[..^1] == plain[..^1] && plain.Length >= 3 && plain[^2] is 'l' or 'k' or 'g' or 'i' or 'j') return true; // Oli, Moniki, Marii
-        return Endings.Any(e => said.Ends(e.Said) && plain.Ends(e.Plain) && said.Length - e.Said.Length is >= 2 and var stem && stem == plain.Length - e.Plain.Length && said.AsSpan(0, stem).SequenceEqual(plain.AsSpan(0, stem))
+        // "Paula" for Paul is no dative: after "powiedz" it is Paula, or nobody knows who.
+        return Endings.Any(e => (genitive || e.Said is not ("a" or "ka" or "la" or "ra" or "ego")) && said.Ends(e.Said) && plain.Ends(e.Plain) && said.Length - e.Said.Length is >= 2 and var stem && stem == plain.Length - e.Plain.Length && said.AsSpan(0, stem).SequenceEqual(plain.AsSpan(0, stem))
             && (e.Said.Length > 0 || said[^1] == 'i'));
     }
+
+    private bool IsSurname(string plain) => Exact ? Surname == plain : SameName(Surname!, plain, Genitive);
+    /// <summary>"Marka", "Jackowi" are Marek and Jacek; Mark and Jack have the same forms, so for them he asks.</summary>
+    private bool IsFirstName(string plain) => Exact ? Name == plain : SameName(Name, plain, Genitive) && (Name == plain || !(plain.Length > 2 && plain[^1] == 'k' && plain[^2] is not ('a' or 'e' or 'i' or 'o' or 'u' or 'y')));
 
     /// <summary>Whether `recipient`, as the app shows it, is one person and this one.</summary>
     /// <param name="labels">What else is on the screen: when it shows somebody else of that name, it isn't clear who is meant.</param>
@@ -114,16 +122,16 @@ public sealed partial record SendOrder(string Name, string? Surname = null, bool
         var words = RiskGate.Words(shown);
         if (words.Count is 0 or > 3 || words.Any(w => w is "i" or "and" or "oraz" or "grupa" or "group" or "team")) return false;
         if (TextTools.Fold(shown) == Name && Surname is null) return !(Genitive && Name.Ends("a")) && !IsAmbiguous(words, 0, labels); // A nickname with digits or dots.
-        int at = words.FindIndex(w => SameName(Name, w, Genitive));
+        int at = words.FindIndex(IsFirstName);
         if (at < 0) return false;
-        if (Surname is not null) return words.Where((_, i) => i != at).Any(w => SameName(Surname, w, Genitive) && w != words[at]);
+        if (Surname is not null) return words.Where((_, i) => i != at).Any(w => IsSurname(w) && w != words[at]);
         return !IsAmbiguous(words, at, labels);
     }
 
     private bool IsAmbiguous(List<string> recipient, int at, IEnumerable<string>? labels) => labels?.Any(label =>
     {
         var words = RiskGate.Words(label);
-        int same = words.Count is > 0 and <= 6 ? words.FindIndex(w => SameName(Name, w, Genitive)) : -1;
+        int same = words.Count is > 0 and <= 6 ? words.FindIndex(w => Exact ? Name == w : SameName(Name, w, Genitive)) : -1;
         if (same < 0) return false;
         if (words[same] != recipient[at]) return true; // Another name altogether: "Karola" beside "Karol".
         // A capital after it: a surname, not "Ala is typing".

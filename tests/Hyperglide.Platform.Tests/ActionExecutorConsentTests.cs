@@ -168,6 +168,30 @@ public sealed class ActionExecutorConsentTests
             }
     });
 
+    [Theory, InlineData(true, true), InlineData(null, true), InlineData(false, false)]
+    public void AProgramWhoseEndingIsHiddenAsksToo(bool? starts, bool asks) => Pump.Run(async () =>
+    {
+        foreach (bool byKey in new[] { false, true })
+            foreach (bool yes in new[] { true, false })
+            {
+                var rig = new Rig();
+                rig.Access.StartsProgram = starts;
+                rig.Access.Form = rig.Access.Form with { AppId = "explorer", ElementLabel = "faktura" };
+                rig.Access.OnKeyTarget = _ => new(new() { Id = 0, Role = "AXRow", Label = "faktura", Focused = true }, null);
+                rig.Resolver.Elements[11] = rig.Resolver.Elements[11] with { Role = "AXRow", Label = "faktura" };
+                rig.Delegate.OnPrompt = _ => yes;
+                await rig.Run(byKey ? new AgentAction.Key([new KeyCombo(0, "return")]) : new Click(new Target.Element(11), MouseButton.Left, 2));
+                Assert.Equal(asks ? 1 : 0, rig.Delegate.Prompts.Count);
+                Assert.Equal(!asks || yes ? 1 : 0, rig.Input.Clicks.Count + rig.Input.Keys.Count);
+            }
+        // One click only selects it.
+        var once = new Rig();
+        once.Access.StartsProgram = true;
+        once.Resolver.Elements[11] = once.Resolver.Elements[11] with { Role = "AXRow", Label = "faktura" };
+        await once.Run(new Click(new Target.Element(11)));
+        Assert.Empty(once.Delegate.Prompts);
+    });
+
     [Theory, InlineData("AXStaticText", "Kup teraz", true), InlineData("AXGroup", "Delete", true), InlineData("AXStaticText", "Delete old files from the disk to free space", false), InlineData("AXStaticText", "Ustawienia", false)]
     public void AButtonThatSaysItIsTextStillAsks(string role, string label, bool asks) => Pump.Run(async () =>
     {

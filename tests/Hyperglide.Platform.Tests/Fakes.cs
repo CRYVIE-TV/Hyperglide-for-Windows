@@ -102,6 +102,8 @@ internal sealed class FakeAccess : IActuationAccess
     public Task<bool> SetFocusAsync(object element) => Task.FromResult(OnSetFocus());
     public Task<FocusRelation> RelationAsync(ElementRef? focused, object target) => Task.FromResult(Relation);
     public Task<PressOutcome> PressAsync(object element) => Task.FromResult(Press);
+    public bool? StartsProgram = false;
+    public Task<bool?> StartsProgramAsync(PointD? point) => Task.FromResult(StartsProgram);
     public Task<bool?> IsInsideWebPageAsync(object element) => Task.FromResult<bool?>(false);
 }
 

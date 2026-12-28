@@ -539,6 +539,8 @@ public sealed partial class ActionExecutor : IActionExecuting
             var shown = resolver.LastObservation is { } s ? RiskGate.ElementAt(action.Target, s, anyRole: true) : null;
             if (new[] { info, shown }.Any(e => e is not null && RiskGate.IsProgramFile(app, e.Label))) return ConsentOperation.Open;
         }
+        // Its name may hide what it is; when nobody can tell, the user is asked.
+        if (action.Count > 1 && await Now(access.StartsProgramAsync(target.Point), cancel) is not false) return ConsentOperation.Open;
         ConsentOperation? Judge(UIElementInfo e) => RiskGate.RiskyLabel(e) is { } label ? RiskGate.ClassifyOperation(label)
             : RiskGate.ConfirmsWarning(e, resolver.LastObservation) is not null ? ConsentOperation.Submit : action.Count == 1 && RiskGate.LooksLikeRiskyButton(e) ? ConsentOperation.Click : null;
         // A hit on an icon inside a risky button must not lower the risk that was seen.

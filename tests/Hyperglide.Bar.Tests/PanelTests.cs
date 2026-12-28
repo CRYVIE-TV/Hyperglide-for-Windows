@@ -32,6 +32,29 @@ public class ConfirmationTests : PanelTest
     }
 
     [Fact]
+    public async Task TheFullStopWithdrawsTheQuestionAndAYesAfterResumingIsTooLate()
+    {
+        var (id, answer) = Ask("Move 14 files to the Recycle Bin?");
+        Clock.Now += 1;
+        Settings.Halted = true;
+        Assert.False(Panel.HasPendingConfirmation);
+        Assert.Null(Model.Confirmation);
+        Assert.False(await answer.WaitAsync(TimeSpan.FromSeconds(5)));
+        var meanwhile = Panel.AgentConfirmAsync("Delete it?"); // Nothing is asked while he is stopped.
+        Assert.True(meanwhile.IsCompleted && !await meanwhile);
+        Assert.False(Panel.HasPendingConfirmation);
+        Settings.Halted = false;
+        Press(InputKind.Click);
+        Panel.AnswerConfirmation(id, true);
+        Panel.AnswerByVoice(true);
+        Assert.False(await answer);
+        var (_, next) = Ask("Send it?");
+        Clock.Now += 1;
+        Panel.AnswerByVoice(true);
+        Assert.True(await next.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
     public async Task ASpokenAnswerCountsOnlyForTheCardOnShow()
     {
         Panel.AnswerByVoice(true); // Nothing is asked.
