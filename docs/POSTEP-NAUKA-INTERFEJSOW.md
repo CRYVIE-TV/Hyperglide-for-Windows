@@ -1,6 +1,6 @@
 # Postęp: nauka interfejsów i mniej pytań o zgodę
 
-Ten plik wystarcza, żeby wznowić pracę w nowej sesji. Stan na 2026-12-29 wieczorem: wersja **0.24.0** jest w lokalnym commicie na gałęzi `nauka-interfejsow`, bez pusha. **Zainstalowany jest wcześniejszy stan** z 19:00 (podaje 0.23.0+18382ae), bez poprawek z sekcji „Druga próba”.
+Ten plik wystarcza, żeby wznowić pracę w nowej sesji. Stan na 2026-12-29 wieczorem: wersja **0.24.0** jest w lokalnym commicie na gałęzi `nauka-interfejsow`, bez pusha. **Zainstalowana lokalnie 2026-12-29 19:55** (0.24.0+841f587).
 
 ## Zasady od użytkownika
 - Bez reguł pisanych pod konkretne programy. Żadnego samodzielnego klikania na próbę.
@@ -95,13 +95,16 @@ Kopia danych: `%LOCALAPPDATA%\Hyperglide-backup-2026-12-29-nauka` (bez modeli mo
 
 Narzędzia (tylko wersja testowa): `--run-task … --harmless --interfaces plik`, `--trace-click "etykieta" [--times n]`.
 
+## Instalacja 0.24.0 (2026-12-29 19:55)
+Kopia danych: `%LOCALAPPDATA%\Hyperglide-backup-2026-12-29-przed-0.24.0` (bez modeli mowy). Poprzedni program: `artifacts/previous` i `artifacts/previous-2026-12-29-wieczor`. Skrypt instalacji zapamiętywał poprzednią wersję tylko przy tym samym numerze. Poprawione: szuka w `artifacts/release` instalatora po certyfikacie zainstalowanego programu, a gdy go nie ma, ostrzega. Sprawdzona sama ta część, na kopiach folderów, bez pełnej instalacji.
+
 ## Czego nie sprawdzono
 - Trafności poza zmierzonymi zadaniami: inne aplikacje, strony i dłuższe zadania.
 - Czy mail z próby dotarł do skrzynki (Gmail go przyjął).
-- Wersji 0.24.0 po instalacji.
+- Zadań w zainstalowanej wersji 0.24.0: sprawdzono start, podpis, pliki i dane.
 - „Typowych układów okien” z planu etapu 6 nie uogólniamy: położenie zostaje osobno dla każdej aplikacji.
 
 ## Jak wznowić
 1. Gałąź `nauka-interfejsow`; pełne testy: wszystkie projekty w `tests/`; testy pulpitowe to `--filter Category=Desktop`.
-2. Za zgodą użytkownika: instalacja 0.24.0, scalenie gałęzi z `main`, push.
+2. Za zgodą użytkownika: scalenie gałęzi z `main`, push.
 3. Pomiar trafności na większej liczbie aplikacji i różnych zadań.

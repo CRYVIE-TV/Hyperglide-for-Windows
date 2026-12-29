@@ -19,13 +19,18 @@ if ($Previous) {
     if (-not (Test-Path $setup) -or -not (Test-Path $public)) { throw 'there is no previous build' }
 }
 else {
-# What is installed now, to go back to. Only a build that Windows really runs.
+# What is installed now, to go back to. Only a build that Windows really runs: every build has a certificate of its own, so that finds it whatever its version.
 $running = Get-AuthenticodeSignature "$env:ProgramFiles\Hyperglide\Hyperglide.exe" -ErrorAction SilentlyContinue
-if ((Test-Path $setup) -and (Test-Path $public) -and $running.SignerCertificate -and
-    $running.SignerCertificate.Thumbprint -eq [Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile($public).Thumbprint) {
-    New-Item -ItemType Directory $before -Force | Out-Null
-    Copy-Item $setup "$before\setup.exe" -Force
-    Copy-Item $public "$before\signer.cer" -Force
+if ($running.SignerCertificate) {
+    $signer = Get-ChildItem "$root\artifacts\release\Hyperglide-*-this-pc.cer" -ErrorAction SilentlyContinue | Where-Object {
+        [Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile($_.FullName).Thumbprint -eq $running.SignerCertificate.Thumbprint } | Select-Object -First 1
+    $installer = $signer ? ($signer.FullName -replace '\.cer$', '-setup.exe') : $null
+    if ($installer -and (Test-Path $installer)) {
+        New-Item -ItemType Directory $before -Force | Out-Null
+        Copy-Item $installer "$before\setup.exe" -Force
+        Copy-Item $signer.FullName "$before\signer.cer" -Force
+    }
+    else { Write-Warning "The installer of the installed build isn't in artifacts\release: -Previous keeps going back to $((Test-Path "$before\setup.exe") ? 'an older build' : 'nothing')." }
 }
 
 $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable `
