@@ -65,8 +65,8 @@ public sealed partial record CallRequest(CallWhen When, TimeSpan After, string R
     /// <summary>"Możesz do mnie zadzwonić?", "zadzwoń na mój telefon", "give me a call".</summary>
     [GeneratedRegex("^" + Polite + @"(?:(?:czy\s+)?(?:mo[zż]esz|m[oó]g[lł](?:by[sś]|aby[sś]))\s+(?:prosz[eę]\s+)?(?:(?:do\s+mnie\s+)?(?:za|od|prze)?dzwoni[cć](?:\s+do\s+mnie)?)|(?:chc[eę]|chcia[lł](?:bym|abym)),?\s+(?:[zż]eby[sś]|aby[sś])\s+do\s+mnie\s+zadzwoni[lł]a?|(?:prze|od)dzwo[nń]\s+do\s+mnie|zadzwo[nń]\s+na\s+(?:m[oó]j\s+(?:telefon|numer)|moj[aą]\s+kom[oó]rk[eę])|(?:can|could|would)\s+you\s+(?:please\s+)?(?:(?:call|ring|phone)\s+me|give\s+me\s+a\s+(?:call|ring))|give\s+me\s+a\s+(?:call|ring)|(?:call|ring)\s+my\s+(?:phone|mobile))" + OnPhone + MayTell + @"\s*\??" + End, Loose)] private static partial Regex Asked();
     [GeneratedRegex("^" + Polite + @"(?:zadzwo[nń]$|zadzwo[nń][.!])", Loose)] private static partial Regex Alone();
-    [GeneratedRegex("^" + Polite + Call + @"\s+(?:za|in)\s+(?<time>.+?)" + MayTell + End, Loose)] private static partial Regex Later();
-    [GeneratedRegex("^" + Polite + @"(?:za|in)\s+(?<time>[^,]+?),?\s+" + Me + End, Loose)] private static partial Regex LaterFirst();
+    [GeneratedRegex("^" + Polite + Ask + OnPhone + @"\s+(?:za|in)\s+(?<time>.+?)(?:\s+do\s+mnie)?" + MayTell + @"\s*\??" + End, Loose)] private static partial Regex Later();
+    [GeneratedRegex("^" + Polite + @"(?:za|in)\s+(?<time>[^,]+?),?\s+" + Ask + OnPhone + MayTell + @"\s*\??" + End, Loose)] private static partial Regex LaterFirst();
     [GeneratedRegex(@"[\s,.;]*(?:\b(?:i|a\s+potem|potem|and|then|and\s+then)\s+)?" + Call + OnPhone + MayTell + @"\s*,?\s*" + Done + MayTell + End, Loose)] private static partial Regex WhenDone();
     [GeneratedRegex(@"(?:^|[\s,.;]+)(?:(?:i|a|and)\s+)?" + Done + @"\s*,?\s*(?:to\s+)?" + Call + OnPhone + MayTell + End, Loose)] private static partial Regex WhenDoneFirst();
     /// <summary>A task first, and a call with its result: without "when you're done", but nothing else can be meant.</summary>
@@ -81,12 +81,40 @@ public sealed partial record CallRequest(CallWhen When, TimeSpan After, string R
     /// <summary>They may be a message to someone, who is to call and tell the result.</summary>
     [GeneratedRegex(@"^" + Polite + @"(?:napisz|odpisz|wy[sś]lij|powiedz|przeka[zż]|zapisz|zanotuj|przet[lł]umacz|write|reply|send|tell|message|text|note|translate)\b", Loose)] private static partial Regex Writing();
     [GeneratedRegex("^" + Polite + @"(?:(?:ju[zż]\s+)?nie\s+dzwo[nń](?:\s+(?:ju[zż]|do\s+mnie))*|(?:odwo[lł]aj|anuluj)\s+(?:to\s+)?(?:po[lł][aą]czenie|dzwonienie|telefon)(?:\s+do\s+mnie)?|(?:don(?:'|’)?t|do\s+not)\s+(?:call|ring|phone)\s+me(?:\s+any\s*more)?|(?:cancel|forget)\s+(?:the|that|my)\s+call)" + End, Loose)] private static partial Regex Never();
-    [GeneratedRegex(@"^(?:(?<half>p[oó][lł]|half\s+an)|(?<n>\d{1,3}|[\p{L} ]+?))?\s*(?<unit>minut\w*|minute\w*|min|kwadrans|godzin\w*|hours?)$", Loose)] private static partial Regex Time();
+    [GeneratedRegex(@"^(?:(?<half>p[oó][lł]|half\s+an)|(?<more>p[oó][lł]torej)|(?<n>\d{1,3}|[\p{L} ]+?))?\s*(?<unit>sekund\w*|seconds?|sec|minut\w*|minute\w*|min|kwadrans|godzin\w*|hours?)$", Loose)] private static partial Regex Time();
+
+    /// <summary>What people say, or the speech model hears, before the request itself: "Ty, …", "Czy zadzwoń…", "No dobra, …".</summary>
+    [GeneratedRegex(@"^(?:(?:(?:hej\s+|hey\s+)?jarvis|ty|czy|no|to|a|dobra|dobrze|ok|okej|okay|s[lł]uchaj|wi[eę]c|prosz[eę]|please|so|well|(?:[yeę]{2,}|[yeę]|[hm]{2,}|um|uh)m*)(?:\s*[,.…]+\s*|\s+))+", Loose)] private static partial Regex Filler();
+    /// <summary>The user corrects themselves. "Nie" alone needs a pause after it or a new request: "o 18, nie o 19" may mean either.</summary>
+    [GeneratedRegex(@"(?:^|[\s,.;:!?…–-]+)(?:(?:(?:o\s+)?nie|no)(?=\s*[,.;!?…–-]|\s+(?:zadzwo[nń]|przedzwo[nń]|oddzwo[nń]|call\b|ring\b|czekaj|zaczekaj|wait\b|jednak|inaczej|przepraszam|sorry)|\s*$)|albo\s+(?:nie|jednak|lepiej|raczej)|(?:to\s+)?znaczy|poprawka|przepraszam|sorry|(?:za)?czekaj|inaczej|jednak|raczej|lepiej|or\s+rather|actually|i\s+mean|wait|make\s+(?:it|that))(?=[\s,.;:!?…–-]|$)", Loose)] private static partial Regex Corrects();
+    [GeneratedRegex(@"\s+(?:za|o|na|in|at)$", Loose)] private static partial Regex BrokenOff();
 
     public static CallRequest? Of(string text)
     {
         text = text.Trim();
         if (text.Length > 2000) return null;
+        return Corrected(text) ?? OfPlain(text) ?? (Filler().Match(text) is { Success: true } filler ? OfPlain(text[filler.Length..]) : null);
+    }
+
+    /// <summary>"Zadzwoń do mnie o 18:30. Nie, o 20:23": the last one counts. Every part has to be about the call and its time; anything else is the assistant's to read.</summary>
+    private static CallRequest? Corrected(string text)
+    {
+        if (!Corrects().IsMatch(text)) return null;
+        static CallRequest? Part(string part) => (OfPlain(part) ?? OfPlain(Filler().Replace(part, ""))) is { When: CallWhen.Now or CallWhen.Later or CallWhen.Unclear } found ? found : null;
+        CallRequest? last = null;
+        foreach (var piece in Corrects().Split(text))
+        {
+            var part = piece.Trim(' ', ',', '.', ';', ':', '!', '?', '…', '-', '–');
+            if (part.Length == 0) continue;
+            var read = last is null ? Part(part) ?? Part(BrokenOff().Replace(part, "")) : Part(part) ?? Part("zadzwoń do mnie " + part);
+            if (read is null) return null;
+            last = read;
+        }
+        return last;
+    }
+
+    private static CallRequest? OfPlain(string text)
+    {
         if (Never().IsMatch(text)) return new(CallWhen.Never, default, "") { Number = DropsOne().IsMatch(text) ? -1 : 0 };
         if (Now().IsMatch(text) || Asked().IsMatch(text) || Alone().IsMatch(text)) return new(CallWhen.Now, default, "");
         foreach (var form in new[] { Later(), LaterFirst() })
@@ -127,13 +155,14 @@ public sealed partial record CallRequest(CallWhen When, TimeSpan After, string R
         if (Time().Match(words.Trim().ToLowerInvariant()) is not { Success: true } m) return null;
         double number = 1;
         if (m.Groups["half"].Success) number = 0.5;
+        else if (m.Groups["more"].Success) number = 1.5;
         else if (m.Groups["n"].Value.Trim() is { Length: > 0 } said)
         {
             if (NumberOf(said) is not { } read) return null;
             number = read;
         }
         var unit = m.Groups["unit"].Value;
-        double minutes = number * (unit == "kwadrans" ? 15 : unit.StartsWith('g') || unit.StartsWith('h') ? 60 : 1);
-        return minutes is >= 0.5 and <= 24 * 60 ? TimeSpan.FromMinutes(minutes) : null;
+        double minutes = number * (unit == "kwadrans" ? 15 : unit.StartsWith('g') || unit.StartsWith('h') ? 60 : unit.StartsWith('s') ? 1 / 60.0 : 1);
+        return minutes is >= 10 / 60.0 and <= 24 * 60 ? TimeSpan.FromMinutes(minutes) : null;
     }
 }

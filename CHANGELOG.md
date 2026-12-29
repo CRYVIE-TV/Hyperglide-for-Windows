@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.1
+
+- Fixed: “call me” was only understood in a few exact forms. “Czy zadzwoń do mnie za minutę”, “Ty możesz do mnie zadzwonić teraz” or a correction in the middle (“at 18:30. No, at 20:23”) went to the AI, which didn't know that Jarvis can call: it said so, or made a reminder. These are now understood, the last time said counts, and for anything else the AI has a tool to call you now, at a time or when the task is done.
+- Fixed: “Call me” in the schedule was handed to the AI as a task and failed. It now rings by itself, also every day.
+- When calling isn't set up, he says what is missing and where to enter it.
+
 ## 0.24.0
 
 - New: Jarvis reads crowded windows better. A window is divided into its areas and the list is shared out fairly among them, so in Discord nearly every button is listed where a third used to be missing. What didn't fit is said by place, and he can look for a control by its words.

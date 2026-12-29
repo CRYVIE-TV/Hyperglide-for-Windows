@@ -279,6 +279,12 @@ public sealed class InitiativeFeature : AssistantFeature
         if (read.When.IsPast) throw new ToolException("that time is already over");
         var text = FlatText.Single(a[2]);
         if (Schedule.Check(text) is { } wrong) throw new ToolException(Refusal(wrong));
+        if (Host.Calls is { } calls && calls.IsCall(text))
+        {
+            if (!read.When.Repeats) throw new ToolException("a call to the user isn't for the schedule: use phone.call with that time");
+            if (calls.Missing is { } missing) throw new ToolException("calling isn't set up. Tell the user: " + missing);
+            if (kind != "work") throw new ToolException("a call that repeats is \"work\", not a \"reminder\"");
+        }
         return new(kind == "work", text, L10n.Language == "en", read.When);
     }
     private string AddByTool(IReadOnlyList<string> a)

@@ -277,6 +277,34 @@ public sealed class ListenerTests
         }
     }
 
+    /// <summary>He names just what is still to be filled in, and never what is there.</summary>
+    [Fact] public void WhatIsMissingForACallIsNamed()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var settings = new AppSettings(Path.Combine(folder.FullName, "settings.json")) { UserSipName = "", JarvisSipName = "", ReceiveCalls = false };
+            using var calls = new PhoneCalls(settings, new Secrets(), _ => Task.FromResult<float[]?>([0]));
+            string[] all = ["user", "jarvis", "password", "same"];
+            void Lacks(params string[] parts)
+            {
+                foreach (var p in all) Assert.Equal(parts.Contains(p), calls.Missing?.Contains(L10n.Tr("phone.call.missing." + p)) == true);
+                Assert.Equal(parts.Length == 0, calls.IsReady);
+            }
+            Lacks("user", "jarvis", "password");
+            settings.UserSipName = "zenon-test";
+            Lacks("jarvis", "password");
+            settings.JarvisSipName = "zenon-test";
+            Lacks("password", "same");
+            Assert.DoesNotContain("zenon-test", calls.Missing);
+            settings.JarvisSipName = "jarvis-test";
+            calls.SavePassword("synthetic");
+            Lacks();
+            Assert.Null(calls.Missing);
+        }
+        finally { folder.Delete(true); }
+    }
+
     private sealed class Secrets : ISecretStore
     {
         private readonly Dictionary<string, string> all = [];

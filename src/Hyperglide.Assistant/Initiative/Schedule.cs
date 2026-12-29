@@ -194,6 +194,14 @@ internal sealed class Schedule
     {
         var all = store.Value.Waiting;
         if (all.Count == 0 || host.IsHalted) return;
+        // "Zadzwoń do mnie" needs neither the model nor another question: the user said yes to it when it was planned.
+        foreach (var call in all.Where(w => w.Kind is WaitKind.Work or WaitKind.Proposal && !isAsking && !isRunning && host.Calls?.IsCall(w.Text) == true).ToList())
+        {
+            Drop([call]);
+            if (host.Calls!.Missing is not { } missing) { host.Calls.At(now); host.Log(LogKind.Schedule, L10n.Format("initiative.log.called", call.Text)); continue; }
+            if (host.IsAway) host.Alert($"schedule {call.Entry} {call.At.UtcTicks} call", L10n.Tr("initiative.alert.proposal"), missing, "I should have called you, but calling is not set up.");
+            else host.Tell(missing, "I should have called you, sir, but calling is not set up. What is missing is on your screen.", true);
+        }
         if (!isRunning && all.FirstOrDefault(w => w.Kind == WaitKind.Work) is { } work)
         {
             if (work.IsTried) { work.Kind = WaitKind.Proposal; Save(); } // The program ended in the middle.

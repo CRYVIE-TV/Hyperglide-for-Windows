@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Hyperglide.Backends;
 using Hyperglide.Bar;
 using Hyperglide.Core;
+using Hyperglide.Phone;
 using Hyperglide.Platform;
 using Hyperglide.Settings;
 using Hyperglide.Voice;
@@ -17,13 +18,14 @@ namespace Hyperglide.App;
 ///   --interfaces file                             with --run-task: learns interfaces into that file (not the app's own), and says what it knew
 ///   --test-window exe mode                        with --run-task: starts that window of the tests and ends the task the moment another app is in front, or is to be opened
 /// --trace-click label                             clicks that control, then says every moment what had appeared: numbers only; Esc at the end
+/// --call "text"                                   one real call to the user's own phone, as these words plan it ("Zadzwoń do mnie za minutę"); he says one sentence
 /// --list-models provider                          the models a provider offers
 /// --transcribe-bench …                            see TranscribeBench
 /// --open app                                      open that app first; nothing is read unless it is then in front
 /// --delay seconds                                 wait first, to bring another app to the front</summary>
 internal static class DebugModes
 {
-    private static readonly string[] Modes = ["--dump-screen", "--survey", "--dry-run", "--run-task", "--trace-click", "--list-models", "--transcribe-bench"];
+    private static readonly string[] Modes = ["--dump-screen", "--survey", "--dry-run", "--run-task", "--trace-click", "--call", "--list-models", "--transcribe-bench"];
     public static string? Requested(string[] args) => args.FirstOrDefault(Modes.Contains);
 
 #if DEBUG
@@ -49,6 +51,33 @@ internal static class DebugModes
 
     private static string? Value(string[] args, string flag) => Array.IndexOf(args, flag) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : null;
 
+    /// <summary>The app's own way from the words to the ringing phone, without the app. Names and passwords are never printed.</summary>
+    private static async Task<int> CallAsync(string text, AppSettings settings, CredentialStore secrets)
+    {
+        void Say(string what) => Console.WriteLine($"{DateTime.Now:HH:mm:ss.f}  {what}");
+        settings.PlannedCallAt = ""; // Those of the app are the app's to make.
+        using var jarvis = new JarvisVoice(settings);
+        using var calls = new PhoneCalls(settings, secrets, words => TelephoneSpeech.MakeAsync(jarvis, words)) { Log = Say };
+        if (calls.Missing is { } missing) { Say(missing); return 2; }
+        var last = calls.Phase;
+        calls.Changed += () => { if (calls.Phase != last) Say("phase: " + (last = calls.Phase)); };
+        var over = new TaskCompletionSource<CallResult>();
+        using var alerts = new AlertCenter(settings, new()
+        {
+            Idle = () => TimeSpan.Zero, IsDark = () => false, IsFullScreen = () => false, IsPhoneOpen = () => false, MayCall = () => calls.Phase == CallPhase.Idle, IsLineBusy = () => calls.Phase != CallPhase.Idle,
+            Call = async alert => { Say("he says: " + alert.Words); var result = await calls.CallAsync(alert.Words); over.TrySetResult(result); return result; }, Notify = (_, _) => Task.FromResult(true),
+        });
+        switch (CallRequest.Of(text))
+        {
+            case { When: CallWhen.Now }: Say("understood: now"); alerts.Raise(AlertCenter.Asked(CallPromise.AskedNow)); break;
+            case { When: CallWhen.Later } later when (later.At is { } time ? alerts.PlanCall(time) : alerts.PlanCall(later.After)) is { } at: Say($"understood: at {at:HH:mm:ss}"); break;
+            case var other: Say($"no call: {other?.When.ToString() ?? "not read as one"}"); return 2;
+        }
+        while (!over.Task.IsCompleted) { alerts.Tick(); await Task.WhenAny(over.Task, Task.Delay(1000)); }
+        Say($"result: {await over.Task}, sound from the phone: {(calls.HeardPhone ? "yes" : "no")}");
+        return await over.Task == CallResult.Answered ? 0 : 1; // No second try.
+    }
+
     private static async Task<int> RunAsync(string mode, string[] args)
     {
         if (mode == "--survey")
@@ -60,6 +89,7 @@ internal static class DebugModes
         var secrets = new CredentialStore();
         var models = new AiModels(settings, new APIKeyStore(new DelegateKeyVault(secrets.Read, secrets.Write, secrets.Delete)));
         CodexAppServer.ConfiguredPath = () => settings.CodexPath;
+        if (mode == "--call") return await CallAsync(Value(args, mode) ?? "", settings, secrets);
         if (Value(args, "--model") is { } id) settings.SetModel(id);
         if (mode == "--list-models") return await ListAsync(Value(args, mode) ?? settings.ProviderId(), settings, models);
 

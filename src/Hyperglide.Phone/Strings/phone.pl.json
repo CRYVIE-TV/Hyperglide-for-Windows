@@ -41,6 +41,10 @@
   "phone.call.unclear": "Nie wiem, kiedy zadzwonić, więc nic nie zaplanowałem. Powiedz np. „zadzwoń do mnie jutro o 8:30”. Umiem zaplanować samo połączenie, jednorazowo i najdalej na tydzień.",
   "phone.call.cancelled": "Dobrze, nie zadzwonię.",
   "phone.call.none": "Nie miałem zaplanowanego połączenia.",
-  "phone.call.not_ready": "Najpierw ustaw konta Linphone: Ustawienia › Telefon.",
+  "phone.call.not_ready": "Umiem do Ciebie zadzwonić przez Linphone, ale dzwonienie nie jest jeszcze ustawione. Otwórz Ustawienia › Telefon › Połączenia z Jarvisem i uzupełnij: {0}.",
+  "phone.call.missing.user": "Twoje konto Linphone",
+  "phone.call.missing.jarvis": "konto Jarvisa",
+  "phone.call.missing.password": "hasło konta Jarvisa",
+  "phone.call.missing.same": "dwa różne konta, bo teraz oba pola mają tę samą nazwę",
   "phone.call.failed": "Nie udało się dodzwonić: {0}"
 }

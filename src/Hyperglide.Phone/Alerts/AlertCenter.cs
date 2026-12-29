@@ -146,7 +146,7 @@ public sealed class AlertCenter(AppSettings settings, AlertSources sources) : ID
     /// <summary>Gives when it will be; null when that time is over.</summary>
     public DateTimeOffset? PlanCall(ClockTime time) => time.Next(sources.Now(), sources.Zone) is { } at ? PlanCall(at) : null;
     public DateTimeOffset PlanCall(TimeSpan after) => PlanCall(sources.Now() + after);
-    private DateTimeOffset PlanCall(DateTimeOffset at)
+    public DateTimeOffset PlanCall(DateTimeOffset at)
     {
         var all = Planned;
         if (!all.Any(p => (p - at).Duration() < TimeSpan.FromMinutes(1))) Keep(all.Append(at));

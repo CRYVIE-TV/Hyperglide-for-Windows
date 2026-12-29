@@ -55,6 +55,8 @@ public interface IAssistantHost
     void Log(LogKind kind, string text);
     IMailing? Mail { get; }
     bool IsMailReady { get; }
+    /// <summary>Null: this app has no phone to ring.</summary>
+    Calls.ICallUser? Calls => null;
     Toolbox Tools { get; }
     /// <summary>Of another part of the assistant.</summary>
     T Feature<T>() where T : AssistantFeature;

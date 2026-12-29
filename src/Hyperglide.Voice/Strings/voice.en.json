@@ -42,6 +42,7 @@
  "voice.jarvis.call.still": "Are you still there, sir?",
  "voice.jarvis.call.goodbye": "Goodbye, sir.",
  "voice.jarvis.call.left_out": "I am leaving out a private detail, sir. It is on your screen.",
+ "voice.jarvis.calls_not_ready": "I can call you, sir, but calling is not set up yet. What is missing is on your screen.",
  "voice.jarvis.calling": "Calling you now, sir.",
  "voice.jarvis.will_call": "Very well, sir. I shall call you.",
  "voice.jarvis.will_call_at": "Very well, sir. I shall call you {0}.",

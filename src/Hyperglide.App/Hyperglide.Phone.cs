@@ -269,7 +269,7 @@ internal sealed partial class Hyperglide
             Tell(promised || waiting || rings ? "phone.call.cancelled" : "phone.call.none", "voice.jarvis.wont_call");
             return null;
         }
-        if (!calls.IsReady) { Tell("phone.call.not_ready", null, true); return request.Rest.Length > 0 ? request.Rest : null; }
+        if (calls.Missing is { } missing) { Tell(missing, "voice.jarvis.calls_not_ready", true); return request.Rest.Length > 0 ? request.Rest : null; }
         switch (request.When)
         {
             case CallWhen.Now:

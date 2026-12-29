@@ -90,9 +90,12 @@ internal sealed partial class Hyperglide
         public bool StartTask(string instruction)
         {
             if (IsHalted || IsBusy || app.callTalk.IsOn || app.Refusal is not null || app.features?.RefusesAi(AiPurpose.Task) is not null) return false;
+            // "…and call me when you're done": as when the user says it.
+            if (CallRequest.Of(instruction) is { When: CallWhen.WhenDone, Rest.Length: > 0 } && app.TakeCallRequest(instruction) is { } left) instruction = left;
             (app.startsForFeature, app.featureTask) = (true, instruction);
             try { app.ToAgent(instruction, InputSource.Typed); }
             finally { app.startsForFeature = false; }
+            if (!app.agent.Phase.IsBusy) app.promise.Drop();
             return app.agent.Phase.IsBusy;
         }
 
@@ -106,10 +109,21 @@ internal sealed partial class Hyperglide
         public void Log(LogKind kind, string text) => app.actions.Write(kind, text);
         public IMailing? Mail => app.mailbox;
         public bool IsMailReady => app.mailbox.Phase == MailPhase.Ready;
+        public Assistant.Calls.ICallUser Calls { get; } = new Caller(app);
         public Toolbox Tools { get; set; } = null!;
         public T Feature<T>() where T : AssistantFeature => app.features!.Get<T>();
         public string DataFolder => ProductName.DataFolder;
         public FeatureStore<T> Store<T>(string name) where T : class, new() => new(Path.Combine(ProductName.DataFolder, "Memory", $"assistant-{name}.bin"),
             d => ProtectedData.Protect(d, null, DataProtectionScope.CurrentUser), d => ProtectedData.Unprotect(d, null, DataProtectionScope.CurrentUser));
+    }
+
+    /// <summary>Calls that a feature or the model plans go the same way as those the user's words plan.</summary>
+    private sealed class Caller(Hyperglide app) : Assistant.Calls.ICallUser
+    {
+        public string? Missing => app.calls.Missing;
+        public bool IsCall(string text) => CallRequest.Of(text) is { When: CallWhen.Now or CallWhen.Later };
+        public void Now() { if (app.calls.Phase == CallPhase.Idle) app.alerts.Raise(AlertCenter.Asked(CallPromise.AskedNow)); }
+        public void WhenDone() => app.promise.Give();
+        public void At(DateTimeOffset at) => app.alerts.PlanCall(at);
     }
 }

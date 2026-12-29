@@ -44,6 +44,8 @@ internal sealed class FakeHost : IAssistantHost, IDisposable
     public void Log(LogKind kind, string text) => Logged.Add((kind, text));
     public IMailing? Mail { get; set; }
     public bool IsMailReady { get; set; }
+    public FakeCalls? Calls { get; set; }
+    Assistant.Calls.ICallUser? IAssistantHost.Calls => Calls;
     public Toolbox Tools { get; }
     public T Feature<T>() where T : AssistantFeature => Features!.Get<T>();
     public FeatureStore<T> Store<T>(string name) where T : class, new() => new(Path.Combine(Folder, "Memory", $"assistant-{name}.bin"), x => [.. x.Reverse()], x => [.. x.Reverse()]);

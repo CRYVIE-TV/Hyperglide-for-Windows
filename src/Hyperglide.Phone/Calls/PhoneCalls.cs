@@ -62,6 +62,22 @@ public sealed class PhoneCalls(AppSettings settings, ISecretStore secrets, Func<
     }
     public bool IsReady => Name(settings.JarvisSipName) is { } from && Name(settings.UserSipName) is { } to && from != to && HasPassword;
 
+    /// <summary>What the user still has to set up before he can call, and where. Null: nothing.</summary>
+    public string? Missing
+    {
+        get
+        {
+            if (IsReady) return null;
+            var (jarvis, user) = (Name(settings.JarvisSipName), Name(settings.UserSipName));
+            var parts = new List<string>();
+            if (user is null) parts.Add("user");
+            if (jarvis is null) parts.Add("jarvis");
+            if (!HasPassword) parts.Add("password");
+            if (user is not null && user == jarvis) parts.Add("same");
+            return L10n.Format("phone.call.not_ready", string.Join(", ", parts.Select(p => L10n.Tr("phone.call.missing." + p))));
+        }
+    }
+
     /// <summary>A real call, to talk; when that is off he only says that he was asked to.</summary>
     public Task<CallResult> TalkAsync() => CallAsync(AlertCenter.Asked(AskedNow).Words, AskedNow);
     private static readonly TimeSpan VoiceWait = TimeSpan.FromSeconds(30);

@@ -1,4 +1,5 @@
 using Hyperglide.Assistant.Background;
+using Hyperglide.Assistant.Calls;
 using Hyperglide.Assistant.Care;
 using Hyperglide.Assistant.Checks;
 using Hyperglide.Assistant.Goals;
@@ -20,7 +21,7 @@ public sealed class Features : IFeatureCards, IDisposable
     private bool disposed;
 
     public Features(IAssistantHost host, Action<string, Exception> report) : this(host, report, h =>
-        [new CareFeature(h), new InitiativeFeature(h), new LongTasksFeature(h), new ChecksFeature(h), new ProceduresFeature(h), new ToolsFeature(h), new ResearchFeature(h),
+        [new CareFeature(h), new InitiativeFeature(h), new CallsFeature(h), new LongTasksFeature(h), new ChecksFeature(h), new ProceduresFeature(h), new ToolsFeature(h), new ResearchFeature(h),
             new BackgroundFeature(h), new GoalsFeature(h), new TrialsFeature(h), new ImprovementsFeature(h)]) { }
     internal Features(IAssistantHost host, Action<string, Exception> report, Func<IAssistantHost, IReadOnlyList<AssistantFeature>> make)
     {

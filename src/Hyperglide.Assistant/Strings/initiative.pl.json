@@ -43,6 +43,7 @@
   "initiative.log.reminded": "Przypomniane: {0}",
   "initiative.log.prepared": "Przygotowane, tylko przez czytanie: {0}",
   "initiative.log.proposed": "Wymaga Ciebie: {0}",
+  "initiative.log.called": "Dzwonię o zaplanowanej porze: {0}",
   "initiative.log.started": "Rozpoczęte po Twojej zgodzie: {0}",
   "initiative.log.report": "Pokazany raport poranny",
   "initiative.limit.reached": "Dzisiejszy limit AI jest wyczerpany: {0} z {1} odpowiedzi. Zwiększysz go w Ustawieniach › Asystent albo słowami „zwiększ dzienny limit AI do 500”.",

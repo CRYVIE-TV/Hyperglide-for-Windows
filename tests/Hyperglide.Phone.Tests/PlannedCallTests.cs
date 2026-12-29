@@ -41,6 +41,54 @@ public sealed class PlannedCallTests
     [InlineData("Call me at quarter to six in the afternoon", "24 17:45")]
     public void ATimeIsUnderstood(string text, string when) => Assert.Equal(when, When(text));
 
+    /// <summary>As the user said it on 29 December 2026, and as people correct themselves: the last time counts.</summary>
+    [Theory]
+    [InlineData("Zadzwoń do mnie o osiemnastej trzydzieści. Nie, zadzwoń do mnie o dwudziestej dwadzieścia trzy.", "24 20:23")]
+    [InlineData("Zadzwoń do mnie o 18:30, nie, o 20:23", "24 20:23")]
+    [InlineData("Zadzwoń do mnie o 18:30 nie zadzwoń do mnie o 20:23", "24 20:23")]
+    [InlineData("Zadzwoń do mnie o, nie, o 20:23", "24 20:23")]
+    [InlineData("Zadzwoń do mnie o 19, to znaczy o 20.", "24 20:00")]
+    [InlineData("Zadzwoń do mnie jutro o 8, albo nie, jutro o 9", "25 09:00")]
+    [InlineData("Zadzwoń do mnie za minutę, przepraszam, o 20:23", "24 20:23")]
+    [InlineData("Zadzwoń do mnie o 19, nie, o 20, nie, czekaj, o 21", "24 21:00")]
+    [InlineData("Zadzwoń do mnie o 22:15, nie?", "24 22:15")]
+    [InlineData("Call me at 6 pm, no, at 8 pm", "24 20:00")]
+    [InlineData("Call me at 6 pm, I mean 8 pm", "24 20:00")]
+    [InlineData("No dobra, zadzwoń do mnie o 22:15", "24 22:15")]
+    [InlineData("Czy zadzwonisz do mnie o 22:15?", "24 22:15")]
+    public void TheLastTimeCounts(string text, string when) => Assert.Equal(when, When(text));
+
+    [Theory]
+    [InlineData("Czy zadzwon do mnie za minutę.", 60)]
+    [InlineData("Możesz do mnie zadzwonić za minutę?", 60)]
+    [InlineData("Zadzwoń za minutkę do mnie", 60)]
+    [InlineData("Zadzwoń na mój telefon za dwie minuty", 120)]
+    [InlineData("Zadzwoń do mnie na telefon za dwie minuty", 120)]
+    [InlineData("Zadzwoń do mnie za 30 sekund", 30)]
+    [InlineData("Zadzwoń do mnie za półtorej godziny", 5400)]
+    [InlineData("Can you call me in a minute?", 60)]
+    [InlineData("Zadzwoń do mnie o 18, nie, za pięć minut", 300)]
+    [InlineData("Zadzwoń do mnie teraz. Nie, za minutę.", 60)]
+    public void InAWhile(string text, int seconds) => Assert.Equal(new(CallWhen.Later, TimeSpan.FromSeconds(seconds), ""), CallRequest.Of(text));
+
+    [Theory]
+    [InlineData("Ty możesz do mnie zadzwonić teraz.")]
+    [InlineData("Yyy, zadzwoń do mnie")]
+    [InlineData("Słuchaj, zadzwoń do mnie teraz")]
+    [InlineData("Zadzwoń do mnie za minutę, albo nie, teraz")]
+    public void AtOnce(string text) => Assert.Equal(new(CallWhen.Now, default, ""), CallRequest.Of(text));
+
+    /// <summary>What may mean two things, or something else, is the assistant's to read: he has a tool to call with.</summary>
+    [Theory]
+    [InlineData("Zadzwoń do mnie, nie na Discordzie")]
+    [InlineData("Zadzwoń do mnie o 18. Nie, jednak nie dzwoń")]
+    [InlineData("Zadzwoń do mnie o 18, nie, zadzwoń do mamy")]
+    [InlineData("Napisz do Ani: zadzwoń do mnie o 18, nie, o 20")]
+    [InlineData("Zadzwoń do Ani o 18, nie, o 20")]
+    [InlineData("Nie, zadzwoń do mamy")]
+    public void NotEveryNoIsACorrection(string text) => Assert.Null(CallRequest.Of(text));
+    [Fact] public void ATimeThatIsOnlyRuledOutIsNotTaken() => Assert.NotEqual(CallWhen.Later, CallRequest.Of("Zadzwoń do mnie o 18, nie o 19")?.When);
+
     [Theory]
     [InlineData("Zadzwoń do mnie o 25:00")]
     [InlineData("Zadzwoń do mnie o 22:75")]

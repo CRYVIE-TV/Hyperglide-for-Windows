@@ -59,7 +59,7 @@ public sealed class FoundationTests : IDisposable
     [Fact] public void EveryPartIsThereAndTheTextsMatchInBothLanguages()
     {
         using var all = host.Features = new Features(host, (w, e) => Assert.Fail(w + e));
-        Assert.Equal(11, all.All.Count);
+        Assert.Equal(12, all.All.Count);
         all.Launched(); all.Tick(); _ = all.Cards; _ = all.Prompt;
         var names = typeof(Features).Assembly.GetManifestResourceNames();
         Dictionary<string, string> Read(string n) { using var s = typeof(Features).Assembly.GetManifestResourceStream(n)!; return JsonSerializer.Deserialize<Dictionary<string, string>>(s)!; }

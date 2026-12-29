@@ -41,6 +41,10 @@
   "phone.call.unclear": "I don’t know when to call, so nothing is planned. Say, for example, “call me tomorrow at 8:30”. I can plan only the call itself, once, and at most a week ahead.",
   "phone.call.cancelled": "All right, I won’t call.",
   "phone.call.none": "No call was planned.",
-  "phone.call.not_ready": "Set up the Linphone accounts first: Settings › Phone.",
+  "phone.call.not_ready": "I can call you over Linphone, but calling isn’t set up yet. Open Settings › Phone › Calls with Jarvis and fill in: {0}.",
+  "phone.call.missing.user": "your Linphone account",
+  "phone.call.missing.jarvis": "Jarvis’s account",
+  "phone.call.missing.password": "the password of Jarvis’s account",
+  "phone.call.missing.same": "two different accounts, for both fields have the same name now",
   "phone.call.failed": "I couldn’t reach your phone: {0}"
 }

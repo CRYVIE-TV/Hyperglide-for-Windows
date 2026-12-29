@@ -43,6 +43,7 @@
   "initiative.log.reminded": "Reminded: {0}",
   "initiative.log.prepared": "Prepared, only by reading: {0}",
   "initiative.log.proposed": "Needs you: {0}",
+  "initiative.log.called": "Calling at the planned time: {0}",
   "initiative.log.started": "Started after your yes: {0}",
   "initiative.log.report": "Morning report shown",
   "initiative.limit.reached": "Today's limit of the AI is used up: {0} of {1} answers. Raise it in Settings › Assistant, or say “raise the daily AI limit to 500”.",
