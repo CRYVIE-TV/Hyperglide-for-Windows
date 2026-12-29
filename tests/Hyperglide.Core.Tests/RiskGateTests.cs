@@ -212,8 +212,9 @@ public class RiskGateTests
         Assert.Equal(ConsentOperation.Send, Op("return", Ctrl));
         Assert.Equal(ConsentOperation.Send, Op("return", 0, "discord"));
         Assert.Equal(ConsentOperation.Send, Op("s", Alt, "outlook"));
-        foreach (var (key, m) in new[] { ("f4", Alt), ("q", Ctrl), ("l", Win), ("escape", Ctrl | Shift), ("delete", Ctrl | Alt) }) Assert.Equal(ConsentOperation.Shortcut, Op(key, m));
-        foreach (var (key, m) in new[] { ("w", Ctrl), ("r", Win), ("e", Win), ("s", Ctrl), ("return", KeyModifiers.None), ("delete", KeyModifiers.None), ("d", Ctrl) }) Assert.Null(Op(key, m));
+        Assert.Equal(ConsentOperation.Shortcut, Op("delete", Ctrl | Alt));
+        Assert.Equal(ConsentOperation.Shortcut, Op("f4", Alt, "explorer")); // On the desktop it offers to shut down.
+        foreach (var (key, m) in new[] { ("f4", Alt), ("q", Ctrl), ("l", Win), ("escape", Ctrl | Shift), ("w", Ctrl), ("r", Win), ("e", Win), ("s", Ctrl), ("return", KeyModifiers.None), ("delete", KeyModifiers.None), ("d", Ctrl) }) Assert.Null(Op(key, m));
         foreach (var (key, m) in new[] { ("delete", KeyModifiers.None), ("delete", Shift), ("d", Ctrl) })
         {
             Assert.Equal(ConsentOperation.Delete, Op(key, m, "explorer"));

@@ -257,9 +257,9 @@ public sealed class InitiativeFeature : AssistantFeature
     [
         new("schedule.list", "`use schedule.list`: the user's reminders and scheduled work with their ids, and the time now", ToolKind.Read, (_, _) => Task.FromResult(ForModel())),
         new("schedule.add", "`use schedule.add \"reminder\" \"tomorrow at 9:00\" \"text\"`: adds a reminder, or with \"work\" something to do then; the time in English in the user's local time, also \"2026-03-05 18:30\", \"in 20 minutes\", \"every day at 18:00\", \"every monday and friday at 8:00\", \"every month on the 5th at 9:00\"; the text in the user's words", ToolKind.Change, (a, _) => Task.FromResult(AddByTool(a)))
-        { Question = a => { var wish = Read(a); approved = (string.Join('\n', a), wish); return L10n.Format("initiative.tool.add", L10n.Format(wish.IsWork ? "initiative.entry.work" : "initiative.entry.reminder", wish.Text, Said.Written(wish.When, Host.Now, zone()))); } },
+        { IsUndoable = a => !Read(a).IsWork, Question = a => { var wish = Read(a); approved = (string.Join('\n', a), wish); return L10n.Format("initiative.tool.add", L10n.Format(wish.IsWork ? "initiative.entry.work" : "initiative.entry.reminder", wish.Text, Said.Written(wish.When, Host.Now, zone()))); } },
         new("schedule.remove", "`use schedule.remove \"id\"`: removes the entry with this id of schedule.list", ToolKind.Change, (a, _) => { var e = Named(a); Schedule.Remove(e.Id); MayUndo(() => Schedule.PutBack([e])); return Task.FromResult("removed"); })
-        { Question = a => L10n.Format("initiative.tool.remove", Schedule.Line(Named(a))) },
+        { IsUndoable = _ => true, Question = a => L10n.Format("initiative.tool.remove", Schedule.Line(Named(a))) },
     ];
 
     private string ForModel()

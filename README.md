@@ -73,7 +73,7 @@ Each part has its own card in Settings › Assistant.
 - **On your phone.** Talk to Jarvis over a private page (Tailscale, never on the public internet) and approve risky steps with a button there.
 - **By phone call.** “Call me when you're done” or “call me tomorrow at 8:30” rings your phone through a free Linphone account. You can also ring him and talk. In a call, a risky step is approved only by a code on the keypad, never by a spoken yes.
 - **Notifications.** He can tell you about messages in the apps you choose, Discord first. Their words go to no AI. The phone gets a notice when a task fails, a decision waits or the PC has a problem.
-- **A mailbox of his own.** A Gmail account whose address is fixed in the source. You see every email in full before it goes out.
+- **A mailbox of his own.** A Gmail account whose address is fixed in the source. You see an email in full before it goes out, unless it has no attachment and goes only to you or to an address you said in the order.
 
 All of this is off until you set it up in Settings › Phone and Settings › Behavior.
 

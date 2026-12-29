@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 namespace Hyperglide.Mail;
 
-/// <summary>Jarvis's own mailbox at Gmail. Writes nothing without PrepareAsync, whose Question the user approves first. UI thread.</summary>
+/// <summary>Jarvis's own mailbox at Gmail. Writes nothing without PrepareAsync, whose Question the user approves first unless they ordered it (ActionExecutor). UI thread.</summary>
 public sealed class Mailbox : IMailbox, IMailing, IDisposable
 {
     private const string Api = "https://gmail.googleapis.com/gmail/v1/users/me/", Upload = "https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart";
@@ -138,7 +138,7 @@ public sealed class Mailbox : IMailbox, IMailing, IDisposable
         // Never cut: what is approved is what goes out.
         if (subject.Length > Letter.LongestSubject || body.Length > Letter.LongestBody) throw new MailException(L10n.Tr("mail.error.too_long"));
         var letter = new Letter(Address, to, cc, subject, body, await FilesAsync(mail.Files, cancel)) { Answers = answers };
-        return new(letter.Question, letter.Thread(), letter.Mime());
+        return new(letter.Question, letter.Thread(), letter.Mime(), [.. to, .. cc], letter.Files.Count > 0);
     }
 
     /// <summary>Only things that look like message ids, as they go into headers of ours.</summary>

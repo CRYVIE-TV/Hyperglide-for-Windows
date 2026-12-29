@@ -31,6 +31,19 @@ public sealed class SendOrderTests
         await pay.Run(Pay); Assert.Single(pay.Delegate.Prompts);
     }
 
+    [Fact] public async Task OnlyOpeningThePlaceToWriteNeedsNoQuestion()
+    {
+        foreach (var (label, asks) in new[] { ("Odpowiedz", 0), ("Reply to Ala", 0), ("Wyślij wiadomość do Ali", 0), ("Wyślij zaproszenie do znajomych", 1), ("Dodaj komentarz", 1) })
+        {
+            var r = new Rig();
+            r.Access.Identity = new("AXButton", label, true);
+            r.Resolver.Elements[9] = r.Resolver.Elements[9] with { Label = label };
+            r.Access.OnCapture = request => ConsentRead.Verified(new(ConsentOperation.Click, new() { AppName = "Discord", AppId = "discord", Pid = 4242, ElementRole = "AXButton", ElementLabel = label }, request.Salt, null, request.Payload));
+            await r.Run(Send);
+            Assert.True(asks == r.Delegate.Prompts.Count, label); Assert.Single(r.Input.Clicks);
+        }
+    }
+
     [Fact] public async Task AChangeRightBeforeSendingStillStops()
     {
         var r = Make();

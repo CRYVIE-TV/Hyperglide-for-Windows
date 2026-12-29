@@ -27,7 +27,7 @@ public sealed partial class GoalsFeature
         return Task.FromResult(y.Do());
     })
     {
-        IsOn = () => Data.IsOn,
+        IsOn = () => Data.IsOn, IsUndoable = _ => true,
         Question = a => { approved = null; var (question, act) = ask(a); approved = (name, [.. a], act); return question; },
     };
 

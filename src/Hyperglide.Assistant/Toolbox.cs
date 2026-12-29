@@ -16,6 +16,8 @@ public sealed record AssistantTool(string Name, string Usage, ToolKind Kind, Fun
 {
     /// <summary>What exactly will happen, in the user's language; may throw ToolException. Null for a Change: no question. A Risky one without it is asked about by name.</summary>
     public Func<IReadOnlyList<string>, string?>? Question { get; init; }
+    /// <summary>The user can take it back with one word, so what they ordered is done without a question (Toolbox.TrustsOrders). Never for what goes out, deletes or runs by itself later.</summary>
+    public Func<IReadOnlyList<string>, bool> IsUndoable { get; init; } = _ => false;
     public Func<bool> IsOn { get; init; } = () => true;
 }
 
@@ -25,6 +27,9 @@ public sealed class Toolbox(Func<IEnumerable<AssistantTool>> tools, Func<bool> i
     public const int Longest = 12_000;
     /// <summary>After each use of a tool: its name, and false when it refused or failed. The user's no and a stop count as neither.</summary>
     public Action<string, bool>? OnRan { get; set; }
+
+    /// <summary>Whether what the model does now rests on the user's words alone. Null or false: everything that changes something is asked about.</summary>
+    public Func<bool>? TrustsOrders { get; set; }
 
     public IReadOnlyList<AssistantTool> All => [.. tools().Where(t => t.IsOn())];
     public string? Prompt(bool onlyReading = false)
@@ -47,7 +52,7 @@ public sealed class Toolbox(Func<IEnumerable<AssistantTool>> tools, Func<bool> i
             if (ask is null) throw new ToolException($"{tool.Name} needs the user; without them only reading is allowed");
             if (isOnCall()) throw new ToolException($"{tool.Name} works only at the computer, not in a call");
             var question = tool.Question?.Invoke(arguments) ?? (tool.Kind == ToolKind.Risky ? L10n.Format("assistant.tool.ask", tool.Name, string.Join(", ", arguments)) : null);
-            if (question is not null) await ask(question);
+            if (question is not null && !(tool.Kind == ToolKind.Change && tool.IsUndoable(arguments) && TrustsOrders?.Invoke() == true)) await ask(question);
         }
         cancel.ThrowIfCancellationRequested();
         if (isHalted()) throw new ToolException("stopped by the user");

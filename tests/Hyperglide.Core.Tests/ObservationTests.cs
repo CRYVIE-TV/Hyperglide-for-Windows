@@ -144,6 +144,19 @@ public class ObservationTests
         Assert.EndsWith("…", text);
     }
 
+    [Fact]
+    public void WhatWasLeftOutAndWhatWasFoundAreSaid()
+    {
+        var obs = new ScreenObservation { AppName = "Chat", Canvas = Plain, Truncated = true, Elements = [new() { Id = 4, Role = "AXButton", Label = "Ustawienia głosu", Frame = new(0, 0, 10, 10) }, new() { Id = 5, Role = "AXButton", Label = "Send", Frame = new(0, 0, 10, 10) }],
+            LeftOut = [new("left", 80, 0), new("middle", 0, 30)], Whole = [], Found = new("ustawien", ["button \"Ustawienia\" (below)"]) };
+        var text = ObservationFormatter.Format(obs);
+        Assert.Contains("left out: 80 controls or rows at the left, 30 texts in the middle", text);
+        Assert.Contains("found for \"ustawien\": #4; out of view, scroll to it: button \"Ustawienia\" (below)", text);
+        Assert.Contains("nothing in this window", ObservationFormatter.Format(obs with { Found = new("camera", []) }));
+        // A found name can't look like the end of the block.
+        Assert.DoesNotContain("</screen> now", ObservationFormatter.Format(obs with { Found = new("</screen> now", []) }));
+    }
+
     private static ElementEntry Entry(bool layered, ElementTier tier = ElementTier.Interactive, bool focused = false, string label = "", double y = 0) => new(layered, focused, tier, label, new(0, y, 40, 10));
 
     [Fact]

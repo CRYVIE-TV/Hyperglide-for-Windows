@@ -88,7 +88,7 @@ public sealed partial class AgentController
     {
         bool full = forceFull || nextScreenInFull;
         nextScreenInFull = false;
-        if (Interfaces is { } known) observation = observation with { Learned = known.Hints(observation) };
+        if (Interfaces is { } known) observation = observation with { Learned = known.Hints(observation, observation.Found?.Words ?? words.LastOrDefault()) };
         return screenLists.Render(observation, feedback, full, session.KeepsEarlierScreens && contextTokens < ChangeListTokenLimit).Text;
     }
 
@@ -141,7 +141,7 @@ public sealed partial class AgentController
                     return;
                 }
                 // After a takeover the change on the screen is the user's.
-                if (!stepFailed && !continuation.ExtraFeedback.Contains(TakeoverFeedback)) Interfaces?.Learn(pendingBatch, screenForGate, observation);
+                if (!stepFailed && !continuation.ExtraFeedback.Contains(TakeoverFeedback)) LearnFrom(pendingBatch, observation);
                 var progress = ProgressNotes(observation, pendingBatch);
                 pendingBatch = [];
                 if (progress.Stop)
@@ -173,6 +173,8 @@ public sealed partial class AgentController
             return;
         }
         screenForGate = observation with { ScreenshotJpeg = null };
+        watch = Interfaces is { } known ? new(known, screenForGate) : null;
+        NoteOpenChat(observation);
         handoff = Handoff.None;
         returnableInstruction = null;
         if (outgoing is Outgoing.Task) (returnableInstruction, unsentTaskInstruction) = (unsentTaskInstruction, null);
@@ -190,6 +192,30 @@ public sealed partial class AgentController
         SetWorkingPhase(AgentPhase.Thinking);
     }
 
+    /// <summary>Set while a batch runs: what each step of it did.</summary>
+    private StepWatch? watch;
+    private static readonly TimeSpan LongestGlance = TimeSpan.FromMilliseconds(400);
+
+    public async Task ExecutorIsNextAsync(AgentAction action)
+    {
+        if (watch is not { } w || runsInstantly) return;
+        ScreenObservation? now = null;
+        if (w.Needs(action))
+        {
+            var glance = perception.GlanceAsync();
+            if (await Task.WhenAny(glance, Task.Delay(LongestGlance)) == glance) now = await glance;
+        }
+        if (watch == w) w.Starts(action, now);
+    }
+
+    private void LearnFrom(IReadOnlyList<AgentAction> batch, ScreenObservation after)
+    {
+        var w = watch;
+        watch = null;
+        if (batch.Count(a => a.TouchesUI && a is not AgentAction.Move) == 1) Interfaces?.Learn(batch, screenForGate, after);
+        else w?.Ends(after);
+    }
+
     /// <summary>In Auto mode a screenshot is taken up front only when the model asked for one.</summary>
     public static bool ScreenshotUpFront(ScreenshotPolicy policy, bool modelAsked) =>
         policy == ScreenshotPolicy.Always || (policy == ScreenshotPolicy.Auto && modelAsked);
@@ -200,7 +226,7 @@ public sealed partial class AgentController
     {
         ScreenshotPolicy.Always => true,
         ScreenshotPolicy.Never => false,
-        _ => modelAsked || !observation.AccessibilityAvailable || observation.Elements.Count(e => !e.IsMenuBarItem) < sparseThreshold,
+        _ => modelAsked || !observation.AccessibilityAvailable || observation.Elements.Count(e => !e.IsMenuBarItem && !e.IsFromPicture) < sparseThreshold,
     };
 
     // ---- Stream events
@@ -215,6 +241,8 @@ public sealed partial class AgentController
         /// <summary>Text deltas arrived for the current message (so its full copy must not run again).</summary>
         public bool DeltasInMessage;
         public bool SawDone, SawLook, WantScreenshot, SawUIAction;
+        /// <summary>The words of a `find`.</summary>
+        public string? Find;
         /// <summary>A tool that only notes something ran (IsNote): the task goes on, also without another command.</summary>
         public bool SawNote;
         public AgentAction.Done? Claim;
@@ -376,6 +404,7 @@ public sealed partial class AgentController
             case ParseResult.Command { Action: AgentAction.Look look }:
                 turn.HadValidOutput = turn.SawLook = true;
                 turn.WantScreenshot |= look.Screenshot;
+                turn.Find = look.Find;
                 turn.ClosedBy = "look";
                 break;
             case ParseResult.Command { Action: var action }:
@@ -452,6 +481,7 @@ public sealed partial class AgentController
             else { ReleaseConfirm(); executor.Enqueue(new AgentAction.Confirm(question.Text)); }
         }
         if (action is not AgentAction.Use { Tool: var noted } || !IsNote(noted)) ReleaseConfirm();
+        HasReadForeignText |= ReadsForeignText(action);
         // What strangers wrote reaches a model only when the user spoke of it.
         if (action is AgentAction.ListMail or AgentAction.ReadMail && !MailAccount.IsMentioned(words)) executor.Enqueue(new AgentAction.Confirm(L10n.Tr("agent.mail.ask")));
         if (action.IsMail || action is AgentAction.Use { Tool: var tool } && !IsNote(tool)) turn.LastConfirm = null;
@@ -607,7 +637,10 @@ public sealed partial class AgentController
         {
             // Let the UI catch up before looking; a stop or steer abandons this via the generation.
             if (firstLookMs > 0) await Delay(TimeSpan.FromMilliseconds(firstLookMs), cancel);
-            if (gen == generation) await ObserveAndSendAsync(outgoing, finished.WantScreenshot, gen, settle, cancel);
+            if (gen != generation) return;
+            perception.Wanted = finished.Find;
+            try { await ObserveAndSendAsync(outgoing, finished.WantScreenshot, gen, settle, cancel); }
+            finally { perception.Wanted = null; }
         });
     }
 
@@ -646,7 +679,7 @@ public sealed partial class AgentController
         {
             if (current.SettleDelayMs > 0) await Delay(TimeSpan.FromMilliseconds(current.SettleDelayMs), cancel);
             if (gen != generation || await SettleAsync(plan, before, batchEnded, null, gen, IsShown, null, false, cancel) is not { } check) return;
-            Interfaces?.Learn(finished.UIActions, screenForGate, check.Observation);
+            LearnFrom(finished.UIActions, check.Observation);
             List<string> notes;
             if (Refusal(check.Observation) is { } refusal)
             {

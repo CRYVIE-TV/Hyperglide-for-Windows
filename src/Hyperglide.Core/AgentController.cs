@@ -330,6 +330,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         CancelLook();
         DropSayPreview();
         executor.CancelAll();
+        watch = null; // From here on the changes are the user's.
         executor.IsPaused = true;
         batchFailure = drainedFailure = badStep = null; // What failed may be what the user does now.
         InterruptLiveTurn();
@@ -456,6 +457,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         if (!Phase.IsBusy) return; // The task ended just before the reply's turn came.
         saidEarly = false;
         steps.Add($"told the user: {text.TruncatedForDisplay(300)}");
+        (endedWithQuestion, saidAt) = (text.TrimEnd().EndsWith('?'), Stopwatch.GetTimestamp());
         ui.AgentSaid(text);
         Perf.Mark(PerfMark.FirstVisibleSay);
     }
@@ -582,12 +584,14 @@ public sealed partial class AgentController : IActionExecutorDelegate
         returnableInstruction = null;
         lastUnsent = null;
         // "Keep going" after the step limit is still the task before, also for another model that has to finish it.
-        if (!lastTaskHitStepLimit) { words.Clear(); steps.Clear(); orders.Clear(); }
+        bool answers = IsAnswer(instruction);
+        endedWithQuestion = false;
+        if (!lastTaskHitStepLimit) { words.Clear(); steps.Clear(); if (!answers || TakesOrders?.Invoke() == false) orders.Clear(); }
         else if (TakesOrders?.Invoke() == false) orders.Clear(); // Whoever begins this one can't use up what was ordered for that.
         words.Add(instruction);
         int before = orders.Count;
         NoteOrders(instruction);
-        earlierOrders = Math.Min(before, orders.Count);
+        earlierOrders = answers ? 0 : Math.Min(before, orders.Count); // What was asked back belongs to the newest request.
         (handoff, switching) = (Handoff.None, null);
         taskConnection = current.Connection;
         if (ShownIsForeignTo(current.Connection))
@@ -1052,6 +1056,7 @@ public sealed partial class AgentController : IActionExecutorDelegate
         nextScreenInFull = lastTaskHitStepLimit = false;
         conversationTurns = contextTokens = outstandingTurns = ignoredTurns = 0;
         lastActivity = null;
+        HasReadForeignText = handoff != Handoff.None && HasReadForeignText; // Whoever finishes a task is told what was done in it.
     }
 
     /// <summary>Sets a working phase, or records it to restore after a confirmation. A pause stays until UserResumed (or a steer).</summary>

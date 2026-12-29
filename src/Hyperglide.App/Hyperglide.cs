@@ -182,6 +182,7 @@ internal sealed partial class Hyperglide : IPanelDelegate, IDisposable
         MakeFeatures();
         shortcuts = new ShortcutCenter(settings, hotKeys);
         var loginItem = new LoginItem();
+        interfaces.OnForgotten = () => copies.Erase(Path.Combine("Memory", "interfaces.bin"));
         var services = new SettingsServices(settings, secrets, models, shortcuts, voiceModels, microphone, new ElevatingPermissions(Quit), loginItem)
         {
             ShowOnboarding = () => onboarding!.Show(),

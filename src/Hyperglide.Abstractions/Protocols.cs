@@ -82,6 +82,10 @@ public sealed record TurnMetrics(int? FirstTokenMs = null, int? FirstActionMs = 
 /// <summary>Builds observations (Platform). needsScreenshot is pure and may be called on any thread.</summary>
 public interface IPerceiving
 {
+    /// <summary>What the next looks shall find in the whole window (`find`). Null: nothing special.</summary>
+    string? Wanted { get => null; set { } }
+    /// <summary>A quick reading between two steps. It changes no ids and nobody is shown it. Null: not possible.</summary>
+    Task<ScreenObservation?> GlanceAsync() => Task.FromResult<ScreenObservation?>(null);
     Task<ScreenObservation> ObserveAsync(bool includeScreenshot, bool wholeDisplay = false);
     Task<ScreenObservation> ObserveAsync(Func<ScreenObservation, bool> needsScreenshot, bool wholeDisplay = false);
 }
@@ -108,6 +112,8 @@ public interface IActionExecuting
 public interface IActionExecutorDelegate
 {
     void ExecutorWillPerform(AgentAction action, string description);
+    /// <summary>The next step is up; nothing of it has been checked or done yet.</summary>
+    Task ExecutorIsNextAsync(AgentAction action) => Task.CompletedTask;
     void ExecutorDidFail(AgentAction action, string error);
     Task<bool> ExecutorNeedsConfirmationAsync(string message);
     void ExecutorDidSay(string text);
@@ -115,6 +121,8 @@ public interface IActionExecutorDelegate
     bool ExecutorHasOrder(IReadOnlyList<string> recipients) => false;
     /// <summary>Whether the user told to write to anybody: then opening the place to write needs no question.</summary>
     bool ExecutorHasOrder() => false;
+    /// <summary>False where somebody else may be giving the orders (a call), or nobody is there.</summary>
+    bool ExecutorTakesOrders() => false;
 }
 
 /// <summary>The surface the agent loop reports to (the command bar).</summary>

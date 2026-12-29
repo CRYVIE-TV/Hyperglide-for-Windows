@@ -30,13 +30,14 @@ public interface IMailbox
 }
 
 /// <summary>A finished message that can't change any more. Question holds all of it: exactly this goes out.</summary>
-public sealed record PreparedMail(string Question, string? Thread, byte[] Mime);
+/// <param name="Recipients">Everybody who gets it. Null: not known, so nobody can have ordered it.</param>
+public sealed record PreparedMail(string Question, string? Thread, byte[] Mime, IReadOnlyList<string>? Recipients = null, bool HasFiles = false);
 
 /// <summary>Jarvis's mailbox, for his commands. Everything throws MailException. UI thread.</summary>
 public interface IMailing
 {
     Task<PreparedMail> PrepareAsync(AgentAction.SendMail mail, CancellationToken cancel);
-    /// <summary>Only after the user approved this Question.</summary>
+    /// <summary>Only after the user approved this Question, or ordered the mail to exactly these addresses.</summary>
     Task SendAsync(PreparedMail mail);
     /// <summary>The newest messages, or those Gmail's search finds. Foreign text, made harmless for the model's message.</summary>
     Task<string> ListAsync(string query, CancellationToken cancel);

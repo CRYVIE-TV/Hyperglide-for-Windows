@@ -206,6 +206,25 @@ public sealed class InitiativeScheduleTests : IDisposable
         Assert.DoesNotContain("spotkaniu", Host.Told[^1].Shown + Host.Told[^1].Aloud);
     }
 
+    [Fact] public async Task WhatIsEasilyTakenBackIsDoneAsOrderedAndWorkForLaterStillAsks()
+    {
+        static Task No(string q) => throw new OperationCanceledException();
+        Host.Tools.TrustsOrders = () => true;
+        await Host.Tools.RunAsync("schedule.add", ["reminder", "in 20 minutes", "pranie"], No, default);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Host.Tools.RunAsync("schedule.add", ["work", "tomorrow at 9:00", "open mail"], No, default));
+        var entry = Assert.Single(rig.It.Schedule.Entries);
+        Host.Tools.TrustsOrders = () => false; // Mail or a file was read: somebody else may be behind it.
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Host.Tools.RunAsync("schedule.remove", [entry.Id], No, default));
+        Host.Tools.TrustsOrders = () => true;
+        await Host.Tools.RunAsync("schedule.remove", [entry.Id], No, default);
+        Assert.Empty(rig.It.Schedule.Entries);
+    }
+    [Fact] public async Task ARiskyToolAsksWhateverItSaysOfItself()
+    {
+        var box = new Toolbox(() => [new("x.pay", "", ToolKind.Risky, (_, _) => Task.FromResult("paid")) { IsUndoable = _ => true }], () => false, () => false) { TrustsOrders = () => true };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => box.RunAsync("x.pay", [], _ => throw new OperationCanceledException(), default));
+    }
+
     [Fact] public async Task TheModelAddsAndRemovesOnlyAfterTheUserSawWhat()
     {
         var questions = new List<string>();

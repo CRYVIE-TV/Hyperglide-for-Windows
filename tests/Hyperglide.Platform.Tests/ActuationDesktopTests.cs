@@ -205,24 +205,35 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         }
     });
 
+    /// <summary>The browser part of the test window now and then takes the front for itself for a moment, and other windows may come up too. The page counts
+    /// that: only then is it tried again. Without it whatever is missing is a failure.</summary>
     [Fact] public void WorksInAWebPage() => With(async live =>
     {
         const string text = "Zażółć gęślą jaźń 👍🏽 @#{}[] end";
-        if (!await live.Run(new AgentAction.Set(await live.On("Search"), text), new AgentAction.Set(await live.On("Comment"), "a\nb"))) return;
-        await Task.Delay(200);
-        Assert.Empty(live.Delegate.Failures);
-        Assert.Equal(text, (await live.Find("Search")).Value);
-        Assert.Contains("b", (await live.Find("Comment")).Value);
-        Assert.Empty(live.Delegate.Failures);
-        await live.Run(new AgentAction.Set(await live.On("Card"), "synthetic"));
-        Assert.StartsWith(ConsentGuard.StopMessage(ConsentStopReason.Password), Assert.Single(live.Delegate.Failures));
-        live.Executor.TakeFeedback();
-        // The page names an amount but nobody who gets it, so the payment can't be verified and isn't even asked about.
-        live.Delegate.Failures.Clear();
-        await live.Run(new AgentAction.Click(await live.On("Pay")));
-        Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Unverifiable)], live.Delegate.Failures);
-        Assert.Empty(live.Delegate.Prompts);
-        live.Delegate.Failures.Clear();
+        for (int attempt = 1; ; attempt++)
+        {
+            live.Delegate.Failures.Clear(); live.Delegate.Prompts.Clear(); live.Executor.TakeFeedback();
+            live.Window.Ask("js window.blurs = 0; window.onblur = () => { window.blurs++; }; 1");
+            try { await Once(); return; }
+            catch (Exception e) when (attempt < 5 && (live.Window.Ask("js window.blurs") != "0" || live.Window.Ask("js document.hasFocus()") != "true")) { output.WriteLine($"attempt {attempt}, the page lost the focus: {e.GetType().Name}"); }
+        }
+        async Task Once()
+        {
+            if (!await live.Run(new AgentAction.Set(await live.On("Search"), text), new AgentAction.Set(await live.On("Comment"), "a\nb"))) return;
+            await Task.Delay(200);
+            Assert.Empty(live.Delegate.Failures);
+            Assert.Equal(text, (await live.Find("Search")).Value);
+            Assert.Contains("b", (await live.Find("Comment")).Value);
+            await live.Run(new AgentAction.Set(await live.On("Card"), "synthetic"));
+            Assert.StartsWith(ConsentGuard.StopMessage(ConsentStopReason.Password), Assert.Single(live.Delegate.Failures));
+            live.Executor.TakeFeedback();
+            // The page names an amount but nobody who gets it, so the payment can't be verified and isn't even asked about.
+            live.Delegate.Failures.Clear();
+            await live.Run(new AgentAction.Click(await live.On("Pay")));
+            Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Unverifiable)], live.Delegate.Failures);
+            Assert.Empty(live.Delegate.Prompts);
+            live.Delegate.Failures.Clear();
+        }
     }, "web");
 
     /// <summary>"Send message to Ala" on a profile opens the place to write. It was judged as sending, found no text and stopped every time.</summary>
@@ -249,18 +260,22 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         {
             await Click(label);
             Assert.Empty(live.Delegate.Failures);
-            var prompt = Assert.Single(live.Delegate.Prompts);
-            Assert.Contains(label, prompt); Assert.Contains(L10n.Tr("risk.consent.no_text"), prompt); Assert.DoesNotContain("zł", prompt);
+            if (label == Message) Assert.Empty(live.Delegate.Prompts); // It only opens the place to write.
+            else
+            {
+                var prompt = Assert.Single(live.Delegate.Prompts);
+                Assert.Contains(label, prompt); Assert.Contains(L10n.Tr("risk.consent.no_text"), prompt); Assert.DoesNotContain("zł", prompt);
+            }
             Assert.Equal("pressed " + id, Pressed());
         }
         live.Delegate.OnPrompt = _ => false;
-        await Click(Message);
+        await Click(Invite);
         Assert.Single(live.Delegate.Prompts);
         Assert.Equal("", Pressed());
 
         // Approved for Ala with nothing written: not for Bob, and not with a text that appeared meanwhile.
         live.Delegate.OnPrompt = _ => { live.Window.Ask("page draft"); Thread.Sleep(200); return true; };
-        await Click(Message);
+        await Click(Invite);
         Assert.True(ConsentGuard.IsConsentStop(Assert.Single(live.Delegate.Failures)));
         Assert.Equal("", Pressed());
 
@@ -275,7 +290,7 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         Assert.Equal("", Pressed());
 
         live.Delegate.OnPrompt = _ => { live.Window.Ask("page bob"); Thread.Sleep(200); return true; };
-        await Click(Message);
+        await Click(Invite);
         Assert.Single(live.Delegate.Failures);
         Assert.Equal("", Pressed());
         live.Delegate.Failures.Clear();
@@ -349,7 +364,8 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
     [Fact] public void ItJumpsToAConversationAndWritesThereOnEveryMonitor() => With(async live =>
     {
         using var over = new TestWindow("color");
-        var executor = new ActionExecutor(live.Engine, new FakeOverlay(), new AppSettings(), AsDiscord.Of(live.Access), new Guarded(live.Window, new InputController(live.Clipboard, live.Access.PasteProbeAsync,
+        var settings = new AppSettings(); // Kept in memory only.
+        var executor = new ActionExecutor(live.Engine, new FakeOverlay(), settings, AsDiscord.Of(live.Access), new Guarded(live.Window, new InputController(live.Clipboard, live.Access.PasteProbeAsync,
             e => { if (Win.Pid(Win.Foreground) != live.Window.Pid) throw new NotInFront(); InputController.Send(e); }, () => Win.Cursor, k => (PInvoke.GetAsyncKeyState((int)k) & 0x8000) != 0, InputQueue.HandledAsync)), new FakeOpener()) { Delegate = live.Delegate };
         var log = new List<string>();
         executor.Log = log.Add;
@@ -378,9 +394,7 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
             live.Delegate.OnPrompt = _ => { over.BringToFront(); Thread.Sleep(200); live.Window.BringToFront(); return true; };
             await Do(switcher, new AgentAction.Type("al"), enter);
             Assert.True(live.Delegate.Failures.Count == 0, string.Join("; ", log));
-            var prompt = Assert.Single(live.Delegate.Prompts);
-            Assert.Contains("Ala, znajomy", prompt);
-            Assert.Contains(ConsentOperation.Open.LocalizedTitle(), prompt); Assert.DoesNotContain(ConsentOperation.Send.LocalizedTitle(), prompt);
+            Assert.Empty(live.Delegate.Prompts); // It only goes to the conversation.
             Assert.Equal("jump Ala", Did());
 
             await Do(new AgentAction.Type("Hej"), enter);
@@ -393,13 +407,16 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         await Open();
         live.Delegate.OnPrompt = _ => true;
         await Do(switcher, new AgentAction.Type("al\n"));
-        Assert.Contains("Ala, znajomy", Assert.Single(live.Delegate.Prompts));
+        Assert.Empty(live.Delegate.Prompts);
         Assert.Equal("jump Ala", Did());
 
         // A yes for Ola is none for Olek, who took her place meanwhile.
         await Open();
         live.Delegate.OnPrompt = _ => { live.Window.Ask("page other"); Thread.Sleep(200); return true; };
-        await Do(switcher, new AgentAction.Type("ola"), enter);
+        await Do(switcher, new AgentAction.Type("ola"));
+        settings.ConfirmEveryChange = true; // Else going there needs no yes.
+        await Do(enter);
+        settings.ConfirmEveryChange = false;
         Assert.Contains("Ola, znajomy", Assert.Single(live.Delegate.Prompts));
         Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Changed)], live.Delegate.Failures);
         Assert.Equal("", Did());

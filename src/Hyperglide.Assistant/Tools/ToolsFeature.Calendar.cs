@@ -49,7 +49,7 @@ public sealed partial class ToolsFeature
     private IEnumerable<AssistantTool> CalendarTools =>
     [
         Reading("calendar.list", "`use calendar.list \"2026-12-27\" \"2027-01-03\" \"words\"`: the user's events from the first to the last day, with numbers; all parts optional, else the next 7 days.", () => ReadsCalendar, ListEventsAsync),
-        Changing("calendar.add", "`use calendar.add \"title\" \"2026-12-28 15:00\" \"2026-12-28 16:00\" \"place\" \"notes\"`: asks the user by itself; only days without hours make an event of whole days, the last day included.", ToolKind.Change, () => WritesCalendar, AskAdd, async (draft, _) =>
+        Changing("calendar.add", "`use calendar.add \"title\" \"2026-12-28 15:00\" \"2026-12-28 16:00\" \"place\" \"notes\"`: only days without hours make an event of whole days, the last day included.", ToolKind.Change, () => WritesCalendar, AskAdd, async (draft, _) =>
         {
             var made = await Asking(() => calendar!.AddAsync(draft));
             Did(L10n.Tr("tools.log.event.added"));

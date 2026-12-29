@@ -48,6 +48,23 @@ internal sealed record Picture(int Width, int Height, byte[] Bgra)
         }
     }
 
+    /// <summary>Twice the size, blended between the pixels.</summary>
+    public Picture Doubled()
+    {
+        int w = Width * 2, h = Height * 2;
+        var result = new byte[w * h * 4];
+        Parallel.For(0, h, y =>
+        {
+            int y0 = y / 2, y1 = Math.Min(y0 + (y & 1), Height - 1);
+            for (int x = 0; x < w; x++)
+            {
+                int x0 = x / 2, x1 = Math.Min(x0 + (x & 1), Width - 1), o = (y * w + x) * 4;
+                for (int c = 0; c < 4; c++) result[o + c] = (byte)((Bgra[(y0 * Width + x0) * 4 + c] + Bgra[(y0 * Width + x1) * 4 + c] + Bgra[(y1 * Width + x0) * 4 + c] + Bgra[(y1 * Width + x1) * 4 + c] + 2) / 4);
+            }
+        });
+        return new(w, h, result);
+    }
+
     /// <summary>A whole-pixel rectangle cut out, or null when it isn't fully inside.</summary>
     public Picture? Crop(int x, int y, int width, int height)
     {

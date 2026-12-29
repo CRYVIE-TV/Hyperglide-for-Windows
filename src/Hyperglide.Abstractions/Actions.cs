@@ -86,7 +86,8 @@ public abstract record AgentAction
     public sealed record Key(ValueList<KeyCombo> Combos) : AgentAction;
     public sealed record Open(string What) : AgentAction;
     public sealed record Wait(int Milliseconds) : AgentAction;
-    public sealed record Look(bool Screenshot) : AgentAction;
+    /// <param name="Find">Words of a control or text to look for in the whole window.</param>
+    public sealed record Look(bool Screenshot, string? Find = null) : AgentAction;
     public sealed record Say(string Text) : AgentAction;
     public sealed record Annotate(Annotation Annotation) : AgentAction;
     public sealed record ClearAnnotations : AgentAction;

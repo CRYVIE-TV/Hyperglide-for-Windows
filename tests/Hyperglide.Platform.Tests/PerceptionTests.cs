@@ -1,4 +1,5 @@
 using System.IO;
+using Hyperglide.Core;
 using System.Windows.Media.Imaging;
 using Interop.UIAutomationClient;
 namespace Hyperglide.Platform.Tests;
@@ -48,6 +49,69 @@ public sealed class PerceptionTests
             N("AXStaticText", "•", 5, 5, 10, 10));
         Assert.Equal(["From child", "First", "Second"], list.Select(e => e.Label));
         Assert.Equal([1, 2, 3], list.Select(e => e.Id));
+    }
+
+    // ---- Parts of a window
+
+    /// <summary>A chat: a long column of rows, messages, a field under them, people on the right.</summary>
+    private static UiNode[] Chat(int rows, int messages) =>
+    [
+        N("AXGroup", "", 0, 0, 250, 800, [.. Enumerable.Range(0, rows).Select(i => N("AXButton", $"Channel {i}", 0, i * 800.0 / rows, 240, 800.0 / rows))]),
+        N("AXGroup", "", 250, 0, 550, 800,
+            N("AXGroup", "", 250, 0, 550, 740, [.. Enumerable.Range(0, messages).Select(i => N("AXStaticText", $"Message {i}", 260, i * 740.0 / messages, 500, 740.0 / messages))]),
+            N("AXTextArea", "Write", 260, 745, 500, 50)),
+        N("AXGroup", "", 800, 0, 200, 800, [.. Enumerable.Range(0, 60).Select(i => N("AXButton", $"Person {i}", 800, i * 13, 200, 13))]),
+    ];
+    private static ElementWalk Read(string? find, params UiNode[] children)
+    {
+        var walk = new ElementWalk(Screen, Screen, () => false, find is null ? null : ElementFinder.Words(find));
+        walk.Run([new(N("AXWindow", "Main", 0, 0, 1000, 800, children), RootKind.Window)]);
+        return walk;
+    }
+
+    [Fact] public void ALongColumnLeavesRoomForTheContent()
+    {
+        var walk = Read(null, Chat(300, 200));
+        var list = Walk(Chat(300, 200));
+        Assert.True(list.Count <= 220);
+        Assert.Contains(list, e => e.Label == "Write");
+        Assert.True(list.Count(e => e.Label.StartsWith("Person")) >= 50);
+        // The newest are at the end, next to the field.
+        Assert.True(list.Count(e => e.Label.StartsWith("Message")) >= 40);
+        Assert.Contains(list, e => e.Label == "Message 199");
+        Assert.DoesNotContain(list, e => e.Label == "Message 0");
+        Assert.True(walk.Truncated);
+        Assert.False(walk.WasCut);
+        Assert.Contains(walk.LeftOut, p => p.Place == "left" && p.Controls > 100);
+        Assert.Contains(walk.LeftOut, p => p.Place == "middle" && p.Texts > 100);
+        Assert.Equal(300 + 200 + 1 + 60, walk.Whole.Count);
+    }
+
+    [Fact] public void FindBringsWhatDidNotFitAndNamesWhatIsScrolledAway()
+    {
+        var chat = Chat(300, 200);
+        Assert.DoesNotContain(Walk(chat), e => e.Label == "Channel 287");
+        UiNode[] more = [.. chat, N("AXScrollArea", "", 250, 0, 500, 100, N("AXButton", "Channel 287 settings", 260, 900, 100, 30), N("AXSecureTextField", "Channel 287 password", 260, 950, 100, 30))];
+        var walk = new ElementWalk(Screen, Screen, () => false, ElementFinder.Words("channel 287"));
+        Assert.Contains(walk.Run([new(N("AXWindow", "Main", 0, 0, 1000, 800, more), RootKind.Window)]), e => e.Info.Label == "Channel 287");
+        Assert.Equal("button \"Channel 287 settings\" (below)", Assert.Single(walk.OutOfView));
+    }
+
+    [Fact] public void ABubbleThatRepeatsAControlTakesNoRoom()
+    {
+        var walk = Read(null, [.. Enumerable.Range(0, 215).Select(i => N("AXButton", $"Tool {i}", i % 20 * 50, i / 20 * 40, 40, 30)), .. Enumerable.Range(0, 100).Select(i => N("AXStaticText", $"Tool {i}", i * 9, 600, 8, 10)), N("AXStaticText", "Real words", 0, 700, 100, 20)]);
+        Assert.Contains(Walk([.. Enumerable.Range(0, 215).Select(i => N("AXButton", $"Tool {i}", i % 20 * 50, i / 20 * 40, 40, 30)), .. Enumerable.Range(0, 100).Select(i => N("AXStaticText", $"Tool {i}", i * 9, 600, 8, 10)), N("AXStaticText", "Real words", 0, 700, 100, 20)]), e => e.Label == "Real words");
+        Assert.Empty(walk.LeftOut);
+    }
+
+    [Fact] public void ADocumentFullOfControlsIsAPartOfTheWindow()
+    {
+        UiNode Document(params UiNode[] inside) => N("AXTextArea", "App", 0, 0, 900, 700, inside) with { IsDocument = true };
+        var app = Walk(Document([.. Enumerable.Range(0, 5).Select(i => N("AXButton", $"B{i}", 0, i * 40, 80, 30)), N("AXStaticText", "Hello", 200, 200, 100, 20)]));
+        Assert.Equal(["B0", "B1", "B2", "B3", "B4", "Hello"], app.Select(e => e.Label).Order());
+        // A letter with a link stays one field.
+        var letter = Assert.Single(Walk(Document(N("AXStaticText", "Dear all", 0, 0, 100, 20), N("AXLink", "here", 0, 40, 30, 20))));
+        Assert.Equal("AXTextArea", letter.Role);
     }
 
     [Fact] public void WhatIsScrolledAwayIsLeftOutAndTheRestIsCut()
@@ -125,6 +189,24 @@ public sealed class PerceptionTests
         Assert.Equal([0xFF, 0xD8], jpeg[..2]);
         var frame = BitmapFrame.Create(new MemoryStream(jpeg));
         Assert.Equal((20, 25), (frame.PixelWidth, frame.PixelHeight));
+    }
+
+    [Fact] public void ButtonsSideBySideAreTwoTexts()
+    {
+        var parts = PictureReader.Split([("Cancel", new(0, 0, 60, 16)), ("Delete", new(140, 0, 50, 16)), ("account", new(196, 0, 60, 16))]).ToList();
+        Assert.Equal(["Cancel", "Delete account"], parts.Select(p => p.Text));
+        Assert.Equal(new RectD(140, 0, 116, 16), parts[1].Frame);
+    }
+
+    [Fact] public void APlaceIsTheSameWhenOnlyItsShadeChanged()
+    {
+        Picture Bars(int from, int background, int ink) => new(40, 20, [.. Enumerable.Range(0, 800).SelectMany(i => { byte v = (byte)(i % 40 >= from && i % 40 < from + 12 ? ink : background); return new[] { v, v, v, (byte)255 }; })]);
+        Assert.True(PictureReader.LooksSame(Bars(5, 40, 220), Bars(5, 40, 220)));
+        Assert.True(PictureReader.LooksSame(Bars(5, 40, 220), Bars(5, 60, 240)));
+        Assert.False(PictureReader.LooksSame(Bars(5, 40, 220), Bars(22, 40, 220)));
+        Assert.False(PictureReader.LooksSame(Bars(5, 40, 220), Bars(5, 40, 40)));
+        Assert.NotEqual(PictureReader.Mark(Bars(5, 40, 220)), PictureReader.Mark(Bars(22, 40, 220)));
+        Assert.Equal((80, 40), (Bars(5, 40, 220).Doubled().Width, Bars(5, 40, 220).Doubled().Height));
     }
 
     [Theory, InlineData(1.0), InlineData(2.5)] public void HdrWhiteStaysWhiteAndHighlightsClip(double white)

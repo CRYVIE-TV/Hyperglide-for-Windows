@@ -8,12 +8,12 @@ namespace Hyperglide.Core;
 /// <param name="Exact">Said in English, where names have no endings: "tell Paula" is never Paul.</param>
 public sealed partial record SendOrder(string Name, string? Surname = null, bool Genitive = false, bool Exact = false)
 {
-    private static readonly HashSet<string> EnglishVerbs = ["send", "write", "tell", "message", "text", "dm", "ask", "inform", "reply", "answer"];
+    private static readonly HashSet<string> EnglishVerbs = ["send", "write", "tell", "message", "text", "dm", "ask", "inform", "reply", "answer", "remind", "thank", "let"];
     /// <summary>They ask for the accusative, which men's names share with the genitive: "zapytaj Paula".</summary>
-    private static readonly HashSet<string> AccusativeVerbs = ["zapytaj", "spytaj", "poinformuj", "powiadom"];
+    private static readonly HashSet<string> AccusativeVerbs = ["zapytaj", "spytaj", "poinformuj", "powiadom", "popros"];
     private static readonly HashSet<string> Verbs =
     [
-        "napisz", "napisac", "wyslij", "wyslac", "przeslij", "przeslac", "odpisz", "odpisac", "odpowiedz", "powiedz", "przekaz", .. AccusativeVerbs, .. EnglishVerbs,
+        "napisz", "napisac", "wyslij", "wyslac", "przeslij", "przeslac", "odpisz", "odpisac", "odpowiedz", "powiedz", "przekaz", "przypomnij", "podziekuj", "pogratuluj", "znac", .. AccusativeVerbs, .. EnglishVerbs,
     ];
     /// <summary>What may stand right before such a verb for it to be an order. After anything else ("jak napisać", "that he should tell") it isn't one.</summary>
     private static readonly HashSet<string> Before = ["i", "a", "oraz", "potem", "nastepnie", "teraz", "prosze", "mozesz", "jarvis", "hej", "and", "then", "now", "please", "you", "hey", "also"];
@@ -36,6 +36,13 @@ public sealed partial record SendOrder(string Name, string? Surname = null, bool
     /// <summary>The user wants to see it first, or doesn't want it sent: no order counts, earlier ones included.</summary>
     public static bool HoldsBack(string text) => Held().IsMatch(TextTools.Fold(Quoted().Replace(text, " ")));
 
+    // Everything before the text of the message: nobody is named, so it is whoever the open conversation is with.
+    [GeneratedRegex(@"^(?:(?:jarvis|hej|hey|prosze|please|ok|okej|and|now|teraz)[, ]+)*(?:(?:odpisz|odpowiedz)(?: (?:mu|jej|im|tu|tutaj|na to|na te wiadomosc))?|(?:wyslij|wysylaj)(?: (?:to|ja|te wiadomosc|wiadomosc|teraz|juz))*|reply(?: (?:to )?(?:him|her|them|this|that|it|here))?|answer (?:him|her|them)|send (?:it|this|that|the message|this message)(?: now)?)(?=$| (?:ze|zeby|that|saying|with)\b| *[:,.!–—-])",
+        RegexOptions.CultureInvariant)] private static partial Regex Open();
+    /// <summary>"Odpisz, że już jadę", "send it": an order about the conversation that is open as they say it.</summary>
+    public static bool IsForOpenConversation(string text) => !HoldsBack(text) && In(text).Count == 0 && Open().IsMatch(TextTools.Fold(Quoted().Replace(text, " : ")).Trim())
+        && !Regex.IsMatch(TextTools.Fold(Quoted().Replace(text, " ")), @"\b(?:mail\w*|e-mail\w*|email\w*|sms\w*)\b", RegexOptions.CultureInvariant);
+
     private sealed record Word(string Folded, bool IsCapital, bool EndsPhrase, bool StartsText);
 
     public static List<SendOrder> In(string text)
@@ -55,7 +62,12 @@ public sealed partial record SendOrder(string Name, string? Surname = null, bool
             inMessage |= i > 0 && words[i - 1].StartsText && orders.Count > 0;
             if (inMessage) { if (i > 0 && words[i - 1].EndsPhrase && !words[i - 1].StartsText && words[i].IsCapital) inMessage = false; else continue; }
             if (words[i].Folded is "ze" or "that" && orders.Count > 0) { inMessage = true; continue; }
-            if (!Verbs.Contains(words[i].Folded) || words[i].EndsPhrase || !(starts || Before.Contains(words[i - 1].Folded))) continue;
+            // "daj znać Ani": the order is in the word before.
+            bool known = words[i].Folded == "znac";
+            if (known ? i == 0 || words[i - 1].Folded is not ("daj" or "dac") : !(starts || Before.Contains(words[i - 1].Folded))) continue;
+            if (!Verbs.Contains(words[i].Folded) || words[i].EndsPhrase) continue;
+            // "let Sam know", never "let Sam in".
+            if (words[i].Folded == "let" && !words.Skip(i + 2).Take(2).Any(w => w.Folded == "know")) continue;
             i = Read(words, i + 1, orders) - 1;
         }
         return orders;

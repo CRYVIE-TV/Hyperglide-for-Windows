@@ -47,7 +47,7 @@ public sealed partial class ActionExecutor
         if (await Now(access.IdentityAsync(native), cancel) is { } live)
         {
             if (requireEnabled && ElementCheck.DisabledRefusal(live.Role ?? info.Role, live.Enabled, id, live.Label ?? info.Label) is { } refusal) throw new DisabledException(refusal);
-            if (!string.IsNullOrEmpty(live.Role) && info.Role.Length > 0 && live.Role != info.Role) throw new FailedException($"#{id} changed since you looked (it is now a different kind of element); look again");
+            if (!string.IsNullOrEmpty(live.Role) && info.Role.Length > 0 && !ElementCheck.IsSameKind(info.Role, live.Role)) throw new FailedException($"#{id} changed since you looked (it is now a different kind of element); look again");
             if (live.Label is { } label && ElementCheck.LabelChangeMatters(info.Role, info.Label, label))
                 throw new FailedException($"#{id} changed from “{info.Label.TruncatedForDisplay(30)}” to “{label.TruncatedForDisplay(30)}”; look again");
         }

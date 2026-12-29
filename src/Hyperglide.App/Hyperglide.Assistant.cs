@@ -22,6 +22,7 @@ internal sealed partial class Hyperglide
     {
         var host = new FeatureHost(this);
         host.Tools = new(() => features?.Tools ?? [], () => settings.Halted, () => callTalk?.IsOn == true);
+        host.Tools.TrustsOrders = () => !settings.ConfirmEveryChange && !agent.HasReadForeignText && agent.ExecutorTakesOrders();
         features = new(host, (where, e) => AppLog.Error("Assistant " + where, e));
         executor.Tools = host.Tools;
         actions.OnWritten = features.Logged;

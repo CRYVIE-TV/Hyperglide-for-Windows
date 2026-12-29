@@ -2,7 +2,13 @@ using Hyperglide.Core;
 using Interop.UIAutomationClient;
 namespace Hyperglide.Platform;
 
-internal sealed record WindowReading(List<WalkedElement> Elements, bool Truncated, bool Available);
+internal sealed record WindowReading(List<WalkedElement> Elements, bool Truncated, bool Available)
+{
+    public IReadOnlyList<LeftOutPart> LeftOut { get; init; } = [];
+    public IReadOnlyList<string> OutOfView { get; init; } = [];
+    /// <summary>Null when the tree wasn't read to its end.</summary>
+    public IReadOnlyList<UIElementInfo>? Whole { get; init; }
+}
 
 /// <summary>Reads one app window with its menus, popups and dialogs, on its own thread and within a time limit.</summary>
 internal sealed class WindowReader : IDisposable
@@ -33,10 +39,10 @@ internal sealed class WindowReader : IDisposable
         });
     }
 
-    public Task<WindowReading> ReadAsync(nint window, RectD display, RectD screens, CancellationToken cancel) =>
-        worker.Run(() => Read((HWND)window, display, screens, cancel));
+    public Task<WindowReading> ReadAsync(nint window, RectD display, RectD screens, CancellationToken cancel, string? find = null) =>
+        worker.Run(() => Read((HWND)window, display, screens, cancel, find));
 
-    private WindowReading Read(HWND window, RectD display, RectD screens, CancellationToken cancel)
+    private WindowReading Read(HWND window, RectD display, RectD screens, CancellationToken cancel, string? find)
     {
         long start = Stopwatch.GetTimestamp();
         double Elapsed() => Stopwatch.GetElapsedTime(start).TotalMilliseconds;
@@ -51,10 +57,10 @@ internal sealed class WindowReader : IDisposable
             if (roots.Count == 0) return new([], true, false);
             span = PerfTrace.Shared.Begin(PerfStage.PerceptionAxWalk);
             double limit = Math.Max(BudgetMs * 2, Elapsed() + MinimumMs + BudgetMs);
-            var walk = new ElementWalk(display, screens, () => cancel.IsCancellationRequested || Elapsed() > limit);
+            var walk = new ElementWalk(display, screens, () => cancel.IsCancellationRequested || Elapsed() > limit, find is null ? null : ElementFinder.Words(find));
             var elements = walk.Run(roots);
             PerfTrace.Shared.End(span);
-            return new([.. elements.Select(WithExtraText)], walk.Truncated, true);
+            return new([.. elements.Select(WithExtraText)], walk.Truncated, true) { LeftOut = walk.LeftOut, OutOfView = walk.OutOfView, Whole = walk.WasCut ? null : walk.Whole };
         }
         catch (UiaTimeoutException) { return new([], true, false); }
     }

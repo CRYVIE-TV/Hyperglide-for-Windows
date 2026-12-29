@@ -15,6 +15,8 @@ internal interface IScreenCapture
     /// <summary>The rectangle `crop` of the display canvas's picture (the whole when null), as JPEG. Null when nothing can be captured.</summary>
     Task<byte[]?> CaptureAsync(Display display, Canvas displayCanvas, RectD? crop);
     Task<byte[]?> StillAsync(Display display, RectD? area, bool png);
+    /// <summary>The part of the screen as it is, uncompressed. Null when nothing can be captured.</summary>
+    Task<Picture?> PictureAsync(Display display, RectD area) => Task.FromResult<Picture?>(null);
     void Warm(Display display);
     void Stop();
 }
@@ -75,6 +77,13 @@ internal sealed class ScreenCapture : IScreenCapture, IDisposable
             try { return Grab(display, local, (int)visible.Width, (int)visible.Height)?.Encode(png); }
             finally { if (!keep) Close(); }
         });
+    }
+
+    public Task<Picture?> PictureAsync(Display display, RectD area)
+    {
+        KeepAlive();
+        return worker.Run(() => area.Width < 1 || area.Height < 1 || !display.Frame.Contains(area) ? null
+            : Grab(display, new(area.X - display.Frame.X, area.Y - display.Frame.Y, area.Width, area.Height), (int)area.Width, (int)area.Height));
     }
 
     private void KeepAlive() => idle.Change(IdleTimeout, Timeout.InfiniteTimeSpan);

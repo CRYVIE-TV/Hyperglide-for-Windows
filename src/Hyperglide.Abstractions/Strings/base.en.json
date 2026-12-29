@@ -1224,6 +1224,8 @@
  "risk.app_fallback": "the app",
  "risk.source.screen": "screen",
  "risk.source.dialog": "dialog",
+ "risk.click_unknown_task": "Click in {0} at {1}? The app doesn’t say what is there. If you agree, other such places in {0} won’t be asked about until this task ends, unless its window mentions paying, sending or deleting.",
+ "risk.click_unknown": "Click in {0} at {1}? The app doesn’t say what is there, so it can’t be checked.",
  "risk.click_label": "Click “{0}” in {1}?",
  "risk.click_warning": "Click “{0}” in {1}? The {2} says “{3}”.",
  "risk.drag_trash": "Drag to “{0}” in {1}? It deletes what you drop.",

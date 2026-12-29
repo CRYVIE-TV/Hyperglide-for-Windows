@@ -1224,6 +1224,8 @@
  "risk.app_fallback": "aplikacji",
  "risk.source.screen": "Ekran",
  "risk.source.dialog": "Okno dialogowe",
+ "risk.click_unknown_task": "Kliknąć w {0} w miejscu {1}? Aplikacja nie podaje, co tam jest. Jeśli się zgodzisz, o inne takie miejsca w {0} nie zapytam do końca tego zadania, chyba że w oknie będzie mowa o płaceniu, wysyłaniu albo usuwaniu.",
+ "risk.click_unknown": "Kliknąć w {0} w miejscu {1}? Aplikacja nie podaje, co tam jest, więc nie da się tego sprawdzić.",
  "risk.click_label": "Kliknąć „{0}” w {1}?",
  "risk.click_warning": "Kliknąć „{0}” w {1}? {2} mówi: „{3}”.",
  "risk.drag_trash": "Przeciągnąć do „{0}” w {1}? To usuwa upuszczone elementy.",

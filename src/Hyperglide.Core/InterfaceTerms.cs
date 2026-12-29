@@ -34,6 +34,8 @@ internal static partial class InterfaceTerms
         "prywatnosc bezpieczenstwo haslo hasla uprawnienia jezyk jezyki region klawiatura mysz wyswietlacz siec internet urzadzenie urzadzenia drukarka drukarki pamiec bateria zasilanie system aktualizacja aktualizacje wersja zainstaluj odinstaluj " +
         "rozszerzenia rozszerzenie wtyczki aplikacja aplikacje sklep koszyk produkty kategorie kategoria cena marka zaloguj wyloguj sie przelacz wlacz wylacz przypnij odepnij zablokuj odblokuj rozwin zwin minimalizuj maksymalizuj przywroc podziel scal uruchom konsola kod podglad " +
         "nawigacja adres lokalizacja sciezka zarzadzaj zarzadzanie sterowanie centrum pulpit przeglad raport raporty statystyki podsumowanie akcje dzialania polecenia szybki szybkie dostep glowna glowne dodatkowe zobacz przegladaj czytaj napisz nieprzeczytane etykiety etykieta tagi reguly szablon szablony " +
+        "voice mic input output effects appearance accessibility shortcut shortcuts keybind keybinds hotkey hotkeys server servers connection connections session sessions friends thread threads threshold sensitivity quality " +
+        "glos glosu glosowe wejscie wyjscie efekty wyglad ulatwienia dostepnosc skrot skroty klawiszowe klawiszowy serwer serwery serwera polaczen znajomi watek watki czulosc jakosc mikrofonu kamery " +
         "tylko te ten ta to tej tego zakladek ulubionych witryna witryny witrynie wyswietl karty site sites " +
         "opcji ustawieniach plikami folderu folderze folderow dokumentu dokumentow zdjec obrazu obrazow filmu filmow wideo tekstu koloru kolorow motywu stylu stylow widoku ekranu okna okien kart strone stron tabeli tabele wiersza kolumne slajdu wykresu komentarza komentarzy notatke notatek " +
         "konta konto profilu uzytkownika uzytkownikow osobe osob czatu kanalu zespolu wiadomosci poczty kalendarza zadania zadan wydarzenia spotkania powiadomien historii biblioteki listy liste grupe projektu projektow szablonu szablonow aplikacji sklepu koszyka jezyka urzadzen urzadzenia systemu aktualizacji rozszerzen " +
@@ -53,6 +55,44 @@ internal static partial class InterfaceTerms
 
     [GeneratedRegex(@"\s*\((?:ctrl|alt|shift|win)[^)]*\)|\s+(?:ctrl|alt|shift|win)\s*\+.*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Shortcut();
     [GeneratedRegex(@"(?<=\.)\s")] private static partial Regex Sentence();
+
+    /// <summary>Words of interfaces that mean the same, in both languages: what was learned under one name helps under the other.</summary>
+    private static readonly Dictionary<string, string> Meanings = new[]
+    {
+        "settings setting preferences preference options ustawienia ustawien ustawieniach preferencje opcje opcji", "more additional wiecej dodatkowe", "search find szukaj wyszukaj znajdz wyszukiwanie wyszukiwania",
+        "file files plik pliki pliku plikow", "edit edytuj edycja edycji", "view widok widoku", "help pomoc", "new nowy nowa nowe", "add dodaj", "open otworz", "close zamknij", "save zapisz", "export eksport eksportuj", "import importuj",
+        "print drukuj drukowanie", "share udostepnij udostepnianie", "account accounts konto konta", "profile profiles profil profile", "user users uzytkownik uzytkownika uzytkownicy", "friends znajomi", "members member czlonkowie",
+        "notifications notification powiadomienia powiadomien", "message messages wiadomosc wiadomosci", "inbox odebrane", "calendar kalendarz kalendarza", "history historia historii", "favorites favourites ulubione ulubionych",
+        "library biblioteka biblioteki", "language languages jezyk jezyki", "appearance theme themes wyglad motyw motywy", "privacy prywatnosc", "security bezpieczenstwo", "sound audio dzwiek", "voice glos glosu glosowe",
+        "microphone mic mikrofon mikrofonu", "speaker glosnik", "headphones sluchawki", "camera kamera kamery", "video wideo", "volume glosnosc glosnosci", "mute wycisz", "record nagraj", "play odtworz odtwarzaj", "pause wstrzymaj pauza",
+        "shortcuts shortcut keybinds keybind hotkeys hotkey skroty skrot", "keyboard klawiatura", "mouse mysz", "display wyswietlacz", "screen ekran ekranu", "window okno", "tab tabs karta karty", "menu menu", "tools tool narzedzia",
+        "format formatowanie", "insert wstaw", "layout uklad", "download downloads pobierz pobrane", "upload przeslij", "update updates aktualizacja aktualizacje", "about information info informacje", "advanced zaawansowane", "general ogolne",
+        "devices device urzadzenia urzadzenie", "connections connection polaczenia polaczenie", "accessibility dostepnosc", "input wejscie", "output wyjscie", "quality jakosc", "sensitivity czulosc", "sort sortuj sortowanie", "filter filters filtr filtry filtruj",
+        "copy kopiuj", "paste wklej", "undo cofnij", "back wstecz wroc", "next dalej nastepny nastepna", "home glowna", "channel channels kanal kanaly", "server servers serwer serwery", "call calls polaczenie", "folder folders folder foldery",
+        "folder folderze", "image images picture pictures obraz obrazy", "photo photos zdjecie zdjecia", "music muzyka", "project projects projekt projekty", "task tasks zadanie zadania", "extensions extension plugins rozszerzenia wtyczki",
+    }.Select(g => g.Split(' ')).SelectMany(g => g.Select(w => (Word: w, Means: g[0]))).DistinctBy(p => p.Word).ToDictionary(p => p.Word, p => p.Means, StringComparer.Ordinal);
+    public static string Meaning(string word) => Meanings.GetValueOrDefault(word, word);
+    /// <summary>What a control is about, whatever the language: "Więcej opcji" and "More options" are the same.</summary>
+    public static string Meaning(IEnumerable<string> words) => string.Join(' ', words.Where(w => !Small.Contains(w)).Select(Meaning).Order(StringComparer.Ordinal));
+
+    private static readonly HashSet<string> Small = ["a", "an", "the", "and", "or", "of", "for", "to", "in", "on", "at", "by", "with", "from", "as", "all", "any", "this", "your", "my", "me", "it", "is", "i", "oraz", "lub", "albo", "z", "ze", "w", "we", "na", "do", "od", "dla", "po", "za", "o"];
+    /// <summary>Too common to say by themselves what somebody is after.</summary>
+    private static readonly HashSet<string> Vague = ["open", "close", "show", "view", "new", "add", "save", "back", "next", "more", "find", "search", "go", "start", "stop", "end", "set", "turn", "ok", "yes", "no", "cancel", "done", "home", "menu", "window", "page", "file", "app", "please", "otworz", "zamknij", "pokaz", "widok", "nowy", "nowa", "nowe", "dodaj", "zapisz", "wstecz", "dalej", "wiecej", "znajdz", "szukaj", "wyszukaj", "przejdz", "ustaw", "anuluj", "gotowe", "tak", "nie", "okno", "strona", "plik", "wlacz", "wylacz", "aplikacja"];
+    public static int WordCount(string name) => RiskGate.Words(name).Count(w => !Small.Contains(w));
+
+    /// <summary>Whether a request speaks of this control: all its words that carry a meaning are in it, endings aside.</summary>
+    public static bool IsNamedIn(string name, IReadOnlyList<string> words)
+    {
+        var own = RiskGate.Words(name).Where(w => !Small.Contains(w)).ToList();
+        return own.Count > 0 && !own.All(Vague.Contains) && own.All(o => words.Any(w => IsSameWord(o, w)));
+    }
+    private static bool IsSameWord(string a, string b)
+    {
+        if (a == b || Meaning(a) == Meaning(b)) return true;
+        int shorter = Math.Min(a.Length, b.Length), same = 0;
+        while (same < shorter && a[same] == b[same]) same++;
+        return same >= 4 && a.Length - same <= 3 && b.Length - same <= 3;
+    }
 
     /// <summary>Apps that hold passwords or money.</summary>
     private static readonly string[] PrivateApps =

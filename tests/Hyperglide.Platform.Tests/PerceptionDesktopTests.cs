@@ -7,7 +7,10 @@ namespace Hyperglide.Platform.Tests;
 [Collection("Desktop"), Trait("Category", "Desktop")]
 public sealed class PerceptionDesktopTests(ITestOutputHelper output)
 {
-    private static PerceptionEngine Engine(TestWindow w) => new(new AppSettings(), new ForegroundTracker()) { WindowForTesting = w.Handle };
+    /// <summary>Windows goes on calling a tracker that nobody holds any more, and that ends the whole test run.</summary>
+    private static readonly List<ForegroundTracker> Trackers = [];
+    private static ForegroundTracker Tracker() { var t = new ForegroundTracker(); lock (Trackers) Trackers.Add(t); return t; }
+    private static PerceptionEngine Engine(TestWindow w) => new(new AppSettings(), Tracker()) { WindowForTesting = w.Handle };
 
     [Fact]
     public async Task ReadsAForm()
@@ -56,12 +59,41 @@ public sealed class PerceptionDesktopTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task ReadsTheTextsOfAWindowThatDrawsItself()
+    {
+        using var w = new TestWindow("drawn");
+        w.Ask("place 120 120 760 640 top");
+        Thread.Sleep(300);
+        using var engine = Engine(w);
+        var o = await engine.ObserveAsync(false);
+        output.WriteLine($"{o.CaptureMilliseconds} ms\n" + ObservationFormatter.Format(o with { RunningApps = [] }));
+        var settings = o.Elements.Single(e => e.Label == "Settings");
+        Assert.True(settings.IsFromPicture);
+        Assert.Equal(["Friends", "Library", "Settings", "Voice chat"], o.Elements.Where(e => e.Label is "Friends" or "Library" or "Settings" or "Voice chat").Select(e => e.Label).Order());
+        Assert.True(AgentController.NeedsScreenshot(ScreenshotPolicy.Auto, false, o, 12));
+        Assert.True(await engine.LooksSameAsync(settings.Frame));
+        var empty = new RectD(o.Elements.Single(e => e.Label == "Library").Frame.X, settings.Frame.Y + 260, 100, 30);
+        Assert.True(await engine.LooksSameAsync(empty));
+        w.Ask("draw Buy now");
+        Thread.Sleep(300);
+        Assert.False(await engine.LooksSameAsync(empty));
+        Assert.True(await engine.LooksSameAsync(settings.Frame));
+        var after = await engine.ObserveAsync(false);
+        Assert.NotEqual(o.PictureMark, after.PictureMark);
+        Assert.Equal(settings.Id, after.Elements.Single(e => e.Label == "Settings").Id);
+        Assert.NotNull(RiskGate.RiskyLabel(after.Elements.Single(e => e.Label == "Buy now")));
+        // Without screenshots nothing is read from a picture either.
+        using var off = new PerceptionEngine(new AppSettings { ScreenshotPolicy = ScreenshotPolicy.Never }, Tracker()) { WindowForTesting = w.Handle };
+        Assert.DoesNotContain((await off.ObserveAsync(false)).Elements, e => e.IsFromPicture);
+    }
+
+    [Fact]
     public async Task ReadsAModalDialog()
     {
         using var w = new TestWindow();
         w.Ask("dialog");
         Thread.Sleep(500);
-        using var engine = new PerceptionEngine(new AppSettings(), new ForegroundTracker());
+        using var engine = new PerceptionEngine(new AppSettings(), Tracker());
         engine.WindowForTesting = Win.TopLevel(h => Win.Pid(h) == w.Pid && Win.Title(h) == "Delete file?").First();
         var o = await engine.ObserveAsync(false);
         output.WriteLine(ObservationFormatter.Format(o with { RunningApps = [] }));
@@ -91,7 +123,7 @@ public sealed class PerceptionDesktopTests(ITestOutputHelper output)
         using var w = new TestWindow("color");
         if (!w.BringToFront()) { output.WriteLine("SKIPPED: the test window did not come to the front"); return; }
         using var capture = new ScreenCapture { OnlyFallback = fallback };
-        using var engine = new PerceptionEngine(new AppSettings(), new ForegroundTracker(), capture) { WindowForTesting = w.Handle };
+        using var engine = new PerceptionEngine(new AppSettings(), Tracker(), capture) { WindowForTesting = w.Handle };
         byte[]? jpeg = null;
         for (int i = 0; i < 5; i++)
         {

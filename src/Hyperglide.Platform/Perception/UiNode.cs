@@ -23,6 +23,8 @@ internal sealed record UiNode
     public bool Selected { get; init; }
     public bool ReadOnly { get; init; }
     public bool Expanded { get; init; }
+    /// <summary>The app calls it a document. That may be a text to write in, or a whole window full of controls.</summary>
+    public bool IsDocument { get; init; }
     /// <summary>Same element, same key.</summary>
     public string Key { get; init; } = "";
     public object? Native { get; init; }
@@ -33,6 +35,31 @@ internal sealed record UiNode
 }
 
 internal sealed class UiaTimeoutException(Exception inner) : Exception("The app did not answer in time.", inner);
+
+/// <summary>A document is judged by what is in it, not by the program it belongs to: with several controls inside it is a part of the window, and what is in it has to be listed.</summary>
+internal static class DocumentArea
+{
+    private const int Enough = 3, MostNodes = 600;
+    // A link, a picture or a row of a table is part of a text.
+    private static bool IsControl(UiNode n) => n.Role is "AXButton" or "AXTextField" or "AXTextArea" or "AXSecureTextField" or "AXCheckBox" or "AXRadioButton" or "AXPopUpButton" or "AXComboBox" or "AXMenuButton" or "AXTab" or "AXSlider" or "AXSwitch";
+
+    public static bool HoldsControls(UiNode document)
+    {
+        var queue = new Queue<UiNode>([document]);
+        int controls = 0;
+        try
+        {
+            for (int visits = 0; visits < MostNodes && queue.TryDequeue(out var n); visits++)
+                foreach (var child in n.Children())
+                {
+                    if (IsControl(child) && ++controls >= Enough) return true;
+                    queue.Enqueue(child);
+                }
+        }
+        catch (UiaTimeoutException) { }
+        return false;
+    }
+}
 
 /// <summary>Role tables and text cleanup, from upstream's PerceptionAX.</summary>
 internal static class Roles

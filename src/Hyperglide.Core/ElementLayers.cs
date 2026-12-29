@@ -44,53 +44,6 @@ public static class ElementLayers
     }
 }
 
-public enum ElementTier { Interactive, Structure, Text }
-
-/// <summary>One candidate for the element list. Same label and rounded frame: a duplicate, listed once.</summary>
-public readonly record struct ElementEntry(bool Layered, bool Focused, ElementTier Tier, string Label, RectD Frame);
-
-/// <summary>Picks which elements fit the observation's element cap, in priority order: layer elements first (a dialog's buttons
-/// must not be cut for a long page behind it), then everything else; within each, the focused element, then controls, then
-/// structure (rows, headings), then a limited number of texts.</summary>
-public static class ElementSelection
-{
-    /// <summary>Chosen: indices into the entries, in their original order. Truncated: something was left out for lack of room.</summary>
-    public sealed record Selection(IReadOnlyList<int> Chosen, bool Truncated);
-
-    /// <param name="budget">Room left in the list.</param>
-    /// <param name="layerBudget">Of that room, how much layer elements may take before the rest gets a turn. Layer elements past
-    /// it still compete with the rest for what is left.</param>
-    /// <param name="maxTexts">Most static texts, focused ones aside.</param>
-    public static Selection Choose(IReadOnlyList<ElementEntry> entries, int budget, int layerBudget, int maxTexts)
-    {
-        var chosen = new bool[entries.Count];
-        var dedupe = new HashSet<(string, int, int, int, int)>();
-        int texts = 0, used = 0;
-
-        // False when it stopped for lack of room (or of text slots) with entries left.
-        bool Fill(int limit, bool layeredOnly)
-        {
-            for (int pass = 0; pass < 4; pass++)
-                for (int i = 0; i < entries.Count; i++)
-                {
-                    var e = entries[i];
-                    if (chosen[i] || (layeredOnly && !e.Layered) || !(pass == 0 ? e.Focused : (int)e.Tier == pass - 1)) continue;
-                    if (used >= limit || (e.Tier == ElementTier.Text && !e.Focused && texts >= maxTexts)) return false;
-                    if (!dedupe.Add((e.Label.ToLowerInvariant(), TextTools.R(e.Frame.X), TextTools.R(e.Frame.Y), TextTools.R(e.Frame.Width), TextTools.R(e.Frame.Height)))) continue;
-                    chosen[i] = true;
-                    used++;
-                    if (e.Tier == ElementTier.Text) texts++;
-                }
-            return true;
-        }
-
-        budget = Math.Max(0, budget);
-        Fill(Math.Min(budget, Math.Max(0, layerBudget)), true);
-        bool truncated = !Fill(budget, false);
-        return new([.. Enumerable.Range(0, entries.Count).Where(i => chosen[i])], truncated);
-    }
-}
-
 /// <summary>Checks a command's element ids against the screen the model was shown, the moment its line is parsed. Disabled
 /// elements are not refused here: in `set #5 "hi"` then `click #7`, Send (#7) is often disabled until the text is typed.</summary>
 public static class ElementTargetCheck

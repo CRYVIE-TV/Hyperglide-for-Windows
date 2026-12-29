@@ -89,8 +89,12 @@ internal static class AppIndex
                 apps.Add(new(Path.GetFileNameWithoutExtension(path), path, Keys(exe, Path.GetFileNameWithoutExtension(path).ToLowerInvariant(), null), path, true));
             }
         }
-        return apps;
+        return ItselfFirst(apps);
     }
+
+    /// <summary>A shortcut to a folder names explorer.exe as its program too: the app that carries the name itself comes before it.</summary>
+    internal static List<InstalledApp> ItselfFirst(IEnumerable<InstalledApp> apps) =>
+        [.. apps.OrderByDescending(a => English.Values.Any(names => names.Any(n => a.Id.StartsWith(n, StringComparison.OrdinalIgnoreCase))))];
 
     /// <summary>Everything in the Start menu's "All apps": shortcuts and Store apps, with localized names.</summary>
     private static void ReadAppsFolder(List<InstalledApp> apps)

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.24.0
+
+- New: Jarvis reads crowded windows better. A window is divided into its areas and the list is shared out fairly among them, so in Discord nearly every button is listed where a third used to be missing. What didn't fit is said by place, and he can look for a control by its words.
+- New: he learns faster and more surely: from several steps in a row, with the state of the window each one belongs to, and keeps what he knows over an update of the app when that part of the window stayed the same. He knows ways through several steps, which end before anything risky. What holds in three apps becomes a guess for new ones.
+- New: windows that draw themselves are read from their picture with the text recognition of Windows, on this PC. A text is clicked only while the window still looks as it did.
+- He asks less. Writing to the person you named, opening the place to write, ordinary clicks and shortcuts, goals, reminders and new calendar entries go without a question. Payments, deleting, publishing, accounts, security, installing and messages you didn't order still ask. An order comes only from your own words, never from a screen, a page, an email or a file.
+- An email from his own mailbox without attachments goes without a question when it goes only to you or to an address you said in the order. Every other email is shown in full first.
+- A click at a place nobody can tell anything about now asks; before, it was simply done.
+- Fixed: a second click on the same button could be swallowed, in File Explorer every other one, when its menu had been closed with Esc. The pointer now leaves the button in between.
+- Fixed: a click on a button that was still sliding into place ended the whole task, for instance in Discord's settings while they opened. Without a question before it, the button is now followed until it stands still.
+- Fixed: “File Explorer” could open a folder's shortcut from the Start menu, entries of some menu bars (Paint) were refused as “a different kind of element”, and apps that show their window from a second program (SteelSeries GG) were reported as not in front.
+
 ## 0.23.0
 
 - Fixed: an order to write to one person could also count for somebody with a similar name: “tell Paula” for Paul, “zapytaj Paula” for Paula, “napisz do Marka” for a contact called Mark. In English the name now has to be the same, and in Polish he asks when its form may belong to two names.

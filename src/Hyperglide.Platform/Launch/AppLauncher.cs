@@ -112,9 +112,19 @@ public sealed partial class AppLauncher : IAppOpener
     {
         var name = running?.App.Name ?? app!.Name;
         var info = app is null ? null : new ProcessStartInfo(app.IsRegisteredPath ? app.Id : @"shell:AppsFolder\" + app.Id) { UseShellExecute = true };
-        Func<AppIdentity, bool>? isIt = app is null ? null : a => app.Id.Equals(a.Aumid, StringComparison.OrdinalIgnoreCase) || a.ExePath is not null && a.ExePath.Equals(app.ExePath, StringComparison.OrdinalIgnoreCase)
+        Func<AppIdentity, bool>? isIt = app is null ? null : a => app.Id.Equals(a.Aumid, StringComparison.OrdinalIgnoreCase) || a.ExePath is not null && a.ExePath.Equals(app.ExePath, StringComparison.OrdinalIgnoreCase) || IsPartOf(app.ExePath, a.ExePath)
             || app.Keys.Contains(AppIndex.Normalize(a.Name)) || app.Keys.Contains(AppIndex.Normalize(a.ExeName));
         return await FinishAsync($"{(running is null ? "opened" : "switched to")} {name}", name, name, start(info, running, null, isIt, cancel));
+    }
+
+    /// <summary>Some programs start through a helper and show their window from another of their files: XyzStart.exe and XyzClient.exe in one folder. The folder
+    /// alone doesn't say it, there may be other programs in it.</summary>
+    internal static bool IsPartOf(string? started, string? shown)
+    {
+        if (started is null || shown is null || !string.Equals(Path.GetDirectoryName(started), Path.GetDirectoryName(shown), StringComparison.OrdinalIgnoreCase)) return false;
+        string a = Path.GetFileNameWithoutExtension(started).ToLowerInvariant(), b = Path.GetFileNameWithoutExtension(shown).ToLowerInvariant();
+        int same = a.Zip(b).TakeWhile(p => p.First == p.Second).Count();
+        return same >= 5 && same * 2 >= Math.Max(a.Length, b.Length);
     }
 
     private Task<OpenResult> OpenDocumentAsync(string target, string shown, CancellationToken cancel)

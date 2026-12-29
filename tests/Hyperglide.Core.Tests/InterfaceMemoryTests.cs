@@ -112,6 +112,232 @@ public sealed class InterfaceMemoryTests : IDisposable
         Assert.Empty(m.Hints(V(App(), "5.2", "Actions")));
     }
 
+    /// <summary>A window with real controls around the button.</summary>
+    private static ScreenObservation Full(string version, params string[] names) => App([.. names.Select((n, i) => Element(30 + i, n, frame: new(30 * i, 0, 20, 20)))]) with { AppVersion = version };
+
+    [Fact]
+    public void AfterAnUpdateOnlyWhatChangedIsCheckedAgain()
+    {
+        var m = Open();
+        string[] names = ["Save", "Print", "Settings", "Help", "Search", "History"];
+        Twice(m, Click(1), Full("1.0.0.7", names), Full("1.0.0.7", names) with { Elements = [.. Full("1", names).Elements, Item(60, "Export")] });
+        Assert.Single(m.Hints(Full("1.0.0.8", [.. names, "Share"])));
+        Assert.Empty(m.Hints(Full("1.0.0.8", "Save", "Calendar", "Files", "Account", "Library")));
+    }
+
+    [Fact]
+    public void ACutListAndAnArrivingMessageAreNoEffects()
+    {
+        var m = Open();
+        ScreenObservation Cut(ScreenObservation listed, params UIElementInfo[] rest) => listed with { Truncated = true, Whole = [.. listed.Elements.Select(e => e with { Id = 0, Value = null }), .. rest] };
+        var hidden = Element(0, "Settings");
+        // Settings only got a place in the list this time.
+        Twice(m, Click(1), Cut(App(), hidden), App(hidden) with { Truncated = true, Whole = Cut(App(), hidden).Whole });
+        Assert.DoesNotContain(m.Hints(App()), h => h.Contains("Settings"));
+        // A message arrives while the menu opens.
+        var other = Open();
+        other.Forget();
+        Twice(other, Click(1), Cut(App()), Cut(WithMenu("Export"), Element(0, "Hello Anna", "AXStaticText")));
+        Assert.Equal(["click #1: opened a menu with “Export”"], other.Hints(App()));
+        Assert.True(InterfaceMemory.LooksDifferent(App(), WithMenu("Export")));
+        Assert.False(InterfaceMemory.LooksDifferent(App(), App(Element(70, "Hello", "AXStaticText"), Element(71, "Anna", "AXRow"))));
+    }
+
+    [Fact]
+    public void AFailureMakesItSuspectAndASuccessClearsIt()
+    {
+        var m = Open();
+        Twice(m, Click(1), App(), WithMenu("Export"));
+        Assert.False(m.IsUnsure(Click(1), App()));
+        m.Learn([Click(1)], App(), App());
+        Assert.Contains("(not the last time)", m.Hints(App()).Single());
+        Assert.True(m.IsUnsure(Click(1), App()));
+        m.Learn([Click(1)], App(), WithMenu("Export"));
+        Assert.DoesNotContain("not the last time", m.Hints(App()).Single());
+    }
+
+    // ---- The map
+
+    private static ScreenObservation Page(string version, params string[] names) => new()
+    {
+        AppName = "Chat", AppId = "chat", AppVersion = version, WindowTitle = "Anna Kowalska", Canvas = Canvas.Unknown,
+        Elements = [.. names.Select((n, i) => Element(i + 1, n, frame: new(0, 30 * i, 100, 20))), .. Enumerable.Range(0, 14).Select(i => Element(100 + i, "Anna " + i, "AXRow", new(200, 20 * i, 100, 20)))],
+    };
+    private static readonly string[] Start = ["User settings", "Friends", "Inbox", "Help", "Search"], Settings = ["Account", "Voice", "Appearance", "Privacy", "Notifications", "Back"], Voice = ["Microphone", "Speaker", "Sensitivity", "Delete recording", "Back"];
+    private InterfaceMemory WithMap()
+    {
+        var m = Open();
+        Twice(m, Click(1), Page("1.0", Start), Page("1.0", Settings));
+        Twice(m, Click(2), Page("1.0", Settings), Page("1.0", Voice));
+        return m;
+    }
+
+    [Fact]
+    public void AWayToAFunctionIsToldFromWhereItStarts()
+    {
+        WithMap();
+        var m = Open(); // After a restart.
+        Assert.Contains(m.Hints(Page("1.0", Start), "Zmień microphone na inny"), h => h == "“Microphone” isn't on this screen; it was seen after: click #1, then click “Voice”");
+        Assert.Contains(m.Hints(Page("1.0", Settings), "change the microphone"), h => h.StartsWith("click #2: led to “Microphone”"));
+        Assert.DoesNotContain(m.Hints(Page("1.0", Voice), "change the microphone"), h => h.Contains("isn't on this screen"));
+        Assert.DoesNotContain(m.Hints(Page("1.0", Start), "open the search"), h => h.Contains("isn't on this screen"));
+        Assert.DoesNotContain(m.Hints(Page("1.0", Start), "write to Anna"), h => h.Contains("isn't on this screen"));
+        Assert.Contains(m.Hints(Page("1.1", Start), "change the microphone"), h => h.EndsWith("(before an update of the app)"));
+        Assert.DoesNotContain("Anna", Plain);
+        m.Forget("chat");
+        Assert.DoesNotContain("Microphone", Plain);
+    }
+
+    [Fact]
+    public void AWayEndsBeforeARiskyStep()
+    {
+        var m = WithMap();
+        var hint = m.Hints(Page("1.0", Start), "delete the recording").First();
+        Assert.EndsWith("the way ends there, that step itself is judged as always", hint);
+        // The risky click itself teaches no step.
+        Twice(m, Click(4), Page("1.0", Voice), Page("1.0", "Contacts", "Calendar", "Files", "Library", "Store"));
+        Assert.DoesNotContain(m.Hints(Page("1.0", Voice), "show the calendar"), h => h.Contains("isn't on this screen"));
+    }
+
+    // ---- From one app to the next
+
+    private static ScreenObservation In(string app, string name, bool open = false, ElementLayer layer = ElementLayer.Menu) =>
+        App([.. open ? [Item(50, "Export", layer: layer)] : Array.Empty<UIElementInfo>()]) is var s ? s with { AppId = app, Elements = [.. s.Elements.Select(e => e.Id == 1 ? e with { Label = name } : e)] } : s;
+
+    [Fact]
+    public void WhatHoldsInThreeAppsIsAGuessInTheNext()
+    {
+        var m = Open();
+        foreach (var (app, name) in new[] { ("one", "More options"), ("two", "Więcej opcji") }) Twice(m, Click(1), In(app, name), In(app, name, true));
+        Assert.Empty(m.Hints(In("new", "More options")));
+        Twice(m, Click(1), In("three", "More options"), In("three", "More options", true));
+        Assert.Equal(["click #1: a guess from other apps, not seen here yet: such a control usually opens a menu"], m.Hints(In("new", "Więcej opcji")));
+        // One look here counts more than all the others.
+        m.Learn([Click(1)], In("new", "More options"), In("new", "More options", true, ElementLayer.Dialog));
+        Assert.Empty(m.Hints(In("new", "More options")));
+        // Not where apps disagree.
+        foreach (var app in new[] { "four", "five" }) Twice(m, Click(1), In(app, "More options"), In(app, "More options", true, ElementLayer.Dialog));
+        Assert.Empty(m.Hints(In("other", "More options")));
+        // Forgotten with the apps it came from.
+        foreach (var app in new[] { "four", "five", "one" }) m.Forget(app);
+        Assert.Empty(m.Hints(In("other", "More options")));
+    }
+
+    [Fact]
+    public void OneNameHelpsUnderTheOther()
+    {
+        var m = WithMap();
+        Assert.Contains(m.Hints(Page("1.0", Start), "zmień mikrofon"), h => h.StartsWith("“Microphone” isn't on this screen"));
+        Assert.True(ElementFinder.Matches(ElementFinder.Words("ustawienia"), "User Settings"));
+        Assert.True(ElementFinder.Matches(ElementFinder.Words("mute"), "Wycisz"));
+        Assert.False(ElementFinder.Matches(ElementFinder.Words("ustawienia"), "Friends"));
+    }
+
+    [Fact]
+    public void AFullMemoryAnswersAtOnce()
+    {
+        var m = Open();
+        string[] words = ["Account", "Voice", "Appearance", "Privacy", "Friends", "Inbox", "Help", "Library", "History", "Calendar", "Tools", "Layout", "Devices", "Language", "Extensions", "Camera", "Speaker", "Folder", "Project", "Music"];
+        ScreenObservation Big(int view) => Page("1", [.. Enumerable.Range(0, 200).Select(i => words[(i * 7 + view) % 20] + " " + words[(i * 3 + view * 5 + i / 20) % 20])]);
+        for (int v = 0; v < 12; v++) for (int b = 1; b <= 25; b++) m.Learn([Click(b)], Big(v), Big((v + b) % 12));
+        var screens = Enumerable.Range(0, 5).Select(Big).ToList();
+        m.Hints(screens[0], "show me the camera of the project");
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        foreach (var s in screens.Skip(1)) m.Hints(s, "show me the camera of the project");
+        Assert.InRange(System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds / 4, 0, 150);
+    }
+
+    /// <summary>Cold, then warm: made-up apps of different build, the same harmless tasks, and every hint compared with what the app really does.</summary>
+    [Fact]
+    public void WarmHintsAreRight()
+    {
+        var random = new Random(7);
+        string[] words = ["Account", "Voice", "Appearance", "Privacy", "Notifications", "Friends", "Inbox", "Help", "Library", "History", "Calendar", "Tools", "Layout", "Devices", "Language", "Extensions"];
+        int right = 0, told = 0, routes = 0, goals = 0;
+        for (int app = 0; app < 8; app++)
+        {
+            var m = Open();
+            m.Forget();
+            // Each view has its own names; button i of view v leads to view (v + i) % 4.
+            var views = Enumerable.Range(0, 4).Select(v => words.OrderBy(_ => random.Next()).Take(6).ToArray()).ToArray();
+            ScreenObservation Show(int v)
+            {
+                var full = Page("3.1", views[v]) with { AppId = "app" + app };
+                // Messages come and go, and the list is cut at another place each time.
+                UIElementInfo[] all = [.. full.Elements, .. Enumerable.Range(0, random.Next(5)).Select(i => Element(300 + i, "Anna " + random.Next(99), "AXStaticText"))];
+                return full with { Whole = all, Elements = [.. all.Take(6 + random.Next(14))], Truncated = true };
+            }
+            for (int round = 0; round < 60; round++)
+            {
+                int v = random.Next(4), b = 1 + random.Next(3);
+                m.Learn([Click(b)], Show(v), random.Next(20) == 0 ? Show(v) : Show((v + b) % 4)); // Now and then the app is too slow.
+            }
+            for (int v = 0; v < 4; v++)
+            {
+                foreach (var hint in m.Hints(Show(v)))
+                {
+                    if (!hint.Contains("led to")) continue;
+                    int b = hint["click #".Length] - '0';
+                    foreach (var name in views[(v + b) % 4]) if (hint.Contains($"“{name}”")) { right++; }
+                    told += hint.Count(c => c == '“');
+                }
+                foreach (var goal in views[(v + 2) % 4].Where(n => !views[v].Contains(n)))
+                {
+                    goals++;
+                    if (m.Hints(Show(v), "open the " + goal).Any(h => h.Contains($"“{goal}”"))) routes++;
+                }
+            }
+        }
+        Assert.True(told >= 50, $"told {told}");
+        Assert.True(right >= told * 0.9, $"{right} of {told} right");
+        Assert.True(routes >= goals * 0.9, $"{routes} of {goals} ways known");
+    }
+
+    [Fact]
+    public void TheListOfOlderVersionsIsStillRead()
+    {
+        System.IO.File.WriteAllBytes(File, Flip(System.Text.Encoding.UTF8.GetBytes("""[{"Place":"editor","Way":"click","Role":"button","Name":"More","Opens":2,"Names":{"Export":2},"Worked":2,"Failed":0,"Version":"5.1","At":"2026-12-26T12:00:00+00:00"}]""")));
+        Assert.Equal(["click #1: opened a menu with “Export”"], Open().Hints(App()));
+    }
+
+    [Fact]
+    public void ALongerBatchTeachesToo() => Run(async l =>
+    {
+        var m = l.Agent.Interfaces = Open();
+        var page = App(Element(2, "Settings"));
+        ScreenObservation menu = page with { Elements = [.. page.Elements, Item(50, "Export")] }, dialog = page with { Elements = [.. page.Elements, Item(70, "Print", "AXButton", ElementLayer.Dialog)] };
+        for (int task = 0; task < 2; task++)
+        {
+            l.Look.Fixed = page;
+            await l.Task();
+            l.Look.Glance = () => menu;
+            l.Look.Fixed = page with { Elements = [.. menu.Elements, Item(70, "Print", "AXButton", ElementLayer.Dialog)] };
+            await l.Step("click #1\nclick #2\nlook\n");
+            await l.Finish();
+        }
+        Assert.Equal(["click #1: opened a menu with “Export”", "click #2: opened a dialog with “Print”"], m.Hints(page).Order());
+        Assert.Equal(2, l.Look.Glances);
+        // Known for sure: no more readings.
+        l.Look.Fixed = page;
+        await l.Task();
+        l.Look.Fixed = dialog;
+        await l.Step("click #1\nclick #2\nlook\n");
+        Assert.Equal(2, l.Look.Glances);
+    });
+
+    [Fact]
+    public void ASlowEffectIsNotPutDownToTheNextStep() => Run(async l =>
+    {
+        var m = l.Agent.Interfaces = Open();
+        var page = App(Element(2, "Settings"));
+        l.Look.Fixed = page;
+        await l.Task();
+        l.Look.Glance = () => page; // Nothing to be seen yet.
+        l.Look.Fixed = page with { Elements = [.. page.Elements, Item(50, "Export")] };
+        await l.Step("click #1\nclick #2\nlook\n");
+        Assert.Empty(m.Places);
+    });
+
     [Fact]
     public void OnlyASingleHarmlessStepTeaches()
     {
@@ -134,7 +360,10 @@ public sealed class InterfaceMemoryTests : IDisposable
         Twice(m, Click(1), App(), WithMenu("Export"));
         Twice(m, Click(1), App() with { AppId = "other" }, WithMenu("Export") with { AppId = "other" });
         Assert.Equal(["editor", "other"], m.Places.Select(p => p.Name));
+        int forgotten = 0;
+        m.OnForgotten = () => forgotten++;
         m.Forget("editor");
+        Assert.Equal(1, forgotten); // The copies of the file go too.
         Assert.Equal(["other"], Open().Places.Select(p => p.Name));
         m.Forget();
         Assert.False(System.IO.File.Exists(File));

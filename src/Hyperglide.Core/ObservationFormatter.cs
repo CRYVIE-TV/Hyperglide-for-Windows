@@ -8,6 +8,7 @@ public static class ObservationFormatter
     {
         "AXSearchField" => "search",
         "AXSecureTextField" => "password",
+        UIElementInfo.PictureText => "picture-text",
         "AXTabButton" => "tab",
         "AXCloseButton" => "close-button",
         "AXMinimizeButton" => "minimize-button",
@@ -122,6 +123,7 @@ public static class ScreenFingerprint
         var h = new HashCode();
         h.Add(o.AppName);
         h.Add(o.WindowTitle);
+        h.Add(o.PictureMark);
         foreach (var e in o.Elements)
         {
             h.Add(e.Role); h.Add(e.Label); h.Add(e.Value); h.Add(e.ValueLength);

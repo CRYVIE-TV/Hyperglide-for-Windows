@@ -265,6 +265,54 @@ public sealed class ActionExecutorConsentTests
         Assert.Empty(rig.Delegate.Failures);
     });
 
+    /// <summary>A window that is still opening slides its buttons about: nobody was asked, so the click goes where the button ends up.</summary>
+    [Theory, InlineData(3, "Wygląd", true), InlineData(99, "Wygląd", false), InlineData(3, "Usuń konto", false)]
+    public void AHarmlessButtonIsFollowedUntilItStandsStill(int hops, string endsAs, bool clicks) => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Resolver.Elements[9] = rig.Resolver.Elements[9] with { Label = "Wygląd" };
+        rig.Resolver.Native[9] = new object();
+        rig.Access.Identity = new("AXButton", "Wygląd", true);
+        int hop = 0;
+        rig.Input.OnMove = () =>
+        {
+            if (hop++ >= hops) return;
+            rig.Access.Frame = new(FrameState.Known, new RectD(300 + hop * 5, 240, 100, 32));
+            rig.Access.Identity = new("AXButton", endsAs, true);
+        };
+        await rig.Run(ClickOn(9));
+        Assert.Equal(clicks, rig.Input.Clicks.Count == 1);
+        if (clicks) Assert.Equal(new RectD(315, 240, 100, 32).Center, rig.Input.Clicks[0]);
+        else Assert.EndsWith("look again", rig.Delegate.Failures[^1]);
+        Assert.Empty(rig.Delegate.Prompts);
+    });
+
+    /// <summary>File Explorer swallows a second click on a button that the pointer never left.</summary>
+    [Theory, InlineData(true, null, 2), InlineData(false, null, 1), InlineData(true, ElementLayer.Menu, 1)]
+    public void ThePointerLeavesAButtonBeforeItClicksItAgain(bool isThere, ElementLayer? layer, int moves) => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        var button = rig.Resolver.Elements[9] = rig.Resolver.Elements[9] with { Role = "AXPopUpButton", Label = "Widok", Layer = layer };
+        if (isThere) rig.Input.MouseLocation = button.Frame.Center;
+        await rig.Run(ClickOn(9));
+        Assert.Equal(moves, rig.Input.Moves.Count);
+        if (moves == 2) Assert.False(button.Frame.Contains(rig.Input.Moves[0]));
+        Assert.Equal(button.Frame.Center, rig.Input.Moves[^1]);
+        Assert.Single(rig.Input.Clicks);
+    });
+
+    /// <summary>The list names an entry of a menu bar after its place; the control itself says only that it is a menu's entry.</summary>
+    [Theory, InlineData("AXMenuBarItem", "AXMenuItem", true), InlineData("AXMenuItem", "AXRow", true), InlineData("AXMenuBarItem", "AXButton", false), InlineData("AXButton", "AXMenuItem", false)]
+    public void AnEntryOfAMenuBarIsStillItself(string listed, string live, bool same) => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Resolver.Elements[9] = rig.Resolver.Elements[9] with { Role = listed, Label = "Plik" };
+        rig.Resolver.Native[9] = new object();
+        rig.Access.Identity = new(live, "Plik", true);
+        await rig.Run(ClickOn(9));
+        Assert.Equal(!same, rig.Delegate.Failures.Any(f => f.Contains("different kind")));
+    });
+
     /// <summary>The target went away: the model looks again and finds it anew. Nothing is clicked, and it doesn't go on forever.</summary>
     [Fact] public void ATargetThatIsGoneIsLookedForAgainAndThenItStops() => Pump.Run(async () =>
     {
@@ -292,6 +340,127 @@ public sealed class ActionExecutorConsentTests
         await rig.Run(ClickOn(9));
         Assert.Empty(rig.Input.Clicks);
         Assert.Equal([Stop(ConsentStopReason.Expired)], rig.Delegate.Failures);
+    });
+
+    // ---- A click at a point
+
+    private static Click ClickAt(double x, double y, MouseButton button = MouseButton.Left) => new(new Target.Point(new(x, y)), button);
+    private static readonly UIElementInfo Drawn = Info("AXWindow", "D");
+
+    [Fact] public void AClickWhereNothingSaysWhatItIsAsksFirst() => Pump.Run(async () =>
+    {
+        foreach (var under in new[] { Drawn, Info("AXGroup"), Info("AXImage"), Info("AXButton"), Info("AXWebArea", "Page"), Info("AXGroup", "Messages") with { Frame = new(0, 0, 900, 700) }, null })
+            foreach (bool yes in new[] { true, false })
+            {
+                var rig = new Rig();
+                rig.Access.OnHit = _ => under is null ? null : Hit(under);
+                rig.Delegate.OnPrompt = _ => yes;
+                await rig.Run(ClickAt(640, 500));
+                Assert.Contains("640,500", Assert.Single(rig.Delegate.Prompts));
+                Assert.Equal(yes ? 1 : 0, rig.Input.Clicks.Count);
+            }
+    });
+
+    [Fact] public void AClickAtAPointThatSaysWhatItIsNeedsNoMoreThanItsRiskAsks() => Pump.Run(async () =>
+    {
+        foreach (var (under, asks) in new[] { (Info("AXButton", "Dalej"), 0), (Info("AXStaticText", "Rozdział 2"), 0), (Info("AXTextField"), 0), (Info("AXSlider"), 0), (Info("AXButton", "Usuń konto"), 1), (Info("AXStaticText", "Delete"), 1) })
+        {
+            var rig = new Rig();
+            rig.Access.OnHit = _ => Hit(under);
+            await rig.Run(ClickAt(640, 500));
+            Assert.Equal((asks, 1), (rig.Delegate.Prompts.Count, rig.Input.Clicks.Count));
+        }
+        var listed = new Rig(); // The list the model saw names the button, though its icon doesn't.
+        listed.Access.OnHit = _ => Hit(Info("AXImage"));
+        await listed.Run(ClickAt(590, 256));
+        Assert.Empty(listed.Delegate.Prompts);
+        var right = new Rig(); // Only opens a menu.
+        await right.Run(ClickAt(640, 500, MouseButton.Right));
+        Assert.Empty(right.Delegate.Prompts);
+    });
+
+    [Fact] public void OneYesCoversTheUnreadablePlacesOfAPlainWindowForOneTask() => Pump.Run(async () =>
+    {
+        Rig Window(int? mark)
+        {
+            var rig = new Rig();
+            rig.Access.OnHit = _ => Hit(Drawn);
+            (rig.Resolver.Elements, rig.Resolver.PictureMark) = (new() { [13] = rig.Resolver.Elements[13] }, mark);
+            return rig;
+        }
+        var plain = Window(7);
+        await plain.Run(ClickAt(640, 500), ClickAt(700, 500));
+        Assert.Single(plain.Delegate.Prompts);
+        Assert.Equal(2, plain.Input.Clicks.Count);
+        // Something that pays has turned up.
+        plain.Resolver.Elements[14] = Text(14, "Zapłać 50 zł");
+        await plain.Run(ClickAt(640, 500));
+        Assert.Equal(2, plain.Delegate.Prompts.Count);
+        plain.Resolver.Elements.Remove(14);
+        plain.Executor.TaskEnded();
+        await plain.Run(ClickAt(640, 500));
+        Assert.Equal(3, plain.Delegate.Prompts.Count);
+        var unread = Window(null); // Nobody has read what the window says.
+        await unread.Run(ClickAt(640, 500), ClickAt(700, 500));
+        Assert.Equal(2, unread.Delegate.Prompts.Count);
+    });
+
+    private static UIElementInfo Text(int id, string text) => new() { Id = id, Role = "AXButton", Subrole = UIElementInfo.PictureText, Label = text, Frame = new(600, 300, 100, 20) };
+
+    [Fact] public void ATextInAPictureIsJudgedLikeAButtonAndMustStillBeThere() => Pump.Run(async () =>
+    {
+        foreach (var (text, asks) in new[] { ("Settings", 0), ("Usuń konto", 1), ("Buy now", 1), ("8uy now", 1) })
+        {
+            var rig = new Rig();
+            rig.Resolver.Elements[20] = Text(20, text);
+            await rig.Run(new Click(new Target.Element(20)));
+            Assert.Equal((asks, 1), (rig.Delegate.Prompts.Count, rig.Input.Clicks.Count));
+        }
+        foreach (AgentAction click in new[] { new Click(new Target.Element(20)), ClickAt(640, 500) })
+        {
+            var rig = new Rig();
+            rig.Access.OnHit = _ => Hit(Drawn);
+            rig.Resolver.Elements[20] = Text(20, "Settings");
+            rig.Resolver.OnLooksSame = _ => false;
+            await rig.Run(click);
+            Assert.Empty(rig.Input.Clicks);
+            Assert.Equal([Changed], rig.Delegate.Failures);
+        }
+    });
+
+    [Fact] public void ATextInAPictureIsNotClickedThroughToAnotherApp() => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Resolver.Elements[20] = Text(20, "Settings");
+        rig.Access.OnHit = _ => new(new(null, "77", 999), Drawn, null);
+        await rig.Run(new Click(new Target.Element(20)));
+        Assert.Empty(rig.Input.Clicks);
+        Assert.Equal([Changed], rig.Delegate.Failures);
+    });
+
+    [Fact] public void WhatIsAtThePointMustStayTheSameAfterTheYes() => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Access.OnHit = _ => Hit(Drawn);
+        rig.Input.OnMove = () => rig.Access.OnHit = _ => new(new(null, "77", 4242), Drawn, null);
+        await rig.Run(ClickAt(640, 500));
+        Assert.Single(rig.Delegate.Prompts);
+        Assert.Empty(rig.Input.Clicks);
+        Assert.Equal([Changed], rig.Delegate.Failures);
+    });
+
+    [Fact] public void AConfirmBeforeAClickAtAPointIsPartOfTheOneQuestion() => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Access.OnHit = _ => Hit(Drawn);
+        await rig.Run(new Confirm("Clear the list?"), ClickAt(640, 500));
+        Assert.StartsWith("Clear the list?", Assert.Single(rig.Delegate.Prompts));
+        Assert.Single(rig.Input.Clicks);
+        rig = new Rig();
+        rig.Access.OnHit = _ => Hit(Info("AXButton", "Dalej"));
+        await rig.Run(new Confirm("Go on?"), ClickAt(640, 500));
+        Assert.Equal(["Go on?"], rig.Delegate.Prompts);
+        Assert.Single(rig.Input.Clicks);
     });
 
     [Fact] public void AModelConfirmMergesWithTheLiveQuestionAndNeverReplacesIt() => Pump.Run(async () =>

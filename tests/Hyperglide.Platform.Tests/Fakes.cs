@@ -120,7 +120,7 @@ internal sealed class FakeInput : IAgentInput
     public string KeyText => string.Join(' ', Keys.Select(k => $"[{string.Join(' ', k.Select(c => c.DisplayName))}]"));
     public bool IsUntouched => Clicks.Count + Typed.Count + Keys.Count == 0;
 
-    public PointD MouseLocation => PointD.Zero;
+    public PointD MouseLocation { get; set; }
     public Task MoveAsync(PointD to, TimeSpan duration, CancellationToken cancel) { Moves.Add(to); OnMove?.Invoke(); return Task.CompletedTask; }
     public Task ClickAsync(PointD at, MouseButton button, int count, KeyModifiers modifiers, CancellationToken cancel) { Clicks.Add(at); return Task.CompletedTask; }
     public Task DragAsync(PointD from, PointD to, TimeSpan duration, CancellationToken cancel) { Drags.Add((from, to)); return Task.CompletedTask; }
@@ -165,7 +165,10 @@ internal sealed class FakeResolver : IElementResolving
     public DateTimeOffset Stamp = DateTimeOffset.Now;
     public string SeenApp = "Outlook";
     public Canvas CurrentCanvas => new(new(0, 0, 1280, 800), new(1280, 800));
-    public ScreenObservation? LastObservation => new() { AppName = SeenApp, AppId = SeenApp.ToLowerInvariant(), Pid = 4242, WindowTitle = "Nowa wiadomość", Canvas = CurrentCanvas, Elements = [.. Elements.Values], Timestamp = Stamp };
+    public ScreenObservation? LastObservation => new() { AppName = SeenApp, AppId = SeenApp.ToLowerInvariant(), Pid = 4242, WindowTitle = "Nowa wiadomość", Canvas = CurrentCanvas, Elements = [.. Elements.Values], Timestamp = Stamp, PictureMark = PictureMark };
+    public int? PictureMark;
+    public Func<RectD, bool?> OnLooksSame = _ => null;
+    public Task<bool?> LooksSameAsync(RectD place) => Task.FromResult(OnLooksSame(place));
     public ResolvedElement? Resolve(int id) => Elements.TryGetValue(id, out var e) ? new(e, Native.GetValueOrDefault(id), 4242) : null;
 }
 
@@ -196,6 +199,8 @@ internal sealed class FakeDelegate : IActionExecutorDelegate
     public Task<bool> ExecutorNeedsConfirmationAsync(string message) { Prompts.Add(message); return Task.FromResult(OnPrompt(message)); }
     public void ExecutorDidSay(string text) => Said.Add(text);
     public string? Ordered;
+    public bool TakesOrders = true;
+    public bool ExecutorTakesOrders() => TakesOrders;
     public bool ExecutorHasOrder() => Ordered is not null;
     public bool ExecutorHasOrder(IReadOnlyList<string> recipients) { bool yes = recipients.Count > 0 && recipients.All(r => r == Ordered); if (yes) Ordered = null; return yes; }
 }

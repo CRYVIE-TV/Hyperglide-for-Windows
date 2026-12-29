@@ -28,6 +28,8 @@ public interface IElementResolving
     ResolvedElement? Resolve(int elementId);
     Canvas CurrentCanvas { get; }
     ScreenObservation? LastObservation { get; }
+    /// <summary>Whether the place looks as it did on the picture the last observation was read from. Null: it wasn't read from one.</summary>
+    Task<bool?> LooksSameAsync(RectD place) => Task.FromResult<bool?>(null);
 }
 
 /// <summary>Perception engine extras the app wires up.</summary>

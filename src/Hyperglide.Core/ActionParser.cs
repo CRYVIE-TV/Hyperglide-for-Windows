@@ -110,6 +110,9 @@ public static partial class ActionParser
 
             case "wait" or "sleep" or "pause" or "delay": return Do(new AgentAction.Wait(Math.Clamp(c.Duration() ?? 500, 0, 15_000)));
 
+            case "find" or "search" or "locate" when c.Peek() is { Quoted: true, Unterminated: false }:
+                return c.RestAsString()?.Trim() is { Length: > 0 } sought ? Do(new AgentAction.Look(false, sought.TruncatedForDisplay(80))) : null;
+
             case "look" or "observe" or "refresh" or "inspect":
                 var rest = (c.RestAsString() ?? "").ToLowerInvariant();
                 return Do(new AgentAction.Look(rest.Has("image") || rest.Has("shot") || rest.Has("screen")));

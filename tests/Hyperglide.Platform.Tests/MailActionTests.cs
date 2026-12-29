@@ -7,7 +7,9 @@ public sealed class MailActionTests
     {
         public readonly List<string> Sent = [];
         public string? Problem;
-        public Task<PreparedMail> PrepareAsync(AgentAction.SendMail mail, CancellationToken cancel) => Problem is { } p ? throw new MailException(p) : Task.FromResult(new PreparedMail("WHOLE " + mail.Body, null, []));
+        public IReadOnlyList<string>? To;
+        public bool HasFiles;
+        public Task<PreparedMail> PrepareAsync(AgentAction.SendMail mail, CancellationToken cancel) => Problem is { } p ? throw new MailException(p) : Task.FromResult(new PreparedMail("WHOLE " + mail.Body, null, [], To, HasFiles));
         public Task SendAsync(PreparedMail mail) { Sent.Add(mail.Question); return Task.CompletedTask; }
         public Task<string> ListAsync(string query, CancellationToken cancel) => Task.FromResult("list");
         public Task<string> ReadAsync(int number, CancellationToken cancel) => Task.FromResult("read " + number);
@@ -21,6 +23,32 @@ public sealed class MailActionTests
         await r.Run(new AgentAction.Confirm("Send?"), Mail("one"), Mail("two")); // The model's own question neither replaces nor doubles it.
         Assert.Equal(["WHOLE one", "WHOLE two"], r.Delegate.Prompts);
         Assert.Equal(["WHOLE one", "WHOLE two"], m.Sent);
+    }
+
+    [Fact] public async Task AMailToTheUserOrToAnAddressTheySaidNeedsNoQuestion()
+    {
+        var (own, m) = Make(); own.Settings.UserMailAddress = "me@example.com"; m.To = ["ME@example.com"];
+        await own.Run(new AgentAction.Confirm("Send?"), Mail("one"), Mail("two"));
+        Assert.Empty(own.Delegate.Prompts); Assert.Equal(2, m.Sent.Count);
+        var (said, s) = Make(); said.Delegate.Ordered = "a@example.com"; s.To = ["a@example.com"];
+        await said.Run(Mail("one"), Mail("two"));
+        Assert.Equal(["WHOLE two"], said.Delegate.Prompts); // One order, one mail.
+    }
+
+    [Fact] public async Task AnyOtherMailStillAsks()
+    {
+        foreach (var change in new Action<Rig, FakeMail>[]
+        {
+            (_, m) => m.To = ["b@example.com"], (_, m) => m.To = ["a@example.com", "b@example.com"], (_, m) => m.To = null, (_, m) => m.HasFiles = true,
+            (r, _) => r.Settings.ConfirmEveryChange = true, (r, _) => r.Delegate.TakesOrders = false,
+        })
+        {
+            var (r, m) = Make(); r.Settings.UserMailAddress = "me@example.com"; r.Delegate.Ordered = "a@example.com"; m.To = ["a@example.com"];
+            change(r, m);
+            r.Delegate.OnPrompt = _ => false;
+            await r.Run(Mail("one"));
+            Assert.Equal(["WHOLE one"], r.Delegate.Prompts); Assert.Empty(m.Sent);
+        }
     }
 
     [Fact] public async Task ANoOrAProblemSendsNothingAndDropsTheRest()

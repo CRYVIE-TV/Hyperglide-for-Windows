@@ -151,6 +151,11 @@ internal sealed class MockPerception : IPerceiving
         return first with { ScreenshotJpeg = [0xFF, 0xD8, 0xFF] };
     }
 
+    /// <summary>What a glance between two steps sees. Null: nothing.</summary>
+    public Func<ScreenObservation?>? Glance;
+    public int Glances;
+    public Task<ScreenObservation?> GlanceAsync() { Glances++; return Task.FromResult(Glance?.Invoke()); }
+
     private async Task<ScreenObservation> Look(bool screenshot)
     {
         Calls.Add(screenshot);
@@ -208,6 +213,7 @@ internal sealed class MockExecutor : IActionExecuting
             var action = queue[0];
             queue.RemoveAt(0);
             int cancels = CancelCount;
+            if (action.TouchesUI && Delegate is { } next) await next.ExecutorIsNextAsync(action);
             Delegate?.ExecutorWillPerform(action, action.ShortDescription());
             if (CancelCount != cancels) return; // As the app's executor: the action is abandoned.
             if (action is Confirm confirm)

@@ -148,6 +148,7 @@ public class ActionParserTests
     {
         Assert.Equal(new Look(false), Act("look"));
         Assert.Equal(new Look(true), Act("look screenshot"));
+        Assert.Equal(new Look(false, "mute microphone"), Act("find \"mute microphone\""));
         Assert.Equal(new Look(true), Act("screenshot"));
         Assert.Equal(new Say("Hi there"), Act("say \"Hi there\""));
         Assert.Equal(new Say("hello there"), Act("say hello there"));

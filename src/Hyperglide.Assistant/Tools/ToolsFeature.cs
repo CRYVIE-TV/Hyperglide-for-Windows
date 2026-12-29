@@ -37,7 +37,7 @@ public sealed partial class ToolsFeature : AssistantFeature
         return await run(target, both.Token);
     })
     {
-        IsOn = isOn,
+        IsOn = isOn, IsUndoable = _ => kind == ToolKind.Change && !name.StartsWith("files.", StringComparison.Ordinal), // Files know themselves which change is small (Asked).
         Question = a => { Forget(); var (question, target) = ask(a); asked = (name, [.. a], target); return question; },
     };
     private void Forget() { asked = null; if (waiting is not null) { waiting = null; NoteChange(); } }

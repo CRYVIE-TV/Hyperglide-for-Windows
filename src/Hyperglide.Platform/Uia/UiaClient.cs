@@ -116,7 +116,7 @@ internal sealed class UiaClient
         {
             Host = role == "AXWebArea" ? HostOf(Get(P.UIA_ValueValuePropertyId) as string) : null,
             Role = role, Subrole = subrole, Name = name, Help = Text(P.UIA_HelpTextPropertyId), Value = value, FullValue = full ?? value, ValueLength = length, AutomationId = Text(P.UIA_AutomationIdPropertyId), ClassName = Text(P.UIA_ClassNamePropertyId), Framework = framework ?? "", Frame = r, Enabled = Get(P.UIA_IsEnabledPropertyId) is not false,
-            Focused = Is(P.UIA_HasKeyboardFocusPropertyId), Selected = selected && role is not ("AXRadioButton" or "AXCheckBox" or "AXSwitch"), ReadOnly = readOnly == true, Expanded = expand is 1 or 2,
+            Focused = Is(P.UIA_HasKeyboardFocusPropertyId), Selected = selected && role is not ("AXRadioButton" or "AXCheckBox" or "AXSwitch"), ReadOnly = readOnly == true, Expanded = expand is 1 or 2, IsDocument = type == UIA_ControlTypeIds.UIA_DocumentControlTypeId,
             Key = Get(P.UIA_RuntimeIdPropertyId) is int[] id ? string.Join('.', id) : "", Native = e,
             Children = Cached(() => cachedChildren ? Children(e.GetCachedChildren(), framework, true)
                 : Children(Try(() => e.FindAllBuildCache(TreeScope.TreeScope_Children, visible, one)), framework, false)),

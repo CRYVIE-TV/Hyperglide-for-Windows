@@ -11,6 +11,8 @@ public class SendOrderTests
     [InlineData("czy możesz napisać do Ewy, że ok", "Ewa"), InlineData("wyślij \"napisz do Bartka\" do Ani", "Ania"), InlineData("napisz do Karola, że ok", "Karol"), InlineData("napisz do Marii ok", "Maria")]
     [InlineData("tell Sam on Teams that I'm running late", "Sam"), InlineData("tell Sam I'm late", "Sam Smith"), InlineData("send a message to Anna saying hi", "@Anna"), InlineData("send hi to Anna", "Anna"), InlineData("message Bob: on my way", "Bob"), InlineData("please ask Kate if she is in", "Kate")]
     [InlineData("napisz do misiek_99 że już", "@misiek_99"), InlineData("send it to sam@example.com", "sam@example.com")]
+    [InlineData("daj znać Ani, że już jadę", "Ania"), InlineData("możesz dać znać Bartkowi, że ok", "Bartek"), InlineData("przypomnij Kasi o jutrze", "Kasia"), InlineData("podziękuj Markowi", "Marek"), InlineData("poproś Magdę, żeby przyszła", "Magda")]
+    [InlineData("let Sam know I'm late", "Sam"), InlineData("remind Anna about tomorrow", "Anna"), InlineData("wyślij maila do ania@example.com, że ok", "ania@example.com")]
     public void AnOrderNamesThePerson(string words, string recipient) => Assert.True(Covers(words, recipient));
 
     [Theory]
@@ -23,6 +25,7 @@ public class SendOrderTests
     // No order, or one to wait.
     [InlineData("jak napisać do Ani", "Ania"), InlineData("nie pisz do Ani", "Ania"), InlineData("napisz do Ani, ale nie wysyłaj", "Ania"), InlineData("przygotuj szkic i napisz do Ani", "Ania"), InlineData("write to Anna but show me first", "Anna")]
     [InlineData("czy Ania napisała", "Ania"), InlineData("napisz do niej", "Ania"), InlineData("napisz do wszystkich", "Ania"), InlineData("otwórz czat z Anią", "Ania"), InlineData("write a note", "Anna")]
+    [InlineData("przypomnij mi o Ani", "Ania"), InlineData("let Sam in", "Sam"), InlineData("warto znać Anię", "Ania"), InlineData("wyślij maila do Ani, że ok", "ania@example.com")]
     public void NothingElseCounts(string words, string recipient) => Assert.False(Covers(words, recipient));
 
     [Theory] // The name of one person is often a form of another's.
@@ -51,6 +54,54 @@ public class SendOrderTests
     }
 
     [Fact] public void SeveralPeopleEachCount() => Assert.Equal(["ani", "bartka"], SendOrder.In("napisz do Ani i Bartka, że już").Select(o => o.Name));
+
+    [Theory]
+    [InlineData("odpisz, że już jadę"), InlineData("Odpisz mu że ok"), InlineData("odpowiedz: zaraz będę"), InlineData("Jarvis, wyślij to"), InlineData("reply that I'm on my way"), InlineData("send it"), InlineData("odpisz \"ok\"")]
+    public void AnOrderWithoutANameIsForTheOpenConversation(string words) => Assert.True(SendOrder.IsForOpenConversation(words));
+    [Theory]
+    [InlineData("odpisz Ani, że ok"), InlineData("napisz do niej, że ok"), InlineData("nie odpisuj"), InlineData("odpisz, ale nie wysyłaj"), InlineData("odpisz na maila, że ok"), InlineData("jak odpisać"), InlineData("przeczytaj, co odpisał"), InlineData("odpowiedz na pytanie, ile to 2+2"), InlineData("wyślij to do wszystkich"), InlineData("send it to Bob"), InlineData("co znaczy odpisz")]
+    public void OtherWordsAreNoOrderForIt(string words) => Assert.False(SendOrder.IsForOpenConversation(words));
+
+    private static UIElementInfo Chat(int id, string label) => new() { Id = id, Role = "AXTextField", Label = label };
+
+    [Fact] public void ReplyThatCoversOnlyTheConversationThatWasOpen() => AgentLoop.Run(async l =>
+    {
+        IActionExecutorDelegate d = l.Agent;
+        l.Look.Fixed = new() { AppName = "Chat", Canvas = Canvas.Unknown, Elements = [Chat(1, "Napisz do @Ala")] };
+        await l.Task("odpisz, że już jadę");
+        Assert.True(d.ExecutorHasOrder());
+        l.Look.Fixed = new() { AppName = "Chat", Canvas = Canvas.Unknown, Elements = [Chat(1, "Napisz do @Ola")] };
+        await l.Step("look"); // Another conversation came up, or was opened, afterwards.
+        Assert.False(d.ExecutorHasOrder(["@Ola"])); Assert.False(d.ExecutorHasOrder(["@Ala", "@Ola"]));
+        Assert.True(d.ExecutorHasOrder(["@Ala"])); Assert.False(d.ExecutorHasOrder(["@Ala"]));
+        await l.Finish();
+        // Two of them, or a channel that many read.
+        foreach (var fields in new[] { new[] { Chat(1, "Napisz do @Ala"), Chat(2, "Napisz do @Ola") }, [Chat(1, "Napisz na #ogólny")] })
+        {
+            l.Look.Fixed = new() { AppName = "Chat", Canvas = Canvas.Unknown, Elements = fields };
+            await l.Task("odpisz, że ok");
+            Assert.False(d.ExecutorHasOrder(["@Ala"])); Assert.False(d.ExecutorHasOrder(["#ogólny"]));
+            await l.Finish();
+        }
+        l.Agent.TakesOrders = () => false;
+        l.Look.Fixed = new() { AppName = "Chat", Canvas = Canvas.Unknown, Elements = [Chat(1, "Napisz do @Ala")] };
+        await l.Task("odpisz, że ok");
+        Assert.False(d.ExecutorHasOrder(["@Ala"])); Assert.False(d.ExecutorTakesOrders());
+    });
+
+    [Fact] public void AnAnswerToWhatWasAskedBackKeepsTheOrder() => AgentLoop.Run(async l =>
+    {
+        IActionExecutorDelegate d = l.Agent;
+        async Task Asked(string reply) { await l.Task("napisz do Ani"); d.ExecutorDidSay(reply); await l.Finish(); }
+        await Asked("What shall I write, sir?");
+        await l.Task("że będę później"); Assert.True(d.ExecutorHasOrder(["Ania"])); await l.Finish();
+        await Asked("What shall I write, sir?");
+        await l.Task("nieważne, otwórz edge"); Assert.False(d.ExecutorHasOrder(["Ania"])); await l.Finish();
+        await Asked("Done, sir.");
+        await l.Task("że będę później"); Assert.False(d.ExecutorHasOrder(["Ania"])); await l.Finish();
+        await Asked("What shall I write, sir?");
+        await l.Task("napisz do Bartka, że ok"); Assert.False(d.ExecutorHasOrder(["Ania"])); await l.Finish();
+    });
 
     [Fact] public void OneOrderIsOneMessageAndOnlyTheUsersWordsCount() => AgentLoop.Run(async l =>
     {

@@ -69,7 +69,7 @@ Każda część ma własną kartę w Ustawienia › Asystent.
 - **Na telefonie.** Rozmawiasz z Jarvisem przez prywatną stronę (Tailscale, nigdy publicznie w internecie), a ryzykowne kroki zatwierdzasz tam przyciskiem.
 - **Przez połączenie.** „Zadzwoń, gdy skończysz” albo „o 22:15 zadzwoń do mnie”: Jarvis dzwoni przez darmowe konto Linphone. Możesz też zadzwonić do niego i porozmawiać. Ryzykowny krok zatwierdza wtedy tylko kod wpisany na klawiaturze telefonu, nigdy samo „tak”.
 - **Powiadomienia.** Może mówić o wiadomościach z wybranych aplikacji, na początek z Discorda. Ich treść nie trafia do żadnego AI. Na telefon przychodzi powiadomienie, gdy zadanie się nie uda, coś czeka na decyzję albo komputer ma problem.
-- **Własna skrzynka.** Konto Gmail z adresem wpisanym na stałe w kodzie. Każdy mail widzisz w całości, zanim wyjdzie.
+- **Własna skrzynka.** Konto Gmail z adresem wpisanym na stałe w kodzie. Maila widzisz w całości, zanim wyjdzie, chyba że nie ma załącznika i idzie tylko do Ciebie albo na adres podany w poleceniu.
 
 Wszystko to jest wyłączone, dopóki nie skonfigurujesz tego w Ustawienia › Telefon i Ustawienia › Zachowanie.
 

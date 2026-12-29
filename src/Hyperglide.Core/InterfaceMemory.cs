@@ -37,9 +37,20 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
         public int Worked { get; set; }
         /// <summary>In a row.</summary>
         public int Failed { get; set; }
+        /// <summary>The full version of the app. Null for a site.</summary>
         public string? Version { get; set; }
+        /// <summary>Hashes of the controls around it, to tell after an update whether this part of the window is still the same.</summary>
+        public List<string>? Near { get; set; }
+        /// <summary>The states of the window it was used in, and the one it led to.</summary>
+        public List<int>? From { get; set; }
+        public int? To { get; set; }
         public DateTimeOffset At { get; set; }
     }
+
+    /// <summary>Guess: seen too rarely to be told. Suspect: the last try or an update speaks against it. Gone: it failed again and again.</summary>
+    internal enum Trust { Guess, Confirmed, Suspect, Gone }
+    private static Trust TrustIn(Lesson l, ScreenObservation screen) => l.Failed >= Enough ? Trust.Gone : l.Worked < Enough ? Trust.Guess
+        : l.Failed > 0 || !IsStillThere(l, screen) ? Trust.Suspect : Trust.Confirmed;
 
     private List<Lesson>? lessons;
     /// <summary>Null while the file is only held by another program: learning then would write over all that is in it.</summary>
@@ -51,21 +62,35 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
     /// <param name="before">The screen the step acted on.</param>
     public void Learn(IReadOnlyList<AgentAction> batch, ScreenObservation? before, ScreenObservation after)
     {
-        if (!isOn() || before is null || !before.AccessibilityAvailable || !after.AccessibilityAvailable) return;
-        if (before.AppId is not { Length: > 0 } || before.AppId != after.AppId || IsPrivate(before) || IsPrivate(after)) return;
-        if (batch.Where(a => a.TouchesUI && a is not AgentAction.Move).ToList() is not [var step] || Subject(step, before) is not { } subject) return;
-        if (Lessons is not { } all) return;
+        if (before is not null && batch.Where(a => a.TouchesUI && a is not AgentAction.Move).ToList() is [var step]) Learn(step, before, before, after, true);
+    }
+
+    /// <summary>Whether another look at what this step does would teach something.</summary>
+    public bool IsUnsure(AgentAction step, ScreenObservation screen) => isOn() && screen.AccessibilityAvailable && !IsPrivate(screen) && Lessons is { } all && Subject(step, screen) is { } s
+        && !(Pick(all, s, screen) is { } known && TrustIn(known, screen) == Trust.Confirmed);
+
+    /// <param name="screen">Where the step's element ids come from.</param>
+    /// <param name="isSettled">False: read shortly after the step, so only what did appear counts.</param>
+    public void Learn(AgentAction step, ScreenObservation screen, ScreenObservation before, ScreenObservation after, bool isSettled)
+    {
+        if (!isOn() || !before.AccessibilityAvailable || !after.AccessibilityAvailable) return;
+        if (before.AppId is not { Length: > 0 } || before.AppId != after.AppId || screen.AppId != before.AppId || IsPrivate(screen) || IsPrivate(before) || IsPrivate(after)) return;
+        if (Subject(step, screen) is not { } subject || Lessons is not { } all) return;
 
         var (outcome, names) = Compare(before, after, subject.Place);
+        if (outcome == Opened.Nothing && !isSettled) return;
         if (outcome is null) return;
-        var known = all.FirstOrDefault(l => IsSame(l, subject));
+        var known = Pick(all, subject, before);
+        // The same name in another view may do something else there: that is another note, not a mistake of the first.
+        if (known is not null && outcome != Opened.Nothing && !HoldsIn(known, before) && !Agrees(known, outcome.Value, names)) known = null;
         if (known is null)
         {
             // Something else changed (the focus, a value): not worth a note.
             if (outcome == Opened.Nothing && !LooksUntouched(before, after)) return;
             all.Add(known = subject);
         }
-        Meet(known, before.AppVersion);
+        Meet(known, screen);
+        if (subject.Near is { Count: > 0 }) known.Near = subject.Near;
         (known.Name, known.Id, known.At) = (subject.Name ?? known.Name, subject.Id ?? known.Id, now());
         if (outcome == Opened.Nothing)
         {
@@ -73,7 +98,7 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
             known.Failed++;
             // It does something, only not what was noted.
             if (!untouched && (known.Worked == 0 || known.Failed >= Enough)) all.Remove(known);
-            else if (known.Failed >= Enough) (known.Worked, known.Opens, known.Names) = (0, Opened.Nothing, []);
+            else if (known.Failed >= Enough) (known.Worked, known.Opens, known.Names, known.To) = (0, Opened.Nothing, [], null);
         }
         else
         {
@@ -81,21 +106,47 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
             known.Worked++;
             known.Failed = 0;
             foreach (var old in known.Names.Keys.Except(names).ToList()) if (--known.Names[old] <= 0) known.Names.Remove(old);
+            NoteStep(known, before, after);
             foreach (var name in names) if (known.Names.ContainsKey(name) || known.Names.Count < MostNames) known.Names[name] = known.Names.GetValueOrDefault(name) + 1;
         }
         Trim(all);
         Save();
     }
 
-    /// <summary>After an update of the app one more look is needed before anything about it is told again.</summary>
-    private static void Meet(Lesson l, string? version)
+    /// <summary>After an update of the app one more look is needed before anything about it is told again, unless this part of the window has stayed the same.</summary>
+    private static void Meet(Lesson l, ScreenObservation screen)
     {
+        var version = VersionFor(l, screen);
         if (l.Version == version) return;
+        bool same = IsStillThere(l, screen);
         l.Version = version;
+        if (same) return;
         l.Worked = Math.Min(l.Worked, Enough - 1);
         l.Failed = Math.Min(l.Failed, Enough - 1);
         foreach (var name in l.Names.Keys.ToList()) l.Names[name] = Math.Min(l.Names[name], Enough - 1);
     }
+
+    /// <summary>A site has no version: the browser's says nothing about it.</summary>
+    private static string? VersionFor(Lesson l, ScreenObservation screen) => l.Place == KnownApps.Canonical(screen.AppId) ? screen.AppVersion : null;
+
+    private const int Neighbours = 8, FewestNeighbours = 4;
+    private static bool IsStillThere(Lesson l, ScreenObservation screen)
+    {
+        if (l.Version == VersionFor(l, screen)) return true;
+        if (l.Near is not { Count: >= FewestNeighbours } near) return false;
+        var here = Marks.GetValue(screen, s => [.. Tree(s).Select(e => Mark(e, s)).OfType<string>()]);
+        return near.Count(here.Contains) * 4 >= near.Count * 3;
+    }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScreenObservation, HashSet<string>> Marks = [];
+
+    /// <summary>A control by its kind and name (or its id), hashed. Null when it has neither that may be kept.</summary>
+    private static string? Mark(UIElementInfo e, ScreenObservation screen) => IsControl(e) && (InterfaceTerms.Name(e.Label) ?? UniqueId(e, screen)) is { } name
+        ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(RoleOf(e) + "|" + name)))[..10] : null;
+    private static List<string> Around(UIElementInfo e, ScreenObservation screen) => [.. Tree(screen).Where(o => o.Layer == e.Layer && !(o.Label == e.Label && o.Role == e.Role))
+        .OrderBy(o => Math.Abs(o.Frame.MidX - e.Frame.MidX) + Math.Abs(o.Frame.MidY - e.Frame.MidY)).Select(o => Mark(o, screen)).OfType<string>().Distinct().Take(Neighbours)];
+
+    /// <summary>All of the window when it was read to its end, not only what fitted in the list.</summary>
+    private static IReadOnlyList<UIElementInfo> Tree(ScreenObservation screen) => screen.Whole is { Count: > 0 } all ? all : screen.Elements;
 
     private static readonly HashSet<string> Controls = ["AXButton", "AXMenuButton", "AXPopUpButton", "AXMenuItem", "AXMenuBarItem", "AXDisclosureTriangle"];
     private static bool IsTab(UIElementInfo e) => e.Role == "AXTab" || e.Subrole == "AXTabButton";
@@ -112,7 +163,7 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
                 // Risky buttons and the answers of dialogs always have to be judged anew.
                 if (RiskGate.RiskyLabel(e) is not null || RiskTerms.ConfirmLabels.Contains(string.Join(' ', RiskGate.Words(e.Label)))) return null;
                 var (name, key) = (InterfaceTerms.Name(e.Label), UniqueId(e, screen));
-                return name is null && key is null ? null : new() { Place = place, Way = Way(click), Role = RoleOf(e), Name = name, Id = key };
+                return name is null && key is null ? null : new() { Place = place, Way = Way(click), Role = RoleOf(e), Name = name, Id = key, Near = Around(e, screen) };
             case AgentAction.Key { Combos: [{ RepeatCount: 1 } combo] } when IsShortcut(combo) && RiskGate.RiskyShortcut(combo, screen.AppId, screen.AppName, screen.FocusedElement) is null:
                 return PlaceOf(screen, screen.FocusedElement) is { } where ? new() { Place = where, Way = combo.WindowsName() } : null;
             default: return null;
@@ -129,8 +180,15 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
     private static bool IsSame(Lesson l, Lesson s) => l.Place == s.Place && l.Way == s.Way && l.Role == s.Role
         && (l.Role is null || (l.Name is not null && l.Name == s.Name) || (l.Id is not null && l.Id == s.Id)); // The same id with another name: it was renamed.
 
+    /// <summary>Of the elements of one screen, those that something could be noted about. For measuring.</summary>
+    public static int CountLearnable(IReadOnlyList<UIElementInfo> elements)
+    {
+        var screen = new ScreenObservation { Elements = elements };
+        return elements.Count(e => IsControl(e) && (InterfaceTerms.Name(e.Label) is not null || UniqueId(e, screen) is not null));
+    }
+
     private static string? UniqueId(UIElementInfo e, ScreenObservation screen) =>
-        StableId(e.AutomationId) is { } id && screen.Elements.Count(o => o.AutomationId == e.AutomationId) == 1 ? id : null;
+        StableId(e.AutomationId) is { } id && Tree(screen).Count(o => o.AutomationId == e.AutomationId) == 1 ? id : null;
 
     /// <summary>Null for an id made up anew each time (Chromium counts its "view_24"), or numbered like the rows of a list.</summary>
     private static string? StableId(string id) => id.Length is < 3 or > 80 || !id.Any(char.IsLetter) || id.Contains(':') || id.Begins("view_") || id.Count(char.IsDigit) > 2 ? null
@@ -141,10 +199,11 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
     /// <summary>What opened. Null: it closed something, or can't be told.</summary>
     private static (Opened? Outcome, List<string> Names) Compare(ScreenObservation before, ScreenObservation after, string place)
     {
-        var had = before.Elements.Select(e => (e.Role, e.Label)).ToHashSet();
-        var layers = before.Elements.Select(e => e.Layer).ToHashSet();
-        if (before.Elements.Any(e => e.Layer is { } l && after.Elements.All(a => a.Layer != l))) return (null, []);
-        var fresh = after.Elements.Where(e => !had.Contains((e.Role, e.Label))).ToList();
+        var (old, all, isWhole) = Trees(before, after);
+        var had = old.Select(e => (e.Role, e.Label)).ToHashSet();
+        var layers = old.Select(e => e.Layer).ToHashSet();
+        if (old.Any(e => e.Layer is { } l && all.All(a => a.Layer != l))) return (null, []);
+        var fresh = all.Where(e => !had.Contains((e.Role, e.Label))).ToList();
         var layer = fresh.Where(e => e.Layer is not null && !layers.Contains(e.Layer)).ToList();
         if (layer.Count > 0) fresh = layer;
         var names = fresh.Where(e => (IsControl(e) || (e.IsTextInput && !e.IsSecure) || e.Role is "AXCheckBox" or "AXSwitch") && (layer.Count > 0 || PlaceOf(after, e) == place))
@@ -153,12 +212,31 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
             return (layer[0].Layer switch { ElementLayer.Menu => Opened.Menu, ElementLayer.Popover => Opened.Popover, _ => Opened.Dialog }, names);
         if (names.Count > 0) return (Opened.View, names);
         // Without a usable list, no news is not an answer.
-        return before.Truncated || after.Truncated || after.Elements.Count(e => !e.IsMenuBarItem) < FewestElements ? (null, names) : (Opened.Nothing, names);
+        return !isWhole && (before.Truncated || after.Truncated) || all.Count(e => !e.IsMenuBarItem) < FewestElements ? (null, names) : (Opened.Nothing, names);
     }
 
     /// <summary>The focus and the place of things don't count: a click moves the focus even when nothing else happens.</summary>
-    private static bool LooksUntouched(ScreenObservation before, ScreenObservation after) => before.WindowTitle == after.WindowTitle
-        && before.Elements.Select(e => (e.Role, e.Label, e.Value, e.Selected, e.Enabled, e.Layer)).SequenceEqual(after.Elements.Select(e => (e.Role, e.Label, e.Value, e.Selected, e.Enabled, e.Layer)));
+    private static bool LooksUntouched(ScreenObservation before, ScreenObservation after)
+    {
+        if (before.WindowTitle != after.WindowTitle) return false;
+        var (old, all, _) = Trees(before, after);
+        static Dictionary<(string, string), string?> Values(ScreenObservation s) => s.Elements.Where(e => e.Value is not null).GroupBy(e => (e.Role, e.Label)).ToDictionary(g => g.Key, g => g.First().Value);
+        var (was, now) = (Values(before), Values(after));
+        return old.Select(e => (e.Role, e.Label, e.Selected, e.Enabled, e.Layer)).SequenceEqual(all.Select(e => (e.Role, e.Label, e.Selected, e.Enabled, e.Layer)))
+            && was.All(v => !now.TryGetValue(v.Key, out var value) || value == v.Value);
+    }
+
+    /// <summary>Both in full, or both as listed: a list that was cut elsewhere looks like a change.</summary>
+    private static (IReadOnlyList<UIElementInfo> Before, IReadOnlyList<UIElementInfo> After, bool IsWhole) Trees(ScreenObservation before, ScreenObservation after) =>
+        before.Whole is { Count: > 0 } a && after.Whole is { Count: > 0 } b ? (a, b, true) : (before.Elements, after.Elements, false);
+
+    /// <summary>Whether controls came or went. New texts and rows don't count: a message may arrive at any time.</summary>
+    internal static bool LooksDifferent(ScreenObservation before, ScreenObservation after)
+    {
+        var (old, all, _) = Trees(before, after);
+        static HashSet<(string, string, ElementLayer?)> Parts(IReadOnlyList<UIElementInfo> tree) => [.. tree.Where(e => IsControl(e) || e.IsTextInput).Select(e => (e.Role, e.Label, e.Layer))];
+        return !Parts(old).SetEquals(Parts(all));
+    }
 
     // ---- Where
 
@@ -173,10 +251,10 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
     [GeneratedRegex(@"incognito|inprivate|private|prywatn", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex PrivateWindow();
 
     /// <summary>Passwords, money and private windows: nothing is learned there, and nothing told.</summary>
-    internal static bool IsPrivate(ScreenObservation screen)
+    public static bool IsPrivate(ScreenObservation screen)
     {
         if (KnownApps.Canonical(screen.AppId) is not { } app || InterfaceTerms.IsPrivateApp(app)) return true;
-        if (screen.Elements.Any(e => e.IsSecure || (e.Page is { Length: > 0 } page && InterfaceTerms.IsPrivateSite(page)))) return true;
+        if (screen.Elements.Concat(screen.Whole ?? []).Any(e => e.IsSecure || (e.Page is { Length: > 0 } page && InterfaceTerms.IsPrivateSite(page)))) return true;
         return KnownApps.BrowserAppIds.Contains(app)
             && (PrivateWindow().IsMatch(screen.WindowTitle ?? "") || screen.Elements.Any(e => e.Page is null && e.Layer is null && !IsTab(e) && PrivateWindow().IsMatch(e.Label)));
     }
@@ -184,28 +262,37 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
     // ---- Telling
 
     /// <summary>Lines for the model about what is on this screen now, the surest first. Empty when nothing is known.</summary>
-    public IReadOnlyList<string> Hints(ScreenObservation screen)
+    /// <param name="sought">What the user asked for, in their words: where a control with such a name was seen is told too. It is never kept.</param>
+    public IReadOnlyList<string> Hints(ScreenObservation screen, string? sought = null)
     {
         if (!isOn() || !screen.AccessibilityAvailable || string.IsNullOrEmpty(screen.AppId) || IsPrivate(screen) || Lessons is not { } all) return [];
         var places = screen.Elements.Select(e => PlaceOf(screen, e)).Append(PlaceOf(screen, null)).OfType<string>().ToHashSet();
         var shown = screen.Elements.Select(e => InterfaceTerms.Name(e.Label)).OfType<string>().ToHashSet();
         var (controls, shortcuts) = (new List<string>(), new List<string>());
-        foreach (var l in all.Where(l => places.Contains(l.Place) && now() - l.At <= Kept).OrderByDescending(l => l.Worked).ThenByDescending(l => l.At))
+        var meant = sought is null ? [] : ElementFinder.Words(sought, 60);
+        foreach (var l in all.Where(l => places.Contains(l.Place) && now() - l.At <= Kept).OrderByDescending(l => meant.Length > 0 && Sure(l).Any(n => InterfaceTerms.IsNamedIn(n, meant))).ThenByDescending(l => l.Worked).ThenByDescending(l => l.At))
         {
-            // A site has no version.
-            if (l.Version != screen.AppVersion || Effect(l, shown) is not { } effect) continue;
+            var trust = TrustIn(l, screen);
+            if (trust == Trust.Guess || !IsStillThere(l, screen) || Effect(l, shown) is not { } effect) continue;
             if (l.Role is null)
             {
                 if (shortcuts.Count < ToldShortcuts) shortcuts.Add($"{l.Way}: {effect}");
                 continue;
             }
             if (controls.Count >= ToldHints) continue;
-            var here = screen.Elements.Where(e => e.Enabled && RoleOf(e) == l.Role && IsControl(e) && PlaceOf(screen, e) == l.Place).ToList();
-            var found = l.Name is null ? [] : here.Where(e => InterfaceTerms.Name(e.Label) == l.Name).Take(3).ToList();
-            if (found.Count == 0 && l.Id is not null) found = [.. here.Where(e => UniqueId(e, screen) == l.Id)];
-            if (found.Count > 0) controls.Add($"{l.Way} {string.Join(' ', found.Select(e => "#" + e.Id))}: {effect}");
+            var found = Here(l, screen);
+            if (found.Count > 0 && HoldsIn(l, screen)) controls.Add($"{l.Way} {string.Join(' ', found.Select(e => "#" + e.Id))}: {effect}");
         }
-        return [.. controls, .. shortcuts];
+        if (sought is not null) shown.UnionWith(Tree(screen).Select(e => InterfaceTerms.Name(e.Label)).OfType<string>());
+        return [.. sought is null ? [] : Routes(screen, all, places, shown, sought), .. controls, .. shortcuts, .. General(screen, all)];
+    }
+
+    /// <summary>The lesson's control on this screen.</summary>
+    private static List<UIElementInfo> Here(Lesson l, ScreenObservation screen)
+    {
+        var here = screen.Elements.Where(e => e.Enabled && RoleOf(e) == l.Role && IsControl(e) && PlaceOf(screen, e) == l.Place).ToList();
+        var found = l.Name is null ? [] : here.Where(e => InterfaceTerms.Name(e.Label) == l.Name).Take(3).ToList();
+        return found.Count == 0 && l.Id is not null ? [.. here.Where(e => UniqueId(e, screen) == l.Id)] : found;
     }
 
     private static string? Effect(Lesson l, HashSet<string> shown)
@@ -220,7 +307,7 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
             Opened.View => with.Length == 0 ? null : "led to " + with,
             Opened.Nothing => null,
             var kind => $"opened a {kind.ToString().ToLowerInvariant()}" + (with.Length == 0 ? "" : " with " + with),
-        };
+        } is { } effect ? effect + (l.Failed > 0 ? " (not the last time)" : "") : null;
     }
 
     private static List<string> Sure(Lesson l) => [.. l.Names.Where(n => n.Value >= Enough).OrderByDescending(n => n.Value).Take(ToldNames).Select(n => n.Key)];
@@ -235,16 +322,25 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
     public IReadOnlyList<KnownPlace> Places => [.. (Lessons ?? []).GroupBy(l => l.Place).OrderBy(g => g.Key, StringComparer.Ordinal)
         .Select(g => new KnownPlace(g.Key, g.Count(), [.. g.OrderByDescending(l => l.Worked).Take(3).Select(l => new Known(l.Role is null ? l.Way : l.Name, Sure(l)))]))];
 
+    /// <summary>What was forgotten must not come back with an older copy of the file.</summary>
+    public Action? OnForgotten { get; set; }
+
     /// <param name="place">Null: everything.</param>
     public void Forget(string? place = null)
+    {
+        ForgetHere(place);
+        OnForgotten?.Invoke();
+    }
+    private void ForgetHere(string? place)
     {
         if (place is not null)
         {
             if (Lessons is not { } all) return;
             all.RemoveAll(l => l.Place == place);
+            states.RemoveAll(s => s.Place == place);
             if (all.Count > 0) { Save(); return; }
         }
-        lessons = [];
+        (lessons, states) = ([], []);
         try { File.Delete(path); File.Delete(path + ".new"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Save(); }
     }
@@ -254,6 +350,7 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
     private void Trim(List<Lesson> all)
     {
         all.RemoveAll(l => now() - l.At > Kept);
+        TrimStates();
         if (all.Count > MostLessons) { var oldest = all.OrderBy(l => l.At).Take(all.Count - MostLessons).ToHashSet(); all.RemoveAll(oldest.Contains); }
     }
 
@@ -261,7 +358,11 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
     {
         try
         {
-            var all = JsonSerializer.Deserialize<List<Lesson>>(unprotect(FileRetry.Run(() => File.ReadAllBytes(path)))) ?? [];
+            var data = unprotect(FileRetry.Run(() => File.ReadAllBytes(path)));
+            // Up to 0.23 the file was only the list.
+            var kept = data.AsSpan().TrimStart(" \r\n\t"u8) is [(byte)'[', ..] ? new(JsonSerializer.Deserialize<List<Lesson>>(data) ?? [], []) : JsonSerializer.Deserialize<Contents>(data);
+            var all = kept?.Lessons ?? [];
+            states = [.. (kept?.States ?? []).Where(s => s is { Place: not null, Marks: not null, Names: not null } && s.Names.All(n => InterfaceTerms.Name(n) == n))];
             // Told to the model: whatever is in the file has to be such a name too.
             all.RemoveAll(l => l is not { Place: not null, Way: not null, Names: not null } || (l.Name is not null && InterfaceTerms.Name(l.Name) != l.Name) || l.Names.Keys.Any(n => InterfaceTerms.Name(n) != n));
             Trim(all);
@@ -277,7 +378,7 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var next = path + ".new";
-            FileRetry.WriteThrough(next, protect(JsonSerializer.SerializeToUtf8Bytes(Lessons)));
+            FileRetry.WriteThrough(next, protect(JsonSerializer.SerializeToUtf8Bytes(new Contents(Lessons ?? [], states))));
             File.Move(next, path, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { } // Remembered until the app ends.

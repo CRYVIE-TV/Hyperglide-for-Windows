@@ -23,7 +23,7 @@ static class Program
     {
         var app = new Application();
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly; // Hardware rendering sometimes shows blank windows on the PC this was written on.
-        window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("chat") ? Web(Chat) : args.Contains("profile") ? Web(Profile) : args.Contains("web") ? Web() : args.Contains("color") ? Color() : Form() };
+        window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("chat") ? Web(Chat) : args.Contains("profile") ? Web(Profile) : args.Contains("web") ? Web() : args.Contains("drawn") ? new Drawn() : args.Contains("color") ? Color() : Form() };
         window.SourceInitialized += (_, _) => Say("handle " + new WindowInteropHelper(window).Handle);
         window.PreviewKeyDown += (_, e) => Log.Add("key " + (e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key));
         window.MouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
@@ -34,7 +34,9 @@ static class Program
             end.Tick += (_, _) => app.Shutdown();
             end.Start();
         }
-        else new Thread(() => { while (Console.In.ReadLine() is { } line) window.Dispatcher.Invoke(() => Say(Answer(line))); window.Dispatcher.Invoke(app.Shutdown); }) { IsBackground = true }.Start();
+        else new Thread(() => { while (Console.In.ReadLine() is { } line)
+                if (line.StartsWith("js ")) window.Dispatcher.InvokeAsync(async () => Say(await web!.CoreWebView2.ExecuteScriptAsync(line[3..]))); // What the page itself holds.
+                else window.Dispatcher.Invoke(() => Say(Answer(line))); window.Dispatcher.Invoke(app.Shutdown); }) { IsBackground = true }.Start();
         app.Run(window);
     }
 
@@ -48,6 +50,7 @@ static class Program
         var (command, rest) = line.Split(' ', 2) is [var c, var r] ? (c, r) : (line, "");
         switch (command)
         {
+            case "draw": ((Drawn)window.Content).Show(rest); return "ok";
             case "minimize": window.WindowState = WindowState.Minimized; return "ok";
             case "restore": window.WindowState = WindowState.Normal; window.Activate(); return "ok";
             case "text": return Convert.ToBase64String(Encoding.UTF8.GetBytes((rest == "secret" ? Secret.Password : rest == "notes" ? Notes.Text : Name.Text)));
@@ -103,6 +106,29 @@ static class Program
         return new DockPanel { Children = { menu, scroller } };
     }
 
+    /// <summary>Draws everything itself and tells no one, like a game or a widget.</summary>
+    sealed class Drawn : FrameworkElement
+    {
+        static readonly (string Text, Rect Place)[] Parts = [("Settings", new(40, 40, 160, 40)), ("Friends", new(40, 100, 160, 40)), ("Voice chat", new(40, 160, 160, 40)), ("Library", new(300, 40, 160, 40))];
+        string view = "Home page";
+        string? extra;
+        public void Show(string text) { extra = text.Length == 0 ? null : text; InvalidateVisual(); }
+        protected override void OnRender(DrawingContext d)
+        {
+            d.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(32, 34, 40)), null, new(0, 0, ActualWidth, ActualHeight));
+            void Write(string text, double x, double y, double size) => d.DrawText(new(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new("Segoe UI"), size, Brushes.White, 1), new(x, y));
+            foreach (var (text, place) in Parts) { d.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(60, 64, 74)), null, place); Write(text, place.X + 12, place.Y + 10, 15); }
+            Write(view, 300, 200, 26);
+            if (extra is not null) { d.DrawRectangle(Brushes.DarkGreen, null, new(300, 300, 160, 40)); Write(extra, 312, 310, 15); }
+        }
+        protected override void OnMouseLeftButtonDown(System.Windows.Input.MouseButtonEventArgs e)
+        {
+            var hit = Parts.FirstOrDefault(p => p.Place.Contains(e.GetPosition(this))).Text ?? "nothing";
+            Log.Add("drawn " + hit);
+            if (hit != "nothing") { view = hit + " page"; InvalidateVisual(); }
+        }
+    }
+
     static UIElement Color()
     {
         var grid = new UniformGrid { Rows = 1 };
@@ -119,7 +145,7 @@ static class Program
         <script>
         let n = 0; setInterval(() => { n++; live.textContent = `${n} zł, wpis ${n}`; document.title = `(${n}) Ala Testowa`; }, 40);
         for (const b of [link, invite, send]) b.addEventListener("click", e => { e.preventDefault(); chrome.webview.postMessage("pressed " + b.id); });
-        chrome.webview.addEventListener("message", e => { if (e.data === "draft") box.textContent = "Tajne"; else if (e.data === "empty") box.textContent = ""; else if (e.data === "bob") link.setAttribute("aria-label", "Wyślij wiadomość do Bob"); });
+        chrome.webview.addEventListener("message", e => { if (e.data === "draft") box.textContent = "Tajne"; else if (e.data === "empty") box.textContent = ""; else if (e.data === "bob") { link.setAttribute("aria-label", "Wyślij wiadomość do Bob"); document.getElementById("invite").setAttribute("aria-label", "Wyślij zaproszenie do Bob"); } });
         </script>
         """;
     /// <summary>Behaves like Discord: a long list, clocks and "is typing" that change all the time, a count in the title, a nameless field, and a field whose

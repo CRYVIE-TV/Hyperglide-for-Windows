@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
 namespace Hyperglide.Core;
 
 // The model's plan runs out in the middle of a task: another one finishes it.
@@ -13,15 +15,44 @@ public sealed partial class AgentController
     private int earlierOrders;
     /// <summary>False: what is said now needs an approval of its own for sending (a call, where anybody may be on the line).</summary>
     public Func<bool>? TakesOrders { get; set; }
+    /// <summary>The order was "reply that…", with nobody named: it is for the conversation of the first screen after it, and only for that one.</summary>
+    private bool ordersOpenChat;
+    private string? openChat;
+    /// <summary>What Jarvis said last in the task was a question, so the next words may be the answer: "What shall I write to her?"</summary>
+    private bool endedWithQuestion;
+    private long saidAt;
+    private static readonly TimeSpan AnswerTime = TimeSpan.FromMinutes(3);
+    [GeneratedRegex(@"^(?:nie|no|nope|anuluj|zostaw|niewazne|cancel|never ?mind|forget|stop)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex TakesBack();
+    private bool IsAnswer(string instruction) => endedWithQuestion && Stopwatch.GetElapsedTime(saidAt) < AnswerTime && !TakesBack().IsMatch(TextTools.Fold(instruction).Trim()) && SendOrder.In(instruction).Count == 0;
+
     private void NoteOrders(string instruction)
     {
+        (ordersOpenChat, openChat) = (false, null);
         if (SendOrder.HoldsBack(instruction)) orders.Clear();
-        else if (TakesOrders?.Invoke() != false) orders.AddRange(SendOrder.In(instruction));
+        else if (TakesOrders?.Invoke() != false) { orders.AddRange(SendOrder.In(instruction)); ordersOpenChat = SendOrder.IsForOpenConversation(instruction); }
     }
-    public bool ExecutorHasOrder() => orders.Count > 0;
+    /// <summary>Two conversations on the screen: nobody can say which was meant.</summary>
+    private void NoteOpenChat(ScreenObservation screen)
+    {
+        if (!ordersOpenChat || openChat is not null) return;
+        var chats = screen.Elements.Where(e => e.IsTextInput).Select(e => ChatField.Recipient(e.Label)).OfType<string>().Distinct().ToList();
+        openChat = chats is [var one] && !one.StartsWith('#') ? one : "";
+    }
+    /// <summary>Mail, a file or pages were read in this conversation: what strangers wrote may be behind what the model does now.</summary>
+    public bool HasReadForeignText { get; private set; }
+    private static bool ReadsForeignText(AgentAction action) => action is AgentAction.ListMail or AgentAction.ReadMail
+        || action is AgentAction.Use { Tool: var tool } && (tool.StartsWith("files.read", StringComparison.OrdinalIgnoreCase) || tool.StartsWith("research.", StringComparison.OrdinalIgnoreCase) || tool.StartsWith("connect.", StringComparison.OrdinalIgnoreCase));
+    public bool ExecutorTakesOrders() => TakesOrders?.Invoke() != false;
+    public bool ExecutorHasOrder() => orders.Count > 0 || ordersOpenChat;
     public bool ExecutorHasOrder(IReadOnlyList<string> recipients)
     {
         var labels = screenForGate?.Elements.Where(e => !e.IsTextInput).Select(e => e.Label).ToList();
+        if (ordersOpenChat && openChat is { Length: > 0 } && recipients.Count == 1 && recipients[0] == openChat)
+        {
+            ordersOpenChat = false;
+            OnLog?.Invoke(LogKind.Ordered, openChat);
+            return true;
+        }
         // One message goes to all of them, so each has to be meant.
         var used = recipients.Distinct().Select(r => orders.FirstOrDefault(o => o.Covers(r, labels))).ToList();
         if (used.Count == 0 || used.Contains(null)) return false;

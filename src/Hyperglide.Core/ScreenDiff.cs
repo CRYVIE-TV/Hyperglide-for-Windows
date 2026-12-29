@@ -197,7 +197,7 @@ public sealed class ScreenListMemory
             if (added.Count > 0) { body.Add("added:"); body.AddRange(added); }
             if (removed.Count > 0) body.Add("removed: " + string.Join(' ', removed.Select(id => "#" + id)));
         }
-        if (section.Truncated) body.Add(ScreenParts.TruncatedNote);
+        if (section.Truncated is { } note) body.Add(note);
         if (parts.RunningApps != b.RunningApps && parts.RunningApps is not null) body.Add(parts.RunningApps);
         return body;
     }

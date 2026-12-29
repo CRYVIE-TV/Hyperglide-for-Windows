@@ -94,9 +94,9 @@ public static partial class RiskGate
             : SendPhrases.Any(w.StartsWithWords) ? ConsentOperation.Send : ConsentOperation.Submit;
     }
 
-    /// <summary>Classifies a shortcut that sends, submits, deletes, quits, locks, or opens the way to end programs, regardless of
-    /// focus. As upstream, closing one tab or window (Ctrl+W) and opening a search or Run box (Win+R: what is typed there is checked
-    /// by DangerousShellText) are not among them.</summary>
+    /// <summary>Classifies a shortcut that sends, submits, deletes or may shut down, regardless of focus. Closing a tab, a window or an app
+    /// is not among them (an app asks about unsaved work itself, and throwing that away is a risky button), nor is locking the PC, the Task
+    /// Manager, or a search or Run box (Win+R: what is typed there is checked by DangerousShellText).</summary>
     /// <param name="focused">The focused element when known: Delete and Ctrl+D edit text in a text field.</param>
     public static ConsentOperation? RiskyShortcut(KeyCombo combo, string? appId, string? appName, UIElementInfo? focused = null)
     {
@@ -106,10 +106,8 @@ public static partial class RiskGate
         if (IsMailSend(combo) && IsMailApp(appId, appName)) return ConsentOperation.Send;
         switch (combo.Key, m)
         {
-            case ("f4", alt) or ("f4", alt | shift): // Quits the app; on the desktop it offers to shut down.
-            case ("q", ctrl) or ("q", ctrl | shift): // Quits many apps.
-            case ("l", win): // Locks the PC.
-            case ("escape", ctrl | shift) or ("delete", ctrl | alt): // Task Manager, the security screen.
+            case ("f4", alt) or ("f4", alt | shift) when KnownApps.Canonical(appId) is null or "" or "explorer": // On the desktop it offers to shut down.
+            case ("delete", ctrl | alt): // The security screen.
                 return ConsentOperation.Shortcut;
         }
         if (KnownApps.Canonical(appId) == "explorer" && focused?.IsTextInput != true
@@ -164,6 +162,15 @@ public static partial class RiskGate
         return screen.Elements.Where(x => (anyRole || CommittingRoles.Contains(x.Role)) && x.Frame.Contains(point)).MinBy(x => x.Frame.Area);
     }
 
+    private static readonly IReadOnlySet<string> Containers = new HashSet<string> { "AXWindow", "AXDialog", "AXSheet", "AXWebArea", "AXScrollArea", "AXList", "AXTable", "AXOutline", "AXTabGroup", "AXToolbar", "AXMenu", "AXMenuBar", "AXPopover", "AXUnknown" };
+    private static readonly IReadOnlySet<string> HarmlessUnnamed = new HashSet<string> { "AXScrollBar", "AXSplitter", "AXSlider", "AXIncrementor", "AXProgressIndicator" };
+    /// <summary>Larger than any button, in square pixels: a named group of this size is a part of the window.</summary>
+    private const double LargestButton = 60_000;
+
+    /// <summary>Whether what is under a point tells enough of itself to be judged. The name of a window, a page or a list says nothing about what is drawn at one place of it.</summary>
+    public static bool SaysWhatItIs(UIElementInfo e) => e.IsTextInput || HarmlessUnnamed.Contains(e.Role)
+        || Words(e.Label).Count > 0 && !Containers.Contains(e.Role) && !(e.Role is "AXGroup" or "AXImage" && e.Frame.Area > LargestButton);
+
     /// <summary>The words of a label, diacritic-folded and lower case, with invisible characters removed ("Wyślij" is "wyslij").</summary>
     public static List<string> Words(string label) => TextTools.Words(ConsentGuard.FoldPolishAndLower(label), char.IsLetter);
 
@@ -171,6 +178,8 @@ public static partial class RiskGate
     public static string? RiskyLabel(UIElementInfo element)
     {
         if (!CommittingRoles.Contains(element.Role) || element.IsTextInput) return null;
+        // The reader of pictures takes some letters for digits.
+        if (element.IsFromPicture && element.Label.Any(char.IsAsciiDigit) && RiskyLabel(element with { Subrole = null, Label = element.Label.Replace('0', 'o').Replace('1', 'l').Replace('5', 's').Replace('8', 'b') }) is not null) return ObservationFormatter.Clean(element.Label, 40);
         var words = Words(element.Label);
         // Short labels only: a long link text that merely mentions "delete" is not a Delete button.
         return words.Count is > 0 and <= 5 && (RiskyPhrases.Any(words.StartsWithWords) || Pays(element.Label)) ? ObservationFormatter.Clean(element.Label, 40) : null;
@@ -306,6 +315,10 @@ public static class ElementCheck
         bool oldRisky = Risky(old), newRisky = Risky(@new);
         return oldRisky != newRisky || (oldRisky && oldWords[0] != newWords[0]);
     }
+
+    /// <summary>Whether a listed role and the one the control itself reports now are the same kind. The list names an entry of a menu bar and an
+    /// option of an open drop-down list after the place they are in, which the control alone doesn't know.</summary>
+    public static bool IsSameKind(string listed, string live) => listed == live || (listed, live) is ("AXMenuBarItem", "AXMenuItem") or ("AXMenuItem", "AXRow");
 
     /// <summary>Roles where a disabled control does nothing when clicked or typed into.</summary>
     public static readonly IReadOnlySet<string> EnabledStateRoles = new HashSet<string>

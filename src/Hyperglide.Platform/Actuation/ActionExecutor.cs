@@ -18,7 +18,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     private const int MaxFeedback = 20, MaxWait = 15_000;
     /// <summary>Half the side of the square drawn around a point target.</summary>
     private const double PointRadius = 22;
-    private static readonly TimeSpan ClickSettle = Ms(35), KeySettle = Ms(15), TypeSettle = Ms(10), FocusSettle = Ms(40), PassThroughSettle = Ms(15),
+    private static readonly TimeSpan ClickSettle = Ms(35), LeaveSettle = Ms(20), KeySettle = Ms(15), TypeSettle = Ms(10), FocusSettle = Ms(40), PassThroughSettle = Ms(15),
         FocusPoll = Ms(15), ReadAgainPoll = Ms(150), LandPoll = Ms(25), KeyboardPoll = Ms(25);
     /// <summary>Longest waits, in seconds: for the focus to move after Tab or Return, for it to land on a clicked field, for an opened app to come to the front.</summary>
     private const double FocusMoveTimeout = 0.25, LandTimeout = 0.25, KeyboardTimeout = 0.5;
@@ -126,6 +126,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         instantTarget = null;
         owedQuestion = readMail = toolAnswers = null;
         discards.Clear();
+        allowedPlaces = null;
         generation++;
         queue.Clear();
         working = false;
@@ -151,18 +152,26 @@ public sealed partial class ActionExecutor : IActionExecuting
     private string? toolAnswers;
     public string? TakeToolAnswers() => Interlocked.Exchange(ref toolAnswers, null);
     public string? TakeMail() => Interlocked.Exchange(ref readMail, null);
-    public void TaskEnded() { (focusBeforeKey, typedLine, readMail, toolAnswers) = (null, default, null, null); discards.Clear(); }
+    public void TaskEnded() { (focusBeforeKey, typedLine, readMail, toolAnswers, allowedPlaces) = (null, default, null, null, null); discards.Clear(); }
 
     // ---- Queue
 
     private async Task RunQueueAsync(CancellationToken cancel)
     {
         await Task.Yield(); // Enqueue returns first, and the rest of the batch is in the queue.
+        object? announced = null;
         while (!cancel.IsCancellationRequested)
         {
             if (paused) { await (resumed ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task; continue; }
             if (queue.Count == 0) break;
             var next = queue[0];
+            if (next.InstantTarget is null && next.Action.TouchesUI && !ReferenceEquals(announced, next) && Delegate is { } d)
+            {
+                announced = next;
+                try { await d.ExecutorIsNextAsync(next.Action); }
+                catch (Exception e) { Log?.Invoke($"looking between steps: {e.GetType().Name}"); }
+                continue; // A stop or a pause may have come meanwhile.
+            }
             queue.RemoveAt(0);
             instantTarget = next.InstantTarget;
             await PerformAsync(next.Action, next.InstantTarget is not null, cancel);
@@ -287,7 +296,7 @@ public sealed partial class ActionExecutor : IActionExecuting
                 Announce(action, action.UiActivityDescription(), cancel);
                 var ready = await Now(Mailbox.PrepareAsync(mail, cancel), cancel);
                 owedQuestion = null; // This one says more.
-                await AskAsync(ready.Question, cancel);
+                if (!IsOrdered(ready)) await AskAsync(ready.Question, cancel);
                 await Mailbox.SendAsync(ready);
                 AddFeedback("the email was sent");
                 break;
@@ -350,6 +359,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     {
         if (next is null) return false;
         if (next is AgentAction.SendMail) return true;
+        if (next is AgentAction.Click { Target: Target.Point, Button: MouseButton.Left }) return true; // What is there shows only then. If it needs no question, this one is owed.
         if (settings.ConfirmEveryChange && next.IsExternalChange()) return true;
         var front = access.Front; // An app opened in this batch isn't the one the model saw.
         if (RiskGate.Question(next, resolver.LastObservation, null) is not null || front?.Name is { Length: > 0 } app && RiskGate.Question(next, resolver.LastObservation, app) is not null) return true;
@@ -387,9 +397,18 @@ public sealed partial class ActionExecutor : IActionExecuting
         {
             ConsentOperation.Send => d.ExecutorHasOrder(recipients),
             ConsentOperation.Open => true, // The quick switcher only goes to a conversation.
-            ConsentOperation.Click => recipients.Count == 0 && d.ExecutorHasOrder(), // Nothing is written yet, and nobody is invited.
+            ConsentOperation.Click => recipients.Count == 0 && (SendStart.OnlyOpens(live.Target.ElementLabel) || d.ExecutorHasOrder()), // Nothing is written yet, and nobody is invited.
             _ => false,
         };
+    }
+
+    /// <summary>Whether a mail needs no question: it goes only to the user's own address, or to addresses the user said themself. An address the model or a mail came up
+    /// with is asked about, also under a name the user said, and so is every file that would leave the PC.</summary>
+    private bool IsOrdered(PreparedMail mail)
+    {
+        if (settings.ConfirmEveryChange || mail.HasFiles || mail.Recipients is not { Count: > 0 } to || Delegate is not { } d || !d.ExecutorTakesOrders()) return false;
+        var others = to.Where(a => !a.Equals(settings.UserMailAddress, StringComparison.OrdinalIgnoreCase)).ToList();
+        return others.Count == 0 || d.ExecutorHasOrder(others);
     }
 
     /// <summary>Whether the user has just said yes to closing this very document without saving. Verified again before the click like any other approval.</summary>
@@ -464,6 +483,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     private async Task ClickAsync(AgentAction.Click action, Resolved target, CancellationToken cancel)
     {
         Approval? approved = null;
+        UnknownPlace? blind = null;
         var risk = await ClickRiskAsync(action, target, cancel);
         bool starts = action.Count > 1 && risk == ConsentOperation.Open;
         if (ShouldConfirm(action, risk is not null))
@@ -474,17 +494,22 @@ public sealed partial class ActionExecutor : IActionExecuting
                 ElementId = IdOf(action.Target), Element = target.Native, Point = target.Native is null ? target.Point : null, AllowMissingWindow = starts,
             }, cancel);
         }
+        else if (action.Button == MouseButton.Left && target.Element is null && await UnknownAtAsync(action.Target, target.Point, cancel) is { } unknown && !(allowedPlaces is { } free && free == unknown.Pid && IsPlain(resolver.LastObservation, free))) blind = await AskUnknownAsync(action, unknown, cancel);
         else if (await AskOwedAsync(cancel))
         {
             await ClickAsync(action, await ResolveEnabledAsync(action.Target, cancel), cancel);
             return;
         }
+        await VerifyPictureAsync(target, cancel);
         await PassThroughAsync([target.Point], async () =>
         {
             RefuseBlocked(target.Point);
+            await LeaveAsync(target, cancel);
             await GlideAsync(target.Point, cancel);
             if (approved is not null) await VerifyAsync(approved, cancel);
-            await VerifyClickPointAsync(action.Target, target, approved is not null, cancel);
+            if (blind is not null && await UnknownAtAsync(action.Target, target.Point, cancel) != blind) throw Changed;
+            if (approved is null && blind is null) target = await FollowAsync(action.Target, target, cancel);
+            else await VerifyClickPointAsync(action.Target, target, approved is not null, cancel);
             bool plain = action is { Button: MouseButton.Left, Count: 1, Modifiers: KeyModifiers.None };
             // A menu item reacts reliably to Invoke, without hover delays.
             bool pressed = plain && target.Element is { } e && target.Native is { } native && (e.Info.IsMenuBarItem || e.Info.Role is "AXMenuItem" or "AXMenuBarItem")
@@ -495,6 +520,45 @@ public sealed partial class ActionExecutor : IActionExecuting
             await SettleAsync(ClickSettle, cancel);
             await SettleNoteAsync(action, target, cancel);
         }, cancel);
+    }
+
+    /// <summary>Where a click would land when nothing there says what it is: a window that draws everything itself, or a picture without a name.</summary>
+    private sealed record UnknownPlace(int? Pid, string App, string Key);
+
+    /// <summary>Null when the screen tells what is at the point, so that the risk could be judged.</summary>
+    private async Task<UnknownPlace?> UnknownAtAsync(Target target, PointD point, CancellationToken cancel)
+    {
+        if (resolver.LastObservation is { } screen && RiskGate.ElementAt(target, screen) is { } seen && RiskGate.SaysWhatItIs(seen)) return null;
+        var hit = await Now(access.HitAsync(point), cancel);
+        return hit is not null && RiskGate.SaysWhatItIs(hit.Info) ? null : new(access.Front?.Pid, access.Front?.Name ?? L10n.Tr("risk.app_fallback"), hit?.Element.Key ?? "");
+    }
+
+    /// <summary>Nobody can tell what the click does, so it can't be called harmless either. What the model wrote in its own `confirm` is part of the one question.</summary>
+    private async Task<UnknownPlace> AskUnknownAsync(AgentAction.Click action, UnknownPlace place, CancellationToken cancel)
+    {
+        bool forAll = place.Pid is { } pid && IsPlain(resolver.LastObservation, pid);
+        var question = L10n.Format(forAll ? "risk.click_unknown_task" : "risk.click_unknown", place.App, action.Target.ShortDescription);
+        if (owedQuestion is { } owed) question = owed + "\n" + question;
+        owedQuestion = null;
+        await AskAsync(question, cancel);
+        if (forAll) allowedPlaces = place.Pid;
+        return place;
+    }
+
+    /// <summary>The app in which the user has allowed places nobody can read, until the task ends.</summary>
+    private int? allowedPlaces;
+    /// <summary>The window's texts were read, and none of them pays, sends or deletes. Without that every place is asked about.</summary>
+    private static bool IsPlain(ScreenObservation? screen, int pid) => screen is { PictureMark: not null } && screen.Pid == pid
+        && !screen.Elements.Any(e => RiskGate.RiskyLabel(e) is not null || RiskGate.LooksLikeRiskyButton(e) || RiskGate.ConfirmsWarning(e, screen) is not null);
+
+    /// <summary>A window that draws itself can't be asked what is at a place. It has to look as it did when the model saw it.</summary>
+    private async Task VerifyPictureAsync(Resolved target, CancellationToken cancel)
+    {
+        if (target.Native is not null || target.Element is { Info.IsFromPicture: false }) return;
+        var place = target.Element?.Info.Frame ?? new RectD(target.Point.X - 20, target.Point.Y - 20, 40, 40);
+        if (await Now(resolver.LooksSameAsync(place), cancel) == false) throw Changed;
+        // The text was read in this app's window: the click has to go there too.
+        if (target.Element is { } text && await Now(access.HitAsync(target.Point), cancel) is { } hit && hit.Element.Pid is { } pid && pid != text.Pid) throw Changed;
     }
 
     /// <summary>A plain left click on a text field that then has the focus ends the wait for an earlier Tab or Return. After any other click the
@@ -509,6 +573,24 @@ public sealed partial class ActionExecutor : IActionExecuting
         var field = await access.FocusedFieldAsync();
         if (SetFocusCheck.FocusLanded(field.Role, await Now(access.RelationAsync(field.Element, clicked), cancel))) focusBeforeKey = null;
     }
+
+    /// <summary>A click nobody had to be asked about: a control that is still sliding into place (a window that opens) is followed until it stands still.
+    /// Every look checks it anew, as the first one did.</summary>
+    private async Task<Resolved> FollowAsync(Target target, Resolved resolved, CancellationToken cancel)
+    {
+        if (target is not Target.Element { Id: var id }) return resolved;
+        for (int look = 0; look < LooksWhileMoving; look++)
+        {
+            var now = await ResolveAsync(target, true, cancel);
+            if (now.Point == resolved.Point) return now;
+            resolved = now;
+            RefuseBlocked(resolved.Point);
+            await GlideAsync(resolved.Point, cancel);
+            await SettleAsync(FocusSettle, cancel);
+        }
+        throw new FailedException($"#{id} keeps moving; look again");
+    }
+    private const int LooksWhileMoving = 15;
 
     private async Task VerifyClickPointAsync(Target target, Resolved resolved, bool requireHit, CancellationToken cancel)
     {
@@ -604,6 +686,20 @@ public sealed partial class ActionExecutor : IActionExecuting
         await body();
         if (opened is not null) await SettleAsync(PassThroughSettle, cancel); // The last events must arrive before the panel takes the mouse back.
     }
+
+    /// <summary>A second click on one button: apps made with WinUI (File Explorer, Settings) swallow it when their menu was closed with Escape and the
+    /// pointer never left the button. So it leaves first, by the nearest way. Not in a menu: that would close with it.</summary>
+    private async Task LeaveAsync(Resolved target, CancellationToken cancel)
+    {
+        if (target.Element is not { Info: { Layer: null, IsFromPicture: false, Frame: var f } } || !f.Contains(target.Point) || input.MouseLocation.DistanceTo(target.Point) >= 1) return;
+        var p = target.Point;
+        var outside = new[] { new PointD(p.X, f.MinY - Leave), new PointD(p.X, f.MaxY + Leave), new PointD(f.MinX - Leave, p.Y), new PointD(f.MaxX + Leave, p.Y) }
+            .Where(o => o.DistanceTo(p) <= LongestLeave && resolver.CurrentCanvas.DisplayFrame.Contains(o)).OrderBy(o => o.DistanceTo(p)).ToList();
+        if (outside.Count == 0) return;
+        await input.MoveAsync(outside[0], TimeSpan.Zero, cancel);
+        await SettleAsync(LeaveSettle, cancel);
+    }
+    private const double Leave = 8, LongestLeave = 200;
 
     /// <summary>The real pointer and the overlay's badge together. Short hops are quicker (40 % at least, full length from 600 px).</summary>
     private async Task GlideAsync(PointD point, CancellationToken cancel)
