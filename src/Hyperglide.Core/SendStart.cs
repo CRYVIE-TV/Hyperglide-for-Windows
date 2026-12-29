@@ -18,11 +18,6 @@ public static class SendStart
         return operation == ConsentOperation.Publish ? Adding.Contains(words[0]) : !Bare.Contains(words[0]) || RiskGate.WaiverWords(label).Any(w => !Bare.Contains(w));
     }
 
-    private static readonly HashSet<string> Replying = ["reply", "odpowiedz", "odpisz", "forward"], Messages = ["message", "messages", "wiadomosc", "wiadomosci"];
-
-    /// <summary>Whether a start with no text anywhere only opens the place to write a message. "Send invitation" or "Add comment" may do more than that.</summary>
-    public static bool OnlyOpens(string? label) => label is not null && RiskGate.Words(label) is { Count: > 0 and <= 6 } words && (Replying.Contains(words[0]) || words.Any(Messages.Contains));
-
     /// <summary>Whether a field holds, or may hold, something that the click would send.</summary>
     /// <param name="value">Null when it can't be read.</param>
     public static bool IsDraft(string role, string? subrole, string label, string? value, bool isLink)

@@ -84,18 +84,18 @@ public sealed partial class AppLauncher : IAppOpener
         var key = AppIndex.Normalize(query);
         var alias = AppIndex.Aliases.GetValueOrDefault(key);
         var running = readRunning();
-        if ((ByKey(running, key) ?? ByKey(running, alias)) is { } open) return await LaunchAsync(open, null, cancel);
+        if ((ByKey(running, key) ?? ByKey(running, alias)) is { } open) return await LaunchAsync(open, null, [], cancel);
         var installed = await InstalledAsync();
         cancel.ThrowIfCancellationRequested();
-        if ((installed.FirstOrDefault(a => a.Keys.Contains(key)) ?? installed.FirstOrDefault(a => alias is not null && a.Keys.Contains(alias))) is { } app) return await LaunchAsync(null, app, cancel);
+        if ((installed.FirstOrDefault(a => a.Keys.Contains(key)) ?? installed.FirstOrDefault(a => alias is not null && a.Keys.Contains(alias))) is { } app) return await LaunchAsync(null, app, installed, cancel);
         if (query.Contains('!') || query.Contains('_'))
         {
-            if (running.FirstOrDefault(r => Is(r.App.AppId) || Is(r.App.Aumid)) is { } byId) return await LaunchAsync(byId, null, cancel);
-            if (installed.FirstOrDefault(a => Is(a.Id) || a.Id.StartsWith(query + "!", StringComparison.OrdinalIgnoreCase)) is { } byAumid) return await LaunchAsync(null, byAumid, cancel);
+            if (running.FirstOrDefault(r => Is(r.App.AppId) || Is(r.App.Aumid)) is { } byId) return await LaunchAsync(byId, null, installed, cancel);
+            if (installed.FirstOrDefault(a => Is(a.Id) || a.Id.StartsWith(query + "!", StringComparison.OrdinalIgnoreCase)) is { } byAumid) return await LaunchAsync(null, byAumid, installed, cancel);
             bool Is(string? id) => query.Equals(id, StringComparison.OrdinalIgnoreCase);
         }
         if (BareDomain(query) is { } page) return await OpenDocumentAsync(page.AbsoluteUri, page.OriginalString, cancel);
-        if (Fuzzy(key, running, installed) is { } match) return await LaunchAsync(match.Running, match.Installed, cancel);
+        if (Fuzzy(key, running, installed) is { } match) return await LaunchAsync(match.Running, match.Installed, installed, cancel);
 
         var close = Suggestions(key, [.. running.Select(r => (r.App.Name, r.Keys)), .. installed.Select(a => (a.Name, a.Keys))]);
         throw new LaunchException(close.Count == 0 ? $"no app or website matches \"{query}\"" : $"no app matches \"{query}\"; did you mean {string.Join(", ", close.Select(n => $"\"{n}\""))}?");
@@ -108,20 +108,22 @@ public sealed partial class AppLauncher : IAppOpener
         : FinishAsync($"opened {url.OriginalString.TruncatedForDisplay(80)} in {browser.Name}", browser.Name, url.OriginalString,
             start(new(exe) { ArgumentList = { url.AbsoluteUri } }, null, null, a => exe.Equals(a.ExePath, StringComparison.OrdinalIgnoreCase), cancel));
 
-    private async Task<OpenResult> LaunchAsync(RunningApp? running, InstalledApp? app, CancellationToken cancel)
+    private async Task<OpenResult> LaunchAsync(RunningApp? running, InstalledApp? app, IReadOnlyList<InstalledApp> installed, CancellationToken cancel)
     {
         var name = running?.App.Name ?? app!.Name;
         var info = app is null ? null : new ProcessStartInfo(app.IsRegisteredPath ? app.Id : @"shell:AppsFolder\" + app.Id) { UseShellExecute = true };
-        Func<AppIdentity, bool>? isIt = app is null ? null : a => app.Id.Equals(a.Aumid, StringComparison.OrdinalIgnoreCase) || a.ExePath is not null && a.ExePath.Equals(app.ExePath, StringComparison.OrdinalIgnoreCase) || IsPartOf(app.ExePath, a.ExePath)
+        var others = installed.Where(i => i != app).Select(i => i.ExePath).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Func<AppIdentity, bool>? isIt = app is null ? null : a => app.Id.Equals(a.Aumid, StringComparison.OrdinalIgnoreCase) || a.ExePath is not null && a.ExePath.Equals(app.ExePath, StringComparison.OrdinalIgnoreCase) || IsPartOf(app.ExePath, a.ExePath, others)
             || app.Keys.Contains(AppIndex.Normalize(a.Name)) || app.Keys.Contains(AppIndex.Normalize(a.ExeName));
         return await FinishAsync($"{(running is null ? "opened" : "switched to")} {name}", name, name, start(info, running, null, isIt, cancel));
     }
 
     /// <summary>Some programs start through a helper and show their window from another of their files: XyzStart.exe and XyzClient.exe in one folder. The folder
     /// alone doesn't say it, there may be other programs in it.</summary>
-    internal static bool IsPartOf(string? started, string? shown)
+    /// <param name="others">What else is installed under a name of its own: XyzEditor.exe is no part of XyzViewer.exe.</param>
+    internal static bool IsPartOf(string? started, string? shown, IReadOnlySet<string> others)
     {
-        if (started is null || shown is null || !string.Equals(Path.GetDirectoryName(started), Path.GetDirectoryName(shown), StringComparison.OrdinalIgnoreCase)) return false;
+        if (started is null || shown is null || others.Contains(shown) || !string.Equals(Path.GetDirectoryName(started), Path.GetDirectoryName(shown), StringComparison.OrdinalIgnoreCase)) return false;
         string a = Path.GetFileNameWithoutExtension(started).ToLowerInvariant(), b = Path.GetFileNameWithoutExtension(shown).ToLowerInvariant();
         int same = a.Zip(b).TakeWhile(p => p.First == p.Second).Count();
         return same >= 5 && same * 2 >= Math.Max(a.Length, b.Length);

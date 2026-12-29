@@ -167,7 +167,7 @@ internal sealed class FakeResolver : IElementResolving
     public Canvas CurrentCanvas => new(new(0, 0, 1280, 800), new(1280, 800));
     public ScreenObservation? LastObservation => new() { AppName = SeenApp, AppId = SeenApp.ToLowerInvariant(), Pid = 4242, WindowTitle = "Nowa wiadomość", Canvas = CurrentCanvas, Elements = [.. Elements.Values], Timestamp = Stamp, PictureMark = PictureMark };
     public int? PictureMark;
-    public Func<RectD, bool?> OnLooksSame = _ => null;
+    public Func<RectD, bool?> OnLooksSame = _ => true;
     public Task<bool?> LooksSameAsync(RectD place) => Task.FromResult(OnLooksSame(place));
     public ResolvedElement? Resolve(int id) => Elements.TryGetValue(id, out var e) ? new(e, Native.GetValueOrDefault(id), 4242) : null;
 }

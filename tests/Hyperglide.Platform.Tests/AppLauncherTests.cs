@@ -107,7 +107,9 @@ public sealed class AppLauncherTests
 
     [Theory, InlineData(@"C:\P\GG\SteelSeriesGGEZ.exe", @"C:\P\GG\SteelSeriesGGClient.exe", true), InlineData(@"C:\P\GG\SteelSeriesGGEZ.exe", @"C:\P\Other\SteelSeriesGGClient.exe", false),
      InlineData(@"C:\Windows\notepad.exe", @"C:\Windows\explorer.exe", false), InlineData(@"C:\Office\winword.exe", @"C:\Office\winproj.exe", false), InlineData(null, @"C:\P\a.exe", false)]
-    public void AHelperAndTheWindowsProgramAreOneApp(string? started, string? shown, bool one) => Assert.Equal(one, AppLauncher.IsPartOf(started, shown));
+    public void AHelperAndTheWindowsProgramAreOneApp(string? started, string? shown, bool one) => Assert.Equal(one, AppLauncher.IsPartOf(started, shown, new HashSet<string>()));
+    [Fact] public void AProgramInstalledUnderItsOwnNameIsNoPartOfAnother() =>
+        Assert.False(AppLauncher.IsPartOf(@"C:\Suite\ContosoEditor.exe", @"C:\Suite\ContosoViewer.exe", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { @"c:\suite\contosoviewer.exe" }));
 
     // Reads the Start menu's list of names only.
     [Fact, Trait("Category", "Desktop")] public void TheStartMenuListHasWindowsOwnApps()

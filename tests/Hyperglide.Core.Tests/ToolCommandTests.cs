@@ -17,6 +17,15 @@ public sealed class ToolCommandTests
         InlineData("Finalizuj", ConsentOperation.Pay), InlineData("Finalize order", ConsentOperation.Pay)]
     public void EmptyingAndPayingUnderOtherWordsIsRiskyToo(string label, ConsentOperation expected) => Assert.Equal(expected, RiskGate.ClassifyOperation(label));
 
+    [Theory, InlineData("calendar.list", true), InlineData("job.result 1", true), InlineData("web.read \"https://example.com\"", true), InlineData("connect.read x", true), InlineData("schedule.list", false), InlineData("calendar.add \"x\"", false)]
+    public void WhatStrangersMayHaveWrittenIsForeign(string use, bool foreign) => AgentLoop.Run(async l =>
+    {
+        await l.Task("co mam jutro?"); Assert.False(l.Agent.HasReadForeignText);
+        await l.Step("use " + use);
+        Assert.Equal(foreign, l.Agent.HasReadForeignText);
+        await l.Finish();
+    });
+
     [Fact] public void ANoteCostsNoTurnOfItsOwn() => AgentLoop.Run(async l =>
     {
         l.Agent.IsNote = t => t == "task.step";

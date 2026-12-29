@@ -114,6 +114,40 @@ public sealed class PerceptionTests
         Assert.Equal("AXTextArea", letter.Role);
     }
 
+    [Fact] public void ALongDocumentIsNotLookedThroughForLongerThanThereIsTime()
+    {
+        int read = 0;
+        UiNode Level(int depth) => N("AXGroup", "", 0, 0, 10, 10) with { Children = () => { read++; return [Level(depth + 1)]; } };
+        var document = Level(0) with { Role = "AXTextArea", IsDocument = true };
+        Assert.Null(DocumentArea.HoldsControls(document, () => read >= 5));
+        Assert.Equal(5, read);
+        Assert.False(DocumentArea.HoldsControls(document, () => false));
+        Assert.Null(DocumentArea.HoldsControls(document with { Children = () => throw new UiaTimeoutException(new()) }, () => false));
+        read = 0;
+        var walk = new ElementWalk(Screen, Screen, () => read >= 5);
+        walk.Run([new(N("AXWindow", "Main", 0, 0, 1000, 800, document), RootKind.Window)]);
+        Assert.True(walk.WasCut); Assert.Equal(5, read);
+    }
+
+    [Fact] public async Task OneReadingOfAPictureAtATime()
+    {
+        Picture Of(byte shade) => new(1, 1, [shade, shade, shade, 255]);
+        var started = new List<TaskCompletionSource<List<List<(string, RectD)>>?>>();
+        var reader = new PictureReader(_ => { var t = new TaskCompletionSource<List<List<(string, RectD)>>?>(); lock (started) started.Add(t); return t.Task; }, TimeSpan.FromMilliseconds(100));
+        Assert.Null(await reader.ReadAsync(Of(1)));
+        Assert.Null(await reader.ReadAsync(Of(2))); Assert.Null(await reader.ReadAsync(Of(1)));
+        Assert.Single(started);
+        started[0].SetResult([[("Late", new(0, 0, 1, 1))]]);
+        Assert.Equal("Late", Assert.Single((await reader.ReadAsync(Of(1)))!).Text); // What came late still counts for the same picture.
+        Assert.Single(started);
+        var failed = reader.ReadAsync(Of(3));
+        while (started.Count < 2) await Task.Delay(5);
+        started[1].SetException(new ArgumentException());
+        Assert.Null(await failed);
+        _ = reader.ReadAsync(Of(3));
+        while (started.Count < 3) await Task.Delay(5); // A failed one doesn't stand in the way.
+    }
+
     [Fact] public void WhatIsScrolledAwayIsLeftOutAndTheRestIsCut()
     {
         var list = Walk(N("AXScrollArea", "", 0, 0, 500, 300, N("AXButton", "Half", 0, 280, 100, 40), N("AXButton", "Gone", 0, 400, 100, 40)), N("AXButton", "Off screen", 1200, 0, 100, 40));

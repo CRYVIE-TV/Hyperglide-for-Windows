@@ -188,7 +188,7 @@ internal static class UiaText
         return text.ToString();
     }
 
-    /// <summary>The whole line the caret is in, also when it is wrapped. Null when the app doesn't tell where the caret is.</summary>
+    /// <summary>The whole line the caret is in, also when it is wrapped; of a longer one the `limit` characters before the caret. Null when the app doesn't tell where the caret is, or what is right before it.</summary>
     public static string? CaretLine(IUIAutomationElement e, int limit)
     {
         if (Pattern(e) is not { } text || text.GetSelection() is not { Length: > 0 } selection || text.GetVisibleRanges() is not { Length: > 0 } visible) return null;
@@ -197,6 +197,13 @@ internal static class UiaText
         before.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, caret, TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start);
         after.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, caret, TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start);
         string head = before.GetText(limit), tail = after.GetText(limit);
+        if (head.Length >= limit)
+        {
+            // The text is read from its beginning: what counts is its end.
+            before.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, before, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End);
+            if (before.MoveEndpointByUnit(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, TextUnit.TextUnit_Character, -limit) == 0) return null;
+            head = before.GetText(-1);
+        }
         int end = tail.AsSpan().IndexOfAny('\r', '\n');
         return (head[(head.LastIndexOfAny(['\r', '\n']) + 1)..] + (end < 0 ? tail : tail[..end])).TrimEnd();
     }

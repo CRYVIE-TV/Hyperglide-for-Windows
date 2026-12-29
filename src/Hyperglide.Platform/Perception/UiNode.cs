@@ -43,20 +43,22 @@ internal static class DocumentArea
     // A link, a picture or a row of a table is part of a text.
     private static bool IsControl(UiNode n) => n.Role is "AXButton" or "AXTextField" or "AXTextArea" or "AXSecureTextField" or "AXCheckBox" or "AXRadioButton" or "AXPopUpButton" or "AXComboBox" or "AXMenuButton" or "AXTab" or "AXSlider" or "AXSwitch";
 
-    public static bool HoldsControls(UiNode document)
+    /// <summary>Null when the time was up, or the app stopped answering, before it was certain.</summary>
+    public static bool? HoldsControls(UiNode document, Func<bool> outOfTime)
     {
         var queue = new Queue<UiNode>([document]);
         int controls = 0;
         try
         {
             for (int visits = 0; visits < MostNodes && queue.TryDequeue(out var n); visits++)
-                foreach (var child in n.Children())
+                if (outOfTime()) return null;
+                else foreach (var child in n.Children())
                 {
                     if (IsControl(child) && ++controls >= Enough) return true;
                     queue.Enqueue(child);
                 }
         }
-        catch (UiaTimeoutException) { }
+        catch (UiaTimeoutException) { return null; }
         return false;
     }
 }

@@ -84,7 +84,9 @@ internal sealed class ElementWalk(RectD display, RectD screens, Func<bool> outOf
     {
         var node = item.Node;
         var role = node.Role;
-        if (node.IsDocument && role == "AXTextArea" && DocumentArea.HoldsControls(node))
+        bool? holdsControls = node.IsDocument && role == "AXTextArea" ? DocumentArea.HoldsControls(node, outOfTime) : false;
+        if (holdsControls is null) Truncated = WasCut = true;
+        if (holdsControls == true)
         {
             if (!node.Focused) role = "AXScrollArea";
             else if (item.Away is null && node.UsableFrame?.Intersection(item.Clip) is { Width: >= 1, Height: >= 1 } shown) // It may be written in as well.

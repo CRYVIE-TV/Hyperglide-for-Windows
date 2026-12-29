@@ -38,10 +38,11 @@ public sealed partial class AgentController
         var chats = screen.Elements.Where(e => e.IsTextInput).Select(e => ChatField.Recipient(e.Label)).OfType<string>().Distinct().ToList();
         openChat = chats is [var one] && !one.StartsWith('#') ? one : "";
     }
-    /// <summary>Mail, a file or pages were read in this conversation: what strangers wrote may be behind what the model does now.</summary>
+    /// <summary>Mail, a file, pages, a calendar (an invitation is written by whoever sent it) or the result of a job that read them were read in this conversation: what strangers wrote may be behind what the model does now.</summary>
     public bool HasReadForeignText { get; private set; }
+    private static readonly HashSet<string> ForeignTools = new(StringComparer.OrdinalIgnoreCase) { "calendar.list", "job.result" };
     private static bool ReadsForeignText(AgentAction action) => action is AgentAction.ListMail or AgentAction.ReadMail
-        || action is AgentAction.Use { Tool: var tool } && (tool.StartsWith("files.read", StringComparison.OrdinalIgnoreCase) || tool.StartsWith("research.", StringComparison.OrdinalIgnoreCase) || tool.StartsWith("connect.", StringComparison.OrdinalIgnoreCase));
+        || action is AgentAction.Use { Tool: var tool } && (ForeignTools.Contains(tool) || tool.StartsWith("files.read", StringComparison.OrdinalIgnoreCase) || tool.StartsWith("web.", StringComparison.OrdinalIgnoreCase) || tool.StartsWith("research.", StringComparison.OrdinalIgnoreCase) || tool.StartsWith("connect.", StringComparison.OrdinalIgnoreCase));
     public bool ExecutorTakesOrders() => TakesOrders?.Invoke() != false;
     public bool ExecutorHasOrder() => orders.Count > 0 || ordersOpenChat;
     public bool ExecutorHasOrder(IReadOnlyList<string> recipients)

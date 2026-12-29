@@ -11,7 +11,7 @@ public class SendOrderTests
     [InlineData("czy możesz napisać do Ewy, że ok", "Ewa"), InlineData("wyślij \"napisz do Bartka\" do Ani", "Ania"), InlineData("napisz do Karola, że ok", "Karol"), InlineData("napisz do Marii ok", "Maria")]
     [InlineData("tell Sam on Teams that I'm running late", "Sam"), InlineData("tell Sam I'm late", "Sam Smith"), InlineData("send a message to Anna saying hi", "@Anna"), InlineData("send hi to Anna", "Anna"), InlineData("message Bob: on my way", "Bob"), InlineData("please ask Kate if she is in", "Kate")]
     [InlineData("napisz do misiek_99 że już", "@misiek_99"), InlineData("send it to sam@example.com", "sam@example.com")]
-    [InlineData("daj znać Ani, że już jadę", "Ania"), InlineData("możesz dać znać Bartkowi, że ok", "Bartek"), InlineData("przypomnij Kasi o jutrze", "Kasia"), InlineData("podziękuj Markowi", "Marek"), InlineData("poproś Magdę, żeby przyszła", "Magda")]
+    [InlineData("daj znać Ani, że już jadę", "Ania"), InlineData("Proszę daj znać Ani", "Ania"), InlineData("możesz dać znać Bartkowi, że ok", "Bartek"), InlineData("przypomnij Kasi o jutrze", "Kasia"), InlineData("podziękuj Markowi", "Marek"), InlineData("poproś Magdę, żeby przyszła", "Magda")]
     [InlineData("let Sam know I'm late", "Sam"), InlineData("remind Anna about tomorrow", "Anna"), InlineData("wyślij maila do ania@example.com, że ok", "ania@example.com")]
     public void AnOrderNamesThePerson(string words, string recipient) => Assert.True(Covers(words, recipient));
 
@@ -25,7 +25,7 @@ public class SendOrderTests
     // No order, or one to wait.
     [InlineData("jak napisać do Ani", "Ania"), InlineData("nie pisz do Ani", "Ania"), InlineData("napisz do Ani, ale nie wysyłaj", "Ania"), InlineData("przygotuj szkic i napisz do Ani", "Ania"), InlineData("write to Anna but show me first", "Anna")]
     [InlineData("czy Ania napisała", "Ania"), InlineData("napisz do niej", "Ania"), InlineData("napisz do wszystkich", "Ania"), InlineData("otwórz czat z Anią", "Ania"), InlineData("write a note", "Anna")]
-    [InlineData("przypomnij mi o Ani", "Ania"), InlineData("let Sam in", "Sam"), InlineData("warto znać Anię", "Ania"), InlineData("wyślij maila do Ani, że ok", "ania@example.com")]
+    [InlineData("przypomnij mi o Ani", "Ania"), InlineData("let Sam in", "Sam"), InlineData("warto znać Anię", "Ania"), InlineData("Jak dać znać Ani?", "Ania"), InlineData("Nie daj znać Ani", "Ania"), InlineData("nie chcę dać znać Ani", "Ania"), InlineData("wyślij maila do Ani, że ok", "ania@example.com")]
     public void NothingElseCounts(string words, string recipient) => Assert.False(Covers(words, recipient));
 
     [Theory] // The name of one person is often a form of another's.

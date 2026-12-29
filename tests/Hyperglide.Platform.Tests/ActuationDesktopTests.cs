@@ -260,12 +260,8 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         {
             await Click(label);
             Assert.Empty(live.Delegate.Failures);
-            if (label == Message) Assert.Empty(live.Delegate.Prompts); // It only opens the place to write.
-            else
-            {
-                var prompt = Assert.Single(live.Delegate.Prompts);
-                Assert.Contains(label, prompt); Assert.Contains(L10n.Tr("risk.consent.no_text"), prompt); Assert.DoesNotContain("zł", prompt);
-            }
+            var prompt = Assert.Single(live.Delegate.Prompts); // Nobody ordered a message.
+            Assert.Contains(label, prompt); Assert.Contains(L10n.Tr("risk.consent.no_text"), prompt); Assert.DoesNotContain("zł", prompt);
             Assert.Equal("pressed " + id, Pressed());
         }
         live.Delegate.OnPrompt = _ => false;
@@ -364,6 +360,8 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
             var first = (await access.CaptureAsync(request)).Snapshot!;
             var line = Assert.Single(first.Fields).DisplayValue!;
             Assert.StartsWith("PS> echo START", line); Assert.EndsWith("x END", line);
+            // More stands before the caret than may be read: its end counts, not the lines above.
+            Assert.Equal("xxxx END", UiaText.CaretLine((Interop.UIAutomationClient.IUIAutomationElement)screen.Native!, 8));
             await Task.Delay(500);
             var second = (await access.CaptureAsync(request)).Snapshot!;
             Assert.Equal("", first.Differences(second));

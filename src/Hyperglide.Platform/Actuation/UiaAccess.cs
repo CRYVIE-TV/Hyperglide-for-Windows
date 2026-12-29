@@ -203,8 +203,9 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
     {
         if (Win.Pid(WindowAt(point)) == Win.OwnPid || c.At(point) is not { } e || c.Read(e) is not { } node || Win.Pid(TopWindow(c, e)) == Win.OwnPid) return null;
         var dialog = Locate(c, node)?.Surface is { } surface ? Text(c, surface) : null;
-        // A document full of controls is a part of the window, not a field: the empty place in it says nothing.
-        if (node.IsDocument && node.Role == "AXTextArea" && DocumentArea.HoldsControls(node)) node = node with { Role = "AXScrollArea" };
+        // A document full of controls is a part of the window, not a field: the empty place in it says nothing. Nor does one that couldn't be looked through.
+        long start = Stopwatch.GetTimestamp();
+        if (node.IsDocument && node.Role == "AXTextArea" && DocumentArea.HoldsControls(node, () => Stopwatch.GetElapsedTime(start).TotalMilliseconds > KeyTargetMs) != false) node = node with { Role = "AXScrollArea" };
         return new HitElement(Ref(c, node), Info(node) with { Dialog = dialog }, Describe(c, node));
     }, null, KeyTargetMs);
 

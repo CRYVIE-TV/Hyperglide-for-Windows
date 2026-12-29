@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a button such as “Reply Yes” could send without a question, because its name looks like one that only opens the place to write. Without your order he asks again before any button named like a reply or a message.
+- Fixed: “how do I let Ania know?” and “don't let Ania know” said in Polish counted as an order to write to her.
+- Fixed: after reading the calendar, where invitations are written by others, or the result of a background job, he asks before he changes anything.
+- Fixed: a text read from the picture of a window is no longer clicked when the picture can't be compared with the screen.
+- Fixed: in a terminal with very much text the check before a step looked at the oldest lines instead of the one the keys go to.
+- Fixed: a big document could hold up the reading of a window for many seconds, and slow readings of pictures could pile up.
+- Fixed: of two programs of one suite with similar names, the wrong one could be reported as opened.
+
 ## 0.24.3
 
 - Fixed: he could go deaf when a mixer such as Sonar changed the microphone behind its own one. Windows reports no change then, and what was open could stay silent. When nothing at all comes in, the same microphone is now listened to a second time for a moment, and opened again if sound comes there. A muted microphone stays muted: no other one is taken instead, and the log says that it is muted in Windows.

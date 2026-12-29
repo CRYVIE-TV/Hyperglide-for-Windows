@@ -397,7 +397,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         {
             ConsentOperation.Send => d.ExecutorHasOrder(recipients),
             ConsentOperation.Open => true, // The quick switcher only goes to a conversation.
-            ConsentOperation.Click => recipients.Count == 0 && (SendStart.OnlyOpens(live.Target.ElementLabel) || d.ExecutorHasOrder()), // Nothing is written yet, and nobody is invited.
+            ConsentOperation.Click => recipients.Count == 0 && d.ExecutorHasOrder(), // Nothing is written yet, and nobody is invited. Without an order it asks: a ready answer ("Reply Yes") is named like a way to write one.
             _ => false,
         };
     }
@@ -485,6 +485,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     {
         Approval? approved = null;
         UnknownPlace? blind = null;
+        bool isAllowedPlace = false;
         var risk = await ClickRiskAsync(action, target, cancel);
         bool starts = action.Count > 1 && risk == ConsentOperation.Open;
         if (ShouldConfirm(action, risk is not null))
@@ -495,13 +496,13 @@ public sealed partial class ActionExecutor : IActionExecuting
                 ElementId = IdOf(action.Target), Element = target.Native, Point = target.Native is null ? target.Point : null, AllowMissingWindow = starts,
             }, cancel);
         }
-        else if (action.Button == MouseButton.Left && target.Element is null && await UnknownAtAsync(action.Target, target.Point, cancel) is { } unknown && !(allowedPlaces is { } free && free == unknown.Pid && IsPlain(resolver.LastObservation, free))) blind = await AskUnknownAsync(action, unknown, cancel);
+        else if (action.Button == MouseButton.Left && target.Element is null && await UnknownAtAsync(action.Target, target.Point, cancel) is { } unknown && !(isAllowedPlace = allowedPlaces is { } free && free == unknown.Pid && IsPlain(resolver.LastObservation, free))) blind = await AskUnknownAsync(action, unknown, cancel);
         else if (await AskOwedAsync(cancel))
         {
             await ClickAsync(action, await ResolveEnabledAsync(action.Target, cancel), cancel);
             return;
         }
-        await VerifyPictureAsync(target, cancel);
+        await VerifyPictureAsync(target, isAllowedPlace, cancel);
         await PassThroughAsync([target.Point], async () =>
         {
             RefuseBlocked(target.Point);
@@ -553,11 +554,15 @@ public sealed partial class ActionExecutor : IActionExecuting
         && !screen.Elements.Any(e => RiskGate.RiskyLabel(e) is not null || RiskGate.LooksLikeRiskyButton(e) || RiskGate.ConfirmsWarning(e, screen) is not null);
 
     /// <summary>A window that draws itself can't be asked what is at a place. It has to look as it did when the model saw it.</summary>
-    private async Task VerifyPictureAsync(Resolved target, CancellationToken cancel)
+    /// <param name="isAllowedPlace">Nobody was asked about this very place: only the picture speaks for it, as for a text read from one.</param>
+    private async Task VerifyPictureAsync(Resolved target, bool isAllowedPlace, CancellationToken cancel)
     {
         if (target.Native is not null || target.Element is { Info.IsFromPicture: false }) return;
         var place = target.Element?.Info.Frame ?? new RectD(target.Point.X - 20, target.Point.Y - 20, 40, 40);
-        if (await Now(resolver.LooksSameAsync(place), cancel) == false) throw Changed;
+        var same = await Now(resolver.LooksSameAsync(place), cancel);
+        if (same == false) throw Changed;
+        // Nothing was done yet, so the model may look again.
+        if (same is null && (target.Element is not null || isAllowedPlace)) throw new FailedException("that place can't be compared with the picture it was read from; look again");
         // The text was read in this app's window: the click has to go there too.
         if (target.Element is { } text && await Now(access.HitAsync(target.Point), cancel) is { } hit && hit.Element.Pid is { } pid && pid != text.Pid) throw Changed;
     }

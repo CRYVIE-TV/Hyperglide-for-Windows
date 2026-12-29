@@ -428,6 +428,34 @@ public sealed class ActionExecutorConsentTests
         }
     });
 
+    [Fact] public void APictureThatCannotBeComparedIsNoProof() => Pump.Run(async () =>
+    {
+        var text = new Rig();
+        text.Resolver.Elements[20] = Text(20, "Settings");
+        text.Resolver.OnLooksSame = _ => null;
+        await text.Run(new Click(new Target.Element(20)));
+        Assert.Empty(text.Input.Clicks);
+        Assert.Contains("look again", Assert.Single(text.Delegate.Failures));
+
+        // The yes to one place is about that place; for the others only the picture speaks.
+        var place = new Rig();
+        place.Access.OnHit = _ => Hit(Drawn);
+        (place.Resolver.Elements, place.Resolver.PictureMark) = (new() { [13] = place.Resolver.Elements[13] }, 7);
+        place.Resolver.OnLooksSame = _ => null;
+        await place.Run(ClickAt(640, 500));
+        Assert.Single(place.Input.Clicks);
+        await place.Run(ClickAt(700, 500));
+        Assert.Single(place.Input.Clicks);
+        Assert.Single(place.Delegate.Prompts);
+
+        // The window itself says what is there.
+        var known = new Rig();
+        known.Access.OnHit = _ => Hit(Info("AXButton", "Dalej"));
+        known.Resolver.OnLooksSame = _ => null;
+        await known.Run(ClickAt(640, 500));
+        Assert.Single(known.Input.Clicks);
+    });
+
     [Fact] public void ATextInAPictureIsNotClickedThroughToAnotherApp() => Pump.Run(async () =>
     {
         var rig = new Rig();

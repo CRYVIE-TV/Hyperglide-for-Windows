@@ -30,7 +30,7 @@ public sealed partial record SendOrder(string Name, string? Surname = null, bool
     ];
 
     [GeneratedRegex(@"[""„”“«][^""„”“»]*[""”“»]")] private static partial Regex Quoted();
-    [GeneratedRegex(@"\b(?:nie (?:wysylaj|wysylac|wyslij|pisz|odpisuj|odpowiadaj|napisz)|bez wysylania|przed wyslaniem|zanim (?:wyslesz|napiszesz|odpiszesz)|(?:najpierw|zanim) (?:mi )?pokaz|pokaz mi (?:najpierw|przed)|zapytaj mnie|spytaj mnie|szkic\w*|draft\w*|don.?t (?:send|reply|write|message)|do not (?:send|reply|write|message)|not send|without sending|before (?:sending|you send)|ask me|show me (?:first|before))\b",
+    [GeneratedRegex(@"\b(?:nie (?:wysylaj|wysylac|wyslij|pisz|odpisuj|odpowiadaj|napisz|daj znac|dawaj znac)|bez wysylania|przed wyslaniem|zanim (?:wyslesz|napiszesz|odpiszesz)|(?:najpierw|zanim) (?:mi )?pokaz|pokaz mi (?:najpierw|przed)|zapytaj mnie|spytaj mnie|szkic\w*|draft\w*|don.?t (?:send|reply|write|message)|do not (?:send|reply|write|message)|not send|without sending|before (?:sending|you send)|ask me|show me (?:first|before))\b",
         RegexOptions.CultureInvariant)] private static partial Regex Held();
 
     /// <summary>The user wants to see it first, or doesn't want it sent: no order counts, earlier ones included.</summary>
@@ -58,19 +58,21 @@ public sealed partial record SendOrder(string Name, string? Surname = null, bool
         bool inMessage = false;
         for (int i = 0; i < words.Count; i++)
         {
-            bool starts = i == 0 || words[i - 1].EndsPhrase || words[i - 1].Folded.Length == 0;
             inMessage |= i > 0 && words[i - 1].StartsText && orders.Count > 0;
             if (inMessage) { if (i > 0 && words[i - 1].EndsPhrase && !words[i - 1].StartsText && words[i].IsCapital) inMessage = false; else continue; }
             if (words[i].Folded is "ze" or "that" && orders.Count > 0) { inMessage = true; continue; }
             // "daj znać Ani": the order is in the word before.
             bool known = words[i].Folded == "znac";
-            if (known ? i == 0 || words[i - 1].Folded is not ("daj" or "dac") : !(starts || Before.Contains(words[i - 1].Folded))) continue;
+            if (known && (i == 0 || words[i - 1].Folded is not ("daj" or "dac"))) continue;
+            if (!IsOrderAt(known ? i - 1 : i)) continue;
             if (!Verbs.Contains(words[i].Folded) || words[i].EndsPhrase) continue;
             // "let Sam know", never "let Sam in".
             if (words[i].Folded == "let" && !words.Skip(i + 2).Take(2).Any(w => w.Folded == "know")) continue;
             i = Read(words, i + 1, orders) - 1;
         }
         return orders;
+
+        bool IsOrderAt(int i) => i == 0 || words[i - 1].EndsPhrase || words[i - 1].Folded.Length == 0 || Before.Contains(words[i - 1].Folded);
     }
 
     /// <summary>Who the order beginning at `at` names. Gives where to read on.</summary>
