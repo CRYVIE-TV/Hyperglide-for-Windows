@@ -23,7 +23,7 @@ static class Program
     {
         var app = new Application();
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly; // Hardware rendering sometimes shows blank windows on the PC this was written on.
-        window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("chat") ? Web(Chat) : args.Contains("profile") ? Web(Profile) : args.Contains("web") ? Web() : args.Contains("drawn") ? new Drawn() : args.Contains("color") ? Color() : Form() };
+        window = new() { Title = "Hyperglide Test Window", Width = 760, Height = 640, Left = 120, Top = 120, Content = args.Contains("chat") ? Web(Chat) : args.Contains("profile") ? Web(Profile) : args.Contains("post") ? Web(Post) : args.Contains("web") ? Web() : args.Contains("drawn") ? new Drawn() : args.Contains("color") ? Color() : Form() };
         window.SourceInitialized += (_, _) => Say("handle " + new WindowInteropHelper(window).Handle);
         window.PreviewKeyDown += (_, e) => Log.Add("key " + (e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key));
         window.MouseWheel += (_, e) => Log.Add("wheel " + e.Delta);
@@ -146,6 +146,16 @@ static class Program
         let n = 0; setInterval(() => { n++; live.textContent = `${n} zł, wpis ${n}`; document.title = `(${n}) Ala Testowa`; }, 40);
         for (const b of [link, invite, send]) b.addEventListener("click", e => { e.preventDefault(); chrome.webview.postMessage("pressed " + b.id); });
         chrome.webview.addEventListener("message", e => { if (e.data === "draft") box.textContent = "Tajne"; else if (e.data === "empty") box.textContent = ""; else if (e.data === "bob") { link.setAttribute("aria-label", "Wyślij wiadomość do Bob"); document.getElementById("invite").setAttribute("aria-label", "Wyślij zaproszenie do Bob"); } });
+        </script>
+        """;
+    /// <summary>A post that is published beside a list, a clock and a title that change all the time.</summary>
+    const string Post = """
+        <!doctype html><title>(1) Forum</title><p id=clock></p><ul id=list style="height:120px;overflow:auto"></ul>
+        <div><h2 id=where>Ogłoszenia</h2><textarea id=text aria-label="Treść">Spotkanie o 18</textarea> <button id=publish>Opublikuj</button></div>
+        <script>
+        let n = 0; setInterval(() => { n++; clock.textContent = `Online: ${n}`; document.title = `(${n}) Forum`; list.insertAdjacentHTML("afterbegin", `<li>Nowa wiadomość ${n}</li>`); }, 40);
+        publish.addEventListener("click", () => chrome.webview.postMessage("pressed publish"));
+        chrome.webview.addEventListener("message", e => { if (e.data === "where") where.textContent = "Wszyscy"; else if (e.data === "text") text.value = "Co innego"; });
         </script>
         """;
     /// <summary>Behaves like Discord: a long list, clocks and "is typing" that change all the time, a count in the title, a nameless field, and a field whose

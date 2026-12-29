@@ -13,6 +13,7 @@ public class ConsentGuardTests
     {
         Assert.Equal(ChatField.Title("@Ala - Discord"), ChatField.Title("(12) @Ala - Discord"));
         Assert.NotEqual(ChatField.Title("(1) @Ala - Discord"), ChatField.Title("(1) @Bob - Discord"));
+        Assert.Equal(ChatField.Title("\u2810 build"), ChatField.Title("\u2733 build"));
         Assert.True(ChatField.IsBlank("\uFEFF\n")); Assert.False(ChatField.IsBlank("a"));
     }
 
@@ -83,6 +84,23 @@ public class ConsentGuardTests
         Assert.Equal(ConsentStopReason.Unverifiable, Verify(approved, ConsentRead.Unverifiable(ConsentStopReason.Unverifiable)));
         Assert.Equal(ConsentStopReason.Expired, Verify(approved, ConsentRead.Verified(Snapshot()), 115));
         Assert.Equal(ConsentStopReason.Expired, Verify(approved, ConsentRead.Verified(Snapshot()), 99));
+    }
+
+    [Fact]
+    public void TheLogNamesWhatDiffersButNotWhatItSays()
+    {
+        var approved = Snapshot();
+        Assert.Equal("", approved.Differences(Snapshot()));
+        (ConsentSnapshot Now, string Names)[] cases =
+        [
+            (Snapshot(recipient: "mallory@example.com"), "field Recipient"), (Snapshot(window: "Secret title"), "window title"), (Snapshot(windowId: "win-2", elementKey: "el-99"), "window, element"),
+            (Snapshot(amount: null), "fields 3->2"), (Snapshot(warning: "This cannot be undone"), "text around it"), (Snapshot(pid: 9999), "app"),
+        ];
+        foreach (var (now, names) in cases)
+        {
+            Assert.Equal(names, approved.Differences(now));
+            Assert.NotNull(Verify(approved, ConsentRead.Verified(now)));
+        }
     }
 
     [Fact]

@@ -296,6 +296,87 @@ public sealed class ActuationDesktopTests(ITestOutputHelper output)
         live.Delegate.Failures.Clear();
     }, "profile");
 
+    /// <summary>What goes on elsewhere in the window doesn't spoil a yes; what the button is about still does.</summary>
+    [Fact] public void ALivingPageDoesNotStopAnApprovedPostButAChangedPostDoes() => With(async live =>
+    {
+        var log = new List<string>();
+        live.Executor.Log = log.Add;
+        string Pressed() => string.Join("; ", live.Window.Ask("log").Split((char)124).Where(l => l.StartsWith("pressed")));
+        async Task Publish()
+        {
+            for (int i = 0; i < 5; i++) // Another window may come to the front meanwhile.
+            {
+                live.Delegate.Prompts.Clear(); live.Delegate.Failures.Clear(); live.Window.Ask("clear"); live.Executor.TakeFeedback();
+                await live.Run(new AgentAction.Click(await live.On("Opublikuj")));
+                await Task.Delay(150);
+                if (!live.Delegate.Failures.Any(f => f.StartsWith(nameof(NotInFront))) && live.Delegate.Prompts.Count > 0) return;
+            }
+        }
+        live.Delegate.OnPrompt = _ => { Thread.Sleep(400); return true; };
+        await Publish();
+        Assert.True(live.Delegate.Failures.Count == 0, string.Join("; ", log));
+        Assert.Contains("Spotkanie o 18", Assert.Single(live.Delegate.Prompts));
+        Assert.Equal("pressed publish", Pressed());
+
+        foreach (var (change, name) in new[] { ("where", "text around it"), ("text", "field Content") })
+        {
+            live.Delegate.OnPrompt = _ => { live.Window.Ask("page " + change); Thread.Sleep(200); return true; };
+            await Publish();
+            Assert.Equal([ConsentGuard.StopMessage(ConsentStopReason.Changed)], live.Delegate.Failures);
+            Assert.Equal("", Pressed());
+            Assert.EndsWith("differs: " + name, log[^1]);
+            Assert.DoesNotContain("innego", log[^1]);
+        }
+        live.Delegate.Failures.Clear();
+    }, "post");
+
+    /// <summary>A real console that prints and turns a sign in its title: only the line the keys go to counts, also when it is wrapped.</summary>
+    [Fact] public void InATerminalOnlyTheLineOfTheCaretCounts() => Pump.Run(async () =>
+    {
+        var signal = Path.Combine(Path.GetTempPath(), $"hg-{Guid.NewGuid():N}");
+        var typed = "PS> echo START " + new string('x', 300) + " END";
+        var script = $$"""
+            $u = $Host.UI.RawUI; Clear-Host; [Console]::SetCursorPosition(0, 5); [Console]::Write('{{typed}}'); $l = [Console]::CursorLeft; $t = [Console]::CursorTop
+            for ($n = 0; $n -lt 400; $n++) { [Console]::SetCursorPosition(0, 0); [Console]::Write("line $n"); [Console]::SetCursorPosition($l, $t)
+              if (Test-Path '{{signal}}') { [Console]::Write(' more'); $l = [Console]::CursorLeft; $t = [Console]::CursorTop; Remove-Item '{{signal}}' }
+              Start-Sleep -Milliseconds 50 }
+            """;
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+        using var console = Process.Start(new ProcessStartInfo("conhost.exe", $"powershell.exe -NoProfile -EncodedCommand {encoded}") { UseShellExecute = true })!;
+        using var tracker = new ForegroundTracker();
+        using var access = new UiaAccess(tracker);
+        try
+        {
+            var client = new UiaClient(1000, 2000);
+            UiNode? screen = null;
+            int pid = 0;
+            for (int i = 0; i < 100 && screen is null; i++)
+            {
+                await Task.Delay(100);
+                foreach (var h in Win.TopLevel(h => Win.ClassName(h) == "ConsoleWindowClass" && Win.IsShown(h)))
+                {
+                    if (client.FromWindow(h) is not { } root || client.ReadTree(root) is not { } tree) continue;
+                    if (All(tree).FirstOrDefault(n => n.Role == "AXTextArea" && UiaText.Visible((Interop.UIAutomationClient.IUIAutomationElement)n.Native!, 9000)?.Contains(" END") == true) is { } found) (screen, pid) = (found, (int)Win.AppPid(h));
+                }
+            }
+            Assert.NotNull(screen);
+            var request = new ConsentRequest(ConsentOperation.Type, "type:x", true) { Element = screen!.Native, ExpectedApp = new(pid, "Console", "conhost") };
+            var first = (await access.CaptureAsync(request)).Snapshot!;
+            var line = Assert.Single(first.Fields).DisplayValue!;
+            Assert.StartsWith("PS> echo START", line); Assert.EndsWith("x END", line);
+            await Task.Delay(500);
+            var second = (await access.CaptureAsync(request)).Snapshot!;
+            Assert.Equal("", first.Differences(second));
+            Assert.True(first.Matches(second));
+
+            File.WriteAllText(signal, "");
+            await Task.Delay(700);
+            Assert.Equal("field Other", first.Differences((await access.CaptureAsync(request)).Snapshot!));
+        }
+        finally { try { console.Kill(true); } catch (InvalidOperationException) { } File.Delete(signal); }
+        static IEnumerable<UiNode> All(UiNode n) => n.Children().SelectMany(All).Prepend(n);
+    });
+
     // ---- Sending in a chat. The window only looks like Discord: nothing leaves it.
 
     /// <summary>The real accessibility reads, but the test app says it is Discord.</summary>

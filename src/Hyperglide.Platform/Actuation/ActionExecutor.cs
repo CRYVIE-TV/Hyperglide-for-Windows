@@ -435,6 +435,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         cancel.ThrowIfCancellationRequested();
         var live = await ReadAgainAsync(approved.Request with { Salt = approved.Snapshot.Salt }, cancel);
         lastRead = "again, " + Describe(approved.Request, live);
+        if (live.Snapshot is { } now && approved.Snapshot.Differences(now) is { Length: > 0 } differences) lastRead += $", differs: {differences}";
         if (ConsentGuard.Verify(approved.Snapshot, live, approved.At, access.Uptime, ApprovalWindow) is { } reason) throw new StoppedException(reason);
     }
 

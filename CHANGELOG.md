@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.24.3
+
+- Fixed: he could go deaf when a mixer such as Sonar changed the microphone behind its own one. Windows reports no change then, and what was open could stay silent. When nothing at all comes in, the same microphone is now listened to a second time for a moment, and opened again if sound comes there. A muted microphone stays muted: no other one is taken instead, and the log says that it is muted in Windows.
+- Fixed: a change of the default microphone just while it was being opened went unnoticed.
+
+## 0.24.2
+
+- Fixed: “Stopped before acting: target details changed” came up although nothing about the step had changed. Before a click he compared every text of the window, so a new message, a counter or a clock stopped it, and in a terminal every printed line did. He now compares what your yes is about: the app, the window, the button and the text around it, recipient, content, amount, files, a dialog's whole text and every warning; in a terminal the line the command goes to. If any of these changes he stops as before.
+- When he does stop, the log says which part differed, by name only, never what it says.
+
 ## 0.24.1
 
 - Fixed: “call me” was only understood in a few exact forms. “Czy zadzwoń do mnie za minutę”, “Ty możesz do mnie zadzwonić teraz” or a correction in the middle (“at 18:30. No, at 20:23”) went to the AI, which didn't know that Jarvis can call: it said so, or made a reminder. These are now understood, the last time said counts, and for anything else the AI has a tool to call you now, at a time or when the task is done.

@@ -7,7 +7,7 @@ namespace Hyperglide.Platform;
 internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, IDisposable
 {
     private const int QueryMs = 300, RetryMs = 1000, KeyTargetMs = 400, ConsentMs = 600;
-    private const int MaxHops = 80, MaxNodes = 5000, MaxFiles = 120, MaxText = 200_000;
+    private const int MaxHops = 80, MaxNodes = 5000, MaxFiles = 120, MaxText = 200_000, MostNearby = 20;
     private static readonly HashSet<string> FormRoles =
         ["AXTextField", "AXTextArea", "AXSecureTextField", "AXComboBox", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXSwitch", "AXDateField", "AXSlider"];
 
@@ -417,6 +417,7 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
 
         var fields = new List<ConsentField>();
         var texts = new List<string>();
+        IEnumerable<string> compared = [];
         string? title = null, identity = null;
         bool complete = true;
         if (!window.IsNull)
@@ -424,7 +425,8 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
             var surface = place?.Surface is { } s && place.Window == window ? s : c.FromWindow(window) is { } w ? c.Read(w) : null;
             if (surface is null || c.ReadTree((IUIAutomationElement)surface.Native!) is not { } tree) return unverifiable;
             // A dialog drawn inside the window gets the keys and hides what is behind it.
-            if (surface != place?.Surface && FindDialog(tree) is { } inner) surface = tree = inner;
+            bool isDialog = place?.Surface is not null && surface == place.Surface || IsModal(window);
+            if (surface != place?.Surface && FindDialog(tree) is { } inner) { surface = tree = inner; isDialog = true; }
             title = Roles.Clean(tree.Name, 200) is { Length: > 0 } name ? name : Win.Title(window);
             identity = $"{front.Pid}:{(nint)window}:{surface.Key}:{surface.AutomationId}";
             if (r.Operation == ConsentOperation.Send && element?.Role is "AXTextArea" or "AXTextField" && element.Subrole != "AXSearchField" && place?.Surface is null && surface.Key == tree.Key
@@ -433,7 +435,16 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
             if (!r.IsKeyAction && element is not null && place is not null && SendStart.Could(r.Operation, element.Role, Info(element).Label)
                 && Start(c, place, surface, r, front, title, identity) is { } start) return ConsentRead.Verified(start);
             var seen = new HashSet<string>();
-            complete = Collect(tree, r.Salt, fields, texts, seen);
+            var screens = KnownApps.TerminalAppIds.Contains(KnownApps.Canonical(front.AppId) ?? "") ? new List<UiNode>() : null;
+            complete = Collect(tree, r.Salt, fields, texts, seen, screens);
+            // A terminal goes on printing: what counts there is the line the keys go to. Another pane is none of this step's business.
+            if (screens?.FirstOrDefault(n => n.Key == element?.Key) is { } screen)
+            {
+                var line = UiaClient.Try(() => UiaText.CaretLine((IUIAutomationElement)screen.Native!, MaxText));
+                if (line is null) AddField(screen, r.Salt, fields);
+                else if (line.Length > 0) fields.Add(new(ConsentFieldKind.Other, Info(screen).Label, line, false, true, r.Salt));
+            }
+            compared = isDialog ? texts : [.. Nearby(tree, element, r.IsKeyAction, texts), .. texts.Where(t => RiskGate.Warning(t) is not null)];
             // Fields that are scrolled out of view, such as the recipient of a long letter.
             foreach (var hidden in c.Find((IUIAutomationElement)surface.Native!, UIA_ControlTypeIds.UIA_EditControlTypeId, UIA_ControlTypeIds.UIA_ComboBoxControlTypeId).Where(n => !seen.Contains(n.Key)))
                 AddField(hidden, r.Salt, fields);
@@ -455,10 +466,42 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
         var dialogText = ElementLayers.DialogText(title, texts);
         return ConsentRead.Verified(new(r.Operation, new()
         {
-            AppName = front.Name, AppId = front.AppId, Pid = front.Pid, WindowTitle = title, WindowIdentity = identity, ElementRole = element?.Role, ElementId = r.ElementId,
+            AppName = front.Name, AppId = front.AppId, Pid = front.Pid, WindowTitle = title is null ? null : ChatField.Title(title), WindowIdentity = identity, ElementRole = element?.Role, ElementId = r.ElementId,
             ElementLabel = element is null ? null : Info(element).Label is { Length: > 0 } label ? label : null, ElementIdentifier = element?.AutomationId,
             ElementIdentityKey = element is null ? null : $"{front.Pid}:{element.Key}:{element.AutomationId}",
-        }, r.Salt, r.Detail, r.Payload, fields, dialogText is null ? null : RiskGate.Warning(dialogText), string.Concat(texts.Prepend(title ?? "").Select(t => $"{t.Length}:{t}")), complete, r.IsRisky));
+        }, r.Salt, r.Detail, r.Payload, fields, dialogText is null ? null : RiskGate.Warning(dialogText), string.Concat(compared.Select(t => $"{t.Length}:{t}")), complete, r.IsRisky));
+    }
+
+    /// <summary>The texts that say what a button outside a dialog is about: those of the smallest part of the window around it that has any. When that is the whole page or
+    /// window, or a long list, only the heading above it, else the text before it: the rest lives on by itself (messages, counters, clocks). For keys the field itself
+    /// counts, with its value. All texts when the element isn't found.</summary>
+    private static List<string> Nearby(UiNode tree, UiNode? element, bool isKey, List<string> all)
+    {
+        if (element is null || isKey && element.Role is "AXTextArea" or "AXTextField" or "AXComboBox") return [];
+        var near = new List<string>();
+        string? heading = null, before = null;
+        bool passed = false;
+        void Texts(UiNode n)
+        {
+            if (n.Key == element.Key) { passed = true; return; } // Its label is compared by itself.
+            if (n.Role is "AXStaticText" or "AXHeading" && (n.Name.Trim() is { Length: > 0 } name ? name : n.Value) is { Length: > 0 } text)
+            {
+                near.Add(text);
+                if (!passed && n.Role == "AXHeading") heading = text;
+                if (!passed) before = text;
+            }
+            foreach (var child in n.Children()) Texts(child);
+        }
+        bool Find(UiNode n)
+        {
+            if (n.Key == element.Key) return true;
+            if (!n.Children().Any(Find)) return false;
+            if (near.Count > 0) return true;
+            Texts(n);
+            if (near.Count > MostNearby || n.Role == "AXWebArea" || n.Key == tree.Key) near = (heading ?? before) is { } title ? [title] : near;
+            return true;
+        }
+        return Find(tree) ? near : all;
     }
 
     /// <summary>Return in Discord's Ctrl+K list. Null: the focus isn't in that list, or in its field.</summary>
@@ -548,14 +591,16 @@ internal sealed class UiaAccess(ForegroundTracker tracker) : IActuationAccess, I
     }
 
     /// <summary>Everything visible comes in one round trip, so the limits only guard against endless trees. False: something is missing.</summary>
-    private static bool Collect(UiNode root, byte[] salt, List<ConsentField> fields, List<string> texts, HashSet<string> seen)
+    /// <param name="screens">For a terminal: takes its screens, which aren't fields to compare whole.</param>
+    private static bool Collect(UiNode root, byte[] salt, List<ConsentField> fields, List<string> texts, HashSet<string> seen, List<UiNode>? screens)
     {
         var queue = new Queue<UiNode>([root]);
         for (int visited = 0; queue.TryDequeue(out var n); visited++)
         {
             if (visited >= MaxNodes) return false;
             seen.Add(n.Key);
-            if (FormRoles.Contains(n.Role) || n.Subrole is "AXSearchField" or "AXSecureTextField") AddField(n, salt, fields);
+            if (screens is not null && n is { Role: "AXTextArea", FullValue: null }) screens.Add(n);
+            else if (FormRoles.Contains(n.Role) || n.Subrole is "AXSearchField" or "AXSecureTextField") AddField(n, salt, fields);
             else if (n.Role is "AXStaticText" or "AXHeading" && (n.Name.Trim() is { Length: > 0 } name ? name : n.Value) is { Length: > 0 } text) texts.Add(text);
             foreach (var child in n.Children()) queue.Enqueue(child);
         }

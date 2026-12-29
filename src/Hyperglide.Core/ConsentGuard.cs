@@ -131,6 +131,28 @@ public sealed class ConsentSnapshot
         !IsUnverifiable && !o.IsUnverifiable && Operation == o.Operation && OperationDigest == o.OperationDigest && Target.Matches(o.Target)
         && DialogDigest == o.DialogDigest && Fields.Count == o.Fields.Count && Fields.Zip(o.Fields).All(p => p.First.Matches(p.Second));
 
+    /// <summary>For the log: which parts differ, by name only, never what they contain.</summary>
+    public string Differences(ConsentSnapshot o)
+    {
+        var (a, b) = (Target, o.Target);
+        var parts = new List<string>();
+        void Add(bool differs, string name) { if (differs) parts.Add(name); }
+        Add(Operation != o.Operation, "operation");
+        Add(Operation == o.Operation && OperationDigest != o.OperationDigest, "payload");
+        Add(a.AppName != b.AppName || a.AppId != b.AppId || a.Pid != b.Pid, "app");
+        Add(a.WindowTitle != b.WindowTitle, "window title");
+        Add(a.WindowIdentity != b.WindowIdentity, "window");
+        Add(a.ElementRole != b.ElementRole, "element role");
+        Add(a.ElementId != b.ElementId, "element number");
+        Add(a.ElementLabel != b.ElementLabel, "element label");
+        Add(a.ElementIdentifier != b.ElementIdentifier, "element name");
+        Add(a.ElementIdentityKey != b.ElementIdentityKey, "element");
+        Add(DialogDigest != o.DialogDigest, "text around it");
+        if (Fields.Count != o.Fields.Count) parts.Add($"fields {Fields.Count}->{o.Fields.Count}");
+        else foreach (var kind in Fields.Zip(o.Fields).Where(p => !p.First.Matches(p.Second)).Select(p => p.First.Kind).Distinct()) parts.Add($"field {kind}");
+        return string.Join(", ", parts);
+    }
+
     public override string ToString() => $"ConsentSnapshot(op: {Operation}, risky: {IsRisky}, complete: {IsComplete}, fields: {Fields.Count})";
 }
 

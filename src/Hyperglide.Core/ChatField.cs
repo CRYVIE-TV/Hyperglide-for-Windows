@@ -6,7 +6,7 @@ public static partial class ChatField
     [GeneratedRegex(@"(?:^|\s)([@#]\S.*)$")] private static partial Regex Sigil();
     [GeneratedRegex(@"^(?:message|(?:type|write|send|enter)(?: a)?(?: new)?(?: message)?|write|(?:wpisz|napisz|wyślij|wyslij)(?: nową| nowa)?(?: wiadomość| wiadomosc)?|wiadomość|wiadomosc)\s+(?:to|in|do|na|w)\s+(\S.*)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Named();
-    [GeneratedRegex(@"^(?:\(\d+\+?\)|[•●*])\s*")] private static partial Regex Unread();
+    [GeneratedRegex(@"^(?:\(\d+\+?\)|[•●*]|\p{So})\s*")] private static partial Regex Unread();
 
     /// <summary>Null when the name doesn't tell.</summary>
     public static string? Recipient(string label)
@@ -16,7 +16,7 @@ public static partial class ChatField
         return match.Success && match.Groups[1].Value.Trim() is { Length: > 0 } who ? who : null;
     }
 
-    /// <summary>Without the count of unread messages, which changes by itself.</summary>
+    /// <summary>Without the count of unread messages or the turning sign of a running program, which change by themselves.</summary>
     public static string Title(string title) => Unread().Replace(title.Trim(), "");
 
     /// <summary>Editors keep an invisible character in an empty field.</summary>

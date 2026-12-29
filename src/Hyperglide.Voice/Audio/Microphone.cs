@@ -28,6 +28,10 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
     private readonly DefaultInputWatcher watcher;
     private readonly EchoFilter? echo;
     private readonly PlayedSound? played;
+    private readonly string deviceId, openedId;
+    private readonly SilentStream silent;
+    private readonly Timer looks;
+    private bool saidMuted;
     private readonly Lock gate = new();
     /// <summary>What the sink gets: the device's own format, or 16 kHz mono once the echo is taken out.</summary>
     private readonly int channels, rate;
@@ -41,12 +45,17 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
 
     public WasapiMicrophone(string deviceId, SpeechAudioSink sink, Func<bool> stillWanted)
     {
-        this.sink = sink;
+        (this.sink, this.deviceId) = (sink, deviceId);
+        silent = new(() => Environment.TickCount64 / 1000.0, HearsElsewhere, s => Thread.Sleep(TimeSpan.FromSeconds(s)), () =>
+        {
+            VoiceLog.Note($"Microphone: {DeviceName} went silent here although it hears something; opened again");
+            Interrupt();
+        });
         try
         {
             using var devices = new MMDeviceEnumerator();
             var device = AudioInputDevices.Resolve(devices, deviceId, out bool isChosen) ?? throw new SpeechException(SpeechProblem.NoInputDevice);
-            DeviceName = device.FriendlyName;
+            (DeviceName, openedId) = (device.FriendlyName, device.ID);
             recorder = new WasapiRecorderBuilder().WithDevice(device).WithSharedMode().WithEventSync().WithBufferLength(60).WithMmcssThreadPriority("Audio").Build();
             var format = recorder.WaveFormat;
             echo = sink.CancelsEcho ? EchoFilter.Create() : null;
@@ -59,7 +68,10 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
             running = true;
             recorder.StartRecording();
             watcher = new(deviceId, device.ID, isChosen, Interrupt);
+            looks = new(_ => { if (running) silent.Tick(); }, null, 1000, 1000);
             VoiceLog.State("Microphone", $"{DeviceName}, {format.SampleRate} Hz, {format.Channels} ch{(isChosen || deviceId.Trim().Length == 0 ? "" : " (the chosen one isn't connected)")}");
+            // Another default between choosing the device and watching it: nobody would tell any more.
+            if (IsOutdated()) ThreadPool.QueueUserWorkItem(_ => Interrupt());
         }
         catch (SpeechException e) { VoiceLog.State("Microphone", "couldn't be opened: " + e.Problem); throw; }
         catch (Exception e) when (e is not (SpeechException or OperationCanceledException))
@@ -77,6 +89,51 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
         }
     }
 
+    /// <summary>Whether another microphone should be open by now.</summary>
+    private bool IsOutdated()
+    {
+        try
+        {
+            using var devices = new MMDeviceEnumerator();
+            using var device = AudioInputDevices.Resolve(devices, deviceId, out _);
+            return device is not null && device.ID != openedId;
+        }
+        catch (Exception) { return false; } // On a timer: nothing may get out.
+    }
+
+    private const int ListensMs = 400;
+    private bool HearsElsewhere()
+    {
+        if (IsOutdated()) return true;
+        try
+        {
+            using var devices = new MMDeviceEnumerator();
+            using var device = devices.GetDevice(openedId);
+            if (device.AudioEndpointVolume.Mute)
+            {
+                if (!saidMuted) VoiceLog.Note($"Microphone: {DeviceName} is muted in Windows");
+                saidMuted = true;
+                return false;
+            }
+            saidMuted = false;
+            using var sound = new ManualResetEventSlim();
+            using var second = new WasapiRecorderBuilder().WithDevice(device).WithSharedMode().WithEventSync().WithBufferLength(60).Build();
+            var format = second.WaveFormat;
+            second.DataAvailable += (data, flags, _, _) =>
+            {
+                if ((flags & AudioClientBufferFlags.Silent) != 0) return;
+                var samples = Pcm.ToFloat(data, format);
+                if (samples.Any(s => Math.Abs(s) > SilentStream.Nothing)) sound.Set();
+                Array.Clear(samples);
+            };
+            second.StartRecording();
+            bool heard = sound.Wait(ListensMs);
+            second.StopRecording();
+            return heard;
+        }
+        catch (Exception) { return false; }
+    }
+
     private void Received(ReadOnlySpan<byte> data, AudioClientBufferFlags flags, WaveFormat format, long time)
     {
         lock (gate)
@@ -84,6 +141,7 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
             if (closed) return;
             var samples = Pcm.ToFloat(data, format);
             if ((flags & AudioClientBufferFlags.Silent) != 0) Array.Clear(samples);
+            silent.Heard(samples);
             if (echo is null) { Collect(samples); return; }
             var clean = echo.Heard(samples, format.Channels, format.SampleRate, Pcm.TimeOf(time, flags, samples.Length / format.Channels, format.SampleRate));
             Array.Clear(samples);
@@ -133,6 +191,7 @@ internal sealed class WasapiMicrophone : IOpenMicrophone
     public void Close()
     {
         lock (gate) { closed = true; running = false; Array.Clear(chunk); }
+        looks?.Dispose();
         watcher?.Dispose();
         try { recorder.StopRecording(); } catch (Exception e) when (e is COMException or InvalidOperationException) { }
         recorder.Dispose();

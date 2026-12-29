@@ -187,4 +187,17 @@ internal static class UiaText
         for (int i = 0; i < ranges.Length && text.Length < limit; i++) text.Append(ranges.GetElement(i).GetText(limit - text.Length));
         return text.ToString();
     }
+
+    /// <summary>The whole line the caret is in, also when it is wrapped. Null when the app doesn't tell where the caret is.</summary>
+    public static string? CaretLine(IUIAutomationElement e, int limit)
+    {
+        if (Pattern(e) is not { } text || text.GetSelection() is not { Length: > 0 } selection || text.GetVisibleRanges() is not { Length: > 0 } visible) return null;
+        var caret = selection.GetElement(0);
+        IUIAutomationTextRange before = visible.GetElement(0).Clone(), after = visible.GetElement(visible.Length - 1).Clone();
+        before.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, caret, TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start);
+        after.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, caret, TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start);
+        string head = before.GetText(limit), tail = after.GetText(limit);
+        int end = tail.AsSpan().IndexOfAny('\r', '\n');
+        return (head[(head.LastIndexOfAny(['\r', '\n']) + 1)..] + (end < 0 ? tail : tail[..end])).TrimEnd();
+    }
 }
