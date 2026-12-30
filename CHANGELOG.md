@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.4
 
 - Fixed: a button such as “Reply Yes” could send without a question, because its name looks like one that only opens the place to write. Without your order he asks again before any button named like a reply or a message.
 - Fixed: “how do I let Ania know?” and “don't let Ania know” said in Polish counted as an order to write to her.
