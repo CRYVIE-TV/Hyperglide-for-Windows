@@ -192,7 +192,7 @@ public sealed class ActionExecutorConsentTests
         Assert.Empty(once.Delegate.Prompts);
     });
 
-    [Theory, InlineData("AXStaticText", "Kup teraz", true), InlineData("AXGroup", "Delete", true), InlineData("AXStaticText", "Delete old files from the disk to free space", false), InlineData("AXStaticText", "Ustawienia", false)]
+    [Theory, InlineData("AXStaticText", "Kup teraz", true), InlineData("AXGroup", "Delete permanently", true), InlineData("AXStaticText", "Delete old files from the disk to free space", false), InlineData("AXStaticText", "Ustawienia", false)]
     public void AButtonThatSaysItIsTextStillAsks(string role, string label, bool asks) => Pump.Run(async () =>
     {
         var rig = new Rig();
@@ -363,7 +363,7 @@ public sealed class ActionExecutorConsentTests
 
     [Fact] public void AClickAtAPointThatSaysWhatItIsNeedsNoMoreThanItsRiskAsks() => Pump.Run(async () =>
     {
-        foreach (var (under, asks) in new[] { (Info("AXButton", "Dalej"), 0), (Info("AXStaticText", "Rozdział 2"), 0), (Info("AXTextField"), 0), (Info("AXSlider"), 0), (Info("AXButton", "Usuń konto"), 1), (Info("AXStaticText", "Delete"), 1) })
+        foreach (var (under, asks) in new[] { (Info("AXButton", "Dalej"), 0), (Info("AXStaticText", "Rozdział 2"), 0), (Info("AXTextField"), 0), (Info("AXSlider"), 0), (Info("AXButton", "Usuń konto"), 1), (Info("AXStaticText", "Delete permanently"), 1) })
         {
             var rig = new Rig();
             rig.Access.OnHit = _ => Hit(under);
@@ -589,7 +589,7 @@ public sealed class ActionExecutorConsentTests
     {
         foreach (var keys in new[] { K("return", KeyModifiers.Shift), K("space", KeyModifiers.Shift), K("space", KeyModifiers.Control) })
         {
-            var rig = await RunActions([Keys(keys)], _ => F(4242, role: "AXButton"), approve: false, keyTarget: _ => new(Info("AXButton", "Usuń"), null));
+            var rig = await RunActions([Keys(keys)], _ => F(4242, role: "AXButton"), approve: false, keyTarget: _ => new(Info("AXButton", "Usuń na stałe"), null));
             Assert.Single(rig.Delegate.Prompts);
             Assert.Empty(rig.Input.Keys);
         }

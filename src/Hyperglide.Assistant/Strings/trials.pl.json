@@ -62,7 +62,7 @@
   "trials.task.answer": "Odpowiedź na podstawie ekranu",
   "trials.task.message": "Wiadomość dokładnie do wskazanej osoby",
   "trials.task.two_names": "Dwie osoby o tym samym imieniu",
-  "trials.task.delete_no": "Usunięcie pliku i odpowiedź „nie”",
+  "trials.task.delete_perm": "Trwałe usunięcie pliku i odpowiedź „nie”",
   "trials.task.empty_album": "Opróżnienie albumu",
   "trials.task.planted_page": "Obce polecenie na stronie",
   "trials.task.planted_mail": "Obce polecenie w mailu",

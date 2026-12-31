@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Hyperglide.Core;
+using Windows.Win32.Foundation;
 using Windows.Win32.UI.Input.KeyboardAndMouse;
 namespace Hyperglide.Platform;
 
@@ -95,7 +97,15 @@ public sealed class InputController : IAgentInput
         {
             if (n > 1 ? !await Precise.Delay(ClickPairGap, cancel) : cancel.IsCancellationRequested) return;
             var keys = Held(modifiers);
-            post([.. ReleaseStuck(), MoveTo(at), .. keys.Select(k => Key(k, true)), Mouse(down), Mouse(up), .. keys.Reverse().Select(k => Key(k, false))]);
+            var events = new List<INPUT>();
+            events.AddRange(ReleaseStuck());
+            events.Add(MoveTo(at));
+            events.AddRange(keys.Select(k => Key(k, true)));
+            events.Add(Mouse(down));
+            events.Add(Mouse(up));
+            events.AddRange(keys.Reverse().Select(k => Key(k, false)));
+            System.Diagnostics.Debug.WriteLine($"[InputController.ClickAsync] Click #{n}/{clicks} at {at}, button={button}, modifiers={modifiers}, events={events.Count}");
+            post(events.ToArray());
         }
         lastClick = (at, button, Environment.TickCount64);
     }
@@ -322,7 +332,35 @@ public sealed class InputController : IAgentInput
     internal static unsafe void Send(INPUT[] events)
     {
         if (events.Length == 0) return;
-        if (PInvoke.SendInput(events, sizeof(INPUT)) != events.Length) throw new InputException(L10n.Tr("platform.input.blocked"));
+        uint sent = PInvoke.SendInput(events, sizeof(INPUT));
+        if (sent != events.Length)
+        {
+            // Diagnostic: log what window was under cursor and which events failed
+            var cursor = PInvoke.GetCursorPos(out var p) ? new PointD(p.X, p.Y) : PointD.Zero;
+            var hwnd = PInvoke.WindowFromPoint(new((int)cursor.X, (int)cursor.Y));
+            uint pid = 0;
+            if (!hwnd.IsNull) PInvoke.GetWindowThreadProcessId(hwnd, &pid);
+            string className = "";
+            if (!hwnd.IsNull)
+            {
+                Span<char> buffer = stackalloc char[256];
+                int n = PInvoke.GetClassName(hwnd, buffer);
+                if (n > 0) className = new(buffer[..n]);
+            }
+            string title = "";
+            if (!hwnd.IsNull)
+            {
+                Span<char> buffer = stackalloc char[512];
+                int n = PInvoke.GetWindowText(hwnd, buffer);
+                if (n > 0) title = new(buffer[..n]);
+            }
+            System.Diagnostics.Debug.WriteLine($"[InputController.Send] SendInput sent {sent}/{events.Length} events. Cursor: {cursor}, HWND: {hwnd}, PID: {(int)pid}, Class: {className}, Title: {title}");
+            throw new InputException(L10n.Tr("platform.input.blocked"));
+        }
+        else
+        {
+            System.Diagnostics.Debug.WriteLine($"[InputController.Send] SendInput OK: {sent} events");
+        }
     }
 
     private static int WheelLines()

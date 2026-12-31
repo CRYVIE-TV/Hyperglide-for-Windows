@@ -18,7 +18,7 @@ public sealed partial class ActionExecutor : IActionExecuting
     private const int MaxFeedback = 20, MaxWait = 15_000;
     /// <summary>Half the side of the square drawn around a point target.</summary>
     private const double PointRadius = 22;
-    private static readonly TimeSpan ClickSettle = Ms(35), LeaveSettle = Ms(20), KeySettle = Ms(15), TypeSettle = Ms(10), FocusSettle = Ms(40), PassThroughSettle = Ms(15),
+    private static readonly TimeSpan ClickSettle = Ms(35), LeaveSettle = Ms(20), KeySettle = Ms(15), TypeSettle = Ms(10), FocusSettle = Ms(40), PassThroughSettle = Ms(50),
         FocusPoll = Ms(15), ReadAgainPoll = Ms(150), LandPoll = Ms(25), KeyboardPoll = Ms(25);
     /// <summary>Longest waits, in seconds: for the focus to move after Tab or Return, for it to land on a clicked field, for an opened app to come to the front.</summary>
     private const double FocusMoveTimeout = 0.25, LandTimeout = 0.25, KeyboardTimeout = 0.5;
@@ -320,7 +320,11 @@ public sealed partial class ActionExecutor : IActionExecuting
             case AgentAction.Confirm confirm:
                 Announce(action, action.UiActivityDescription(), cancel);
                 // The next action asks by itself, with everything it is about: one question is enough.
-                if (queue.FirstOrDefault()?.Action is { } next && NextActionAsks(next)) (owedQuestion, owesGates) = (confirm.Question, confirm.Question == RiskGate.Question(next, resolver.LastObservation, null));
+                if (queue.FirstOrDefault()?.Action is { } next && NextActionAsks(next))
+                {
+                    var riskQ = RiskGate.Assess(next, resolver.LastObservation, null);
+                    (owedQuestion, owesGates) = (confirm.Question, riskQ is not null && RiskGate.Covers(confirm.Question, riskQ));
+                }
                 else { await AskAsync(confirm.Question, cancel); discards.Approved(confirm.Question, access.Uptime); }
                 break;
         }
@@ -363,7 +367,10 @@ public sealed partial class ActionExecutor : IActionExecuting
         if (settings.ConfirmEveryChange && next.IsExternalChange()) return true;
         var front = access.Front; // An app opened in this batch isn't the one the model saw.
         if (RiskGate.Question(next, resolver.LastObservation, null) is not null || front?.Name is { Length: > 0 } app && RiskGate.Question(next, resolver.LastObservation, app) is not null) return true;
-        return next is AgentAction.Key key && key.Combos.Any(c => RiskGate.RiskyShortcut(c, front?.AppId, front?.Name) is not null);
+        if (next is AgentAction.Key k && k.Combos.Any(c => RiskGate.RiskyShortcut(c, front?.AppId, front?.Name) is not null)) return true;
+        // If the next action is a guarded key (Return/Space), defer to live check so the model's confirm can cover it.
+        if (next is AgentAction.Key k2 && k2.Combos.Any(LiveKeyCheck.IsGuarded)) return true;
+        return false;
     }
 
     private bool ShouldConfirm(AgentAction action, bool isRisky) => ConsentGuard.ShouldConfirm(action, isRisky, settings.ConfirmEveryChange);
@@ -503,6 +510,7 @@ public sealed partial class ActionExecutor : IActionExecuting
             return;
         }
         await VerifyPictureAsync(target, isAllowedPlace, cancel);
+        System.Diagnostics.Debug.WriteLine($"[ActionExecutor.ClickAsync] Before PassThrough: target={target.Point}, action={action.Button}x{action.Count} mods={action.Modifiers}");
         await PassThroughAsync([target.Point], async () =>
         {
             RefuseBlocked(target.Point);
@@ -516,6 +524,7 @@ public sealed partial class ActionExecutor : IActionExecuting
             // A menu item reacts reliably to Invoke, without hover delays.
             bool pressed = plain && target.Element is { } e && target.Native is { } native && (e.Info.IsMenuBarItem || e.Info.Role is "AXMenuItem" or "AXMenuBarItem")
                 && await Now(access.PressAsync(native), cancel) == PressOutcome.Performed;
+            System.Diagnostics.Debug.WriteLine($"[ActionExecutor.ClickAsync] Calling input.ClickAsync: pressed={pressed}, target={target.Point}, action={action.Button}x{action.Count} mods={action.Modifiers}");
             if (!pressed) await input.ClickAsync(target.Point, action.Button, action.Count, action.Modifiers, cancel);
             cancel.ThrowIfCancellationRequested(); // A click cut short shows no ripple.
             overlay.ShowClickRipple(target.Point);
@@ -687,10 +696,30 @@ public sealed partial class ActionExecutor : IActionExecuting
     /// <summary>Hyperglide's windows let the mouse through during a pointer action: the model aims at what is under them.</summary>
     private async Task PassThroughAsync(IReadOnlyList<PointD> points, Func<Task> body, CancellationToken cancel)
     {
+        System.Diagnostics.Debug.WriteLine($"[ActionExecutor.PassThroughAsync] Entering for points: {string.Join(", ", points)}");
         using var opened = access.LetMouseThrough(points);
-        if (opened is not null) await SettleAsync(PassThroughSettle, cancel);
-        await body();
-        if (opened is not null) await SettleAsync(PassThroughSettle, cancel); // The last events must arrive before the panel takes the mouse back.
+        if (opened is not null)
+        {
+            System.Diagnostics.Debug.WriteLine($"[ActionExecutor.PassThroughAsync] Windows opened, waiting {PassThroughSettle.TotalMilliseconds}ms");
+            await SettleAsync(PassThroughSettle, cancel);
+        }
+        else
+        {
+            System.Diagnostics.Debug.WriteLine($"[ActionExecutor.PassThroughAsync] No windows to make transparent");
+        }
+        try
+        {
+            await body();
+        }
+        finally
+        {
+            if (opened is not null)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ActionExecutor.PassThroughAsync] Body done, waiting {PassThroughSettle.TotalMilliseconds}ms for events to arrive before restore");
+                await SettleAsync(PassThroughSettle, cancel); // The last events must arrive before the panel takes the mouse back.
+                System.Diagnostics.Debug.WriteLine($"[ActionExecutor.PassThroughAsync] Restore complete");
+            }
+        }
     }
 
     /// <summary>A second click on one button: apps made with WinUI (File Explorer, Settings) swallow it when their menu was closed with Escape and the

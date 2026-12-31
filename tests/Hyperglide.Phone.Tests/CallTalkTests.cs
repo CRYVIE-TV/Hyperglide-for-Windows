@@ -150,7 +150,7 @@ public sealed partial class CallTests
         Assert.Equal(CallResult.Answered, await s.Call().RunAsync(line, default));
         Assert.Equal("7#", string.Concat(keys));
         Assert.False(await line.SendAsync(new byte[2])); // Over.
-        Assert.Equal(null, SipCall.PressedKey("Signal=55"));
+        Assert.Null(SipCall.PressedKey("Signal=55"));
     }
 }
 

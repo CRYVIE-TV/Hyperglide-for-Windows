@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.5
+
+- Fixed: when the Claude Code sign-in had run out, Hyperglide still took it for a good one, and only the first request failed. Now it says at once that you have to sign in again.
+
 ## 0.24.4
 
 - Fixed: a button such as “Reply Yes” could send without a question, because its name looks like one that only opens the place to write. Without your order he asks again before any button named like a reply or a message.

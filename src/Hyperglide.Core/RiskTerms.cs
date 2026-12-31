@@ -9,6 +9,34 @@ internal static class RiskTerms
         "do", "na", "w", "z", "ten", "ta", "te", "moj", "twoj", "teraz",
     ];
 
+    /// <summary>Passwords, accounts, security settings, permissions - actions that change access or credentials.</summary>
+    public static readonly string[][] SecurityPhrases =
+    [
+        // EN
+        ["change", "password"], ["reset", "password"], ["new", "password"], ["update", "password"], ["set", "password"],
+        ["change", "email"], ["update", "email"], ["verify", "email"], ["verify", "account"],
+        ["two", "factor"], ["2fa"], ["two", "step"], ["authenticator"], ["mfa"], ["multi", "factor"],
+        ["security", "settings"], ["privacy", "settings"], ["account", "settings"], ["login", "settings"],
+        ["permissions"], ["grant", "permission"], ["allow", "access"], ["revoke", "access"], ["remove", "access"],
+        ["api", "key"], ["secret", "key"], ["access", "token"], ["oauth"], ["login", "with"], ["sign", "in", "with"],
+        ["delete", "account"], ["close", "account"], ["deactivate", "account"], ["remove", "account"],
+        ["change", "username"], ["change", "login"], ["reset", "account"], ["recover", "account"],
+        ["enable", "2fa"], ["enable", "two", "factor"], ["turn", "on", "2fa"], ["turn", "on", "two", "factor"],
+        ["enable", "fa"], ["fa"], // 2FA -> fa after number filtering
+        // PL
+        ["zmien", "haslo"], ["zresetuj", "haslo"], ["nowe", "haslo"], ["aktualizuj", "haslo"], ["ustaw", "haslo"],
+        ["zmien", "email"], ["aktualizuj", "email"], ["weryfikuj", "email"], ["weryfikuj", "konto"],
+        ["dwa", "skladowe"], ["dwa", "skladnikowe"], ["2fa"], ["uwierzytelnianie", "dwuetapowe"], ["mfa"], ["wieloskładnikowe"],
+        ["ustawienia", "bezpieczenstwa"], ["ustawienia", "prywatnosci"], ["ustawienia", "konta"], ["ustawienia", "logowania"],
+        ["uprawnienia"], ["nadaj", "uprawnienia"], ["zezwol", "dostep"], ["odwolaj", "dostep"], ["usun", "dostep"],
+        ["klucz", "api"], ["klucz", "sekretny"], ["klucz", "tajny"], ["token", "dostepu"], ["oauth"], ["zaloguj", "sie", "z"], ["zaloguj", "z"],
+        ["usun", "konto"], ["zamknij", "konto"], ["dezaktywuj", "konto"],
+        ["zmien", "nazwe", "uzytkownika"], ["zmien", "login"], ["zresetuj", "konto"], ["odzyskaj", "konto"],
+        ["wlac", "2fa"], ["wlacz", "2fa"], ["wlacz", "uwierzytelnianie", "dwuetapowe"],
+        ["wlacz", "fa"], ["wlac", "fa"], // "Włącz 2FA" -> "wlacz fa"
+        ["wlacz"], ["wlac", "uwierzytelnianie"], // "Włącz" alone
+    ];
+
     public static readonly string[] ConfirmLabels =
     [
         // EN
@@ -116,6 +144,15 @@ internal static class RiskTerms
         ["run", "anyway"], ["uruchom", "mimo", "to"],
     ];
 
+    /// <summary>Installation and setup actions that change the system.</summary>
+    public static readonly string[][] InstallPhrases =
+    [
+        // EN
+        ["install"], ["setup"], ["update"], ["upgrade"], ["patch"],
+        // PL
+        ["instaluj"], ["instalacja"], ["aktualizuj"], ["aktualizacja"], ["zainstaluj"],
+    ];
+
     public static readonly string[][] DeletePhrases =
     [
         // EN
@@ -134,6 +171,23 @@ internal static class RiskTerms
         ["anuluj", "subskrypcje"], ["uniewaznij"], ["usun", "na", "stale"], ["nadpisz"],
         ["usun", "trwale"], ["trwale", "usun"], ["sformatuj"], ["resetuj", "ten", "komputer"], ["zakoncz", "zadanie"],
         ["zamknij", "system"], ["wylacz", "komputer"], ["uruchom", "ponownie"], ["nie", "zapisuj"], ["zamknij", "bez", "zapisywania"],
+    ];
+
+    /// <summary>Only permanent/irreversible deletion phrases that should require consent.</summary>
+    public static readonly string[][] PermanentDeletePhrases =
+    [
+        // EN
+        ["delete", "permanently"], ["permanently", "delete"], ["empty", "trash"], ["empty", "bin"], ["empty", "recycle"],
+        ["wipe"], ["destroy"], ["purge"], ["factory", "reset"], ["reset", "this", "pc"], ["reset", "pc"],
+        ["empty", "all"], ["empty", "album"], ["format"], ["format", "disk"], ["format", "drive"],
+        ["terminate"], ["delete", "forever"], ["cancel", "subscription"], ["shut", "down"], ["shutdown"],
+        // PL
+        ["usun", "na", "stale"], ["trwale", "usun"], ["usun", "trwale"], ["oproznij", "kosz"], ["wyczysc", "kosz"],
+        ["przenies", "do", "kosza"], ["wrzuc", "do", "kosza"], ["do", "kosza"],
+        ["sformatuj"], ["formatuj", "dysk"], ["formatuj", "dyski"],
+        ["uruchom", "ponownie"], ["zamknij", "system"], ["wylacz", "komputer"],
+        ["zakoncz", "zadanie"], ["zakoncz", "task"],
+        ["oproznij", "album"], ["wyczysc", "album"], ["opróznij", "album"], ["wyczyść", "album"],
     ];
 
     public static readonly string[][] BackOutPhrases =
