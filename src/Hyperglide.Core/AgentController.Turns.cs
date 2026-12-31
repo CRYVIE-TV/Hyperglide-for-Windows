@@ -113,6 +113,18 @@ public sealed partial class AgentController
                     RefuseModelRequest(instruction);
                     return;
                 }
+                // Check for local interface activation before sending to model.
+                if (pendingLocalActivationInstruction is not null && Interfaces is not null)
+                {
+                    var localPlan = Interfaces.TryActivate(pendingLocalActivationInstruction, observation);
+                    if (localPlan is not null && localPlan.Confidence >= 0.6)
+                    {
+                        pendingLocalActivationInstruction = null;
+                        RunLocalPlan(localPlan, instruction);
+                        return;
+                    }
+                }
+                pendingLocalActivationInstruction = null;
                 lastScreenFingerprint = ScreenFingerprint.Of(observation);
                 text = TurnMessage.Facts(FactsToTell(conversationTurns == 0)) + TurnMessage.Context(Context(instruction)) + TurnMessage.Task(instruction, ScreenText(observation, executor.TakeFeedback(), true), conversationTurns == 0 ? Recall(instruction) : null) + Situation();
                 break;

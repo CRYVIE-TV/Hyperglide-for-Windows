@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Hyperglide;
 namespace Hyperglide.Core;
 
 /// <summary>What buttons, tabs, menus and shortcuts of apps and sites turned out to do, noted while tasks run, so the next task needn't try
@@ -382,5 +383,161 @@ public sealed partial class InterfaceMemory(string path, Func<byte[], byte[]> pr
             File.Move(next, path, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { } // Remembered until the app ends.
+    }
+}
+
+/// <summary>Tries to carry out the user's instruction using only local interface knowledge. Returns a plan of actions
+/// when confident, else null. Never bypasses RiskGate: every step still goes through the executor's consent checks.
+/// Only learns from user-commanded actions (InterfaceMemory); this only executes what was already learned.</summary>
+public sealed partial class InterfaceMemory
+{
+    /// <summary>A plan of actions derived from local interface knowledge.</summary>
+    public sealed record LocalPlan(IReadOnlyList<AgentAction> Actions, IReadOnlyList<string> Descriptions, string Goal, double Confidence);
+
+    /// <summary>How many learned steps must match the user's words to consider it a candidate.</summary>
+    private const int MinWordOverlap = 1;
+    /// <summary>Minimum confidence (0-1) to act locally. Confirmed=1.0, Suspect=0.5, Guess=0.3.</summary>
+    private const double MinConfidence = 0.6;
+    /// <summary>Maximum steps in a local plan.</summary>
+    private const int MaxPlanSteps = 4;
+
+    private static readonly System.Text.RegularExpressions.Regex WordSplitter = new(@"\p{L}+|\p{N}+", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Tries to find a local plan for the user's instruction on the given screen.
+    /// Returns null when local knowledge is insufficient or disabled.</summary>
+    public LocalPlan? TryActivate(string instruction, ScreenObservation screen)
+    {
+        if (!isOn()) return null;
+        if (Lessons is not { Count: > 0 } lessons) return null;
+        if (!screen.AccessibilityAvailable || string.IsNullOrEmpty(screen.AppId) || IsPrivate(screen)) return null;
+
+        var words = ExtractWords(instruction);
+        if (words.Count == 0) return null;
+
+        var places = screen.Elements.Select(e => PlaceOf(screen, e)).Append(PlaceOf(screen, null)).OfType<string>().ToHashSet();
+        var relevant = lessons.Where(l => places.Contains(l.Place) && l.Worked >= Enough && l.Failed == 0).ToList();
+        if (relevant.Count == 0) return null;
+
+        // Find goal states that match the user's words
+        var goalStates = states
+            .Where(s => places.Contains(s.Place) && s.Names.Any(n => words.Any(w => InterfaceTerms.IsNamedIn(n, [w]))))
+            .OrderByDescending(s => s.Names.Count(n => words.Any(w => InterfaceTerms.IsNamedIn(n, [w]))))
+            .ThenByDescending(s => s.At)
+            .Take(8)
+            .ToList();
+
+        if (goalStates.Count == 0) return null;
+
+        // For each goal, try to find a route from the current state
+        var currentPlace = places.FirstOrDefault(p => relevant.Any(l => l.Place == p));
+        if (currentPlace is null) return null;
+        var currentStateId = StateOf(screen, currentPlace);
+        if (currentStateId is null) return null;
+
+        // For route finding, we need all confirmed lessons in this place, not just ones that hold in the current state
+        // (HoldsIn is only for the first step; subsequent steps chain through states)
+        var sureLessons = relevant.Where(l => l.To is not null && l.Worked >= Enough && l.Failed == 0).ToList();
+        if (sureLessons.Count == 0) return null;
+
+        LocalPlan? bestPlan = null;
+        double bestScore = 0;
+
+        foreach (var goal in goalStates)
+        {
+            // First step must be executable from current screen
+            var firstStepLessons = sureLessons.Where(l => HoldsIn(l, screen) && (l.Role is null || Here(l, screen).Count > 0)).ToList();
+            if (firstStepLessons.Count == 0) continue;
+            var plan = FindRoute(currentStateId.Value, goal, sureLessons, screen, words);
+            if (plan is not null)
+            {
+                double score = ScorePlan(plan, words);
+                if (score > bestScore && score >= MinConfidence)
+                {
+                    bestScore = score;
+                    bestPlan = plan;
+                }
+            }
+        }
+
+        return bestPlan;
+    }
+
+    private List<string> ExtractWords(string text) => [.. WordSplitter.Matches(text.ToLowerInvariant()).Select(m => m.Value).Where(w => w.Length >= 2).Distinct()];
+
+    private LocalPlan? FindRoute(int fromState, State goal, List<Lesson> sure, ScreenObservation screen, List<string> words)
+    {
+        var queue = new System.Collections.Generic.Queue<List<Lesson>>(sure.Where(l => l.From?.Contains(fromState) == true && (l.Role is null || Here(l, screen).Count > 0)).Select(l => new List<Lesson> { l }));
+        var seen = new HashSet<int>();
+
+        while (queue.TryDequeue(out var way))
+        {
+            if (way.Count >= MaxPlanSteps) continue;
+            int at = way[^1].To!.Value;
+
+            if (at == goal.Id)
+            {
+                return BuildPlan(way, screen, words, goal);
+            }
+
+            if (!seen.Add(at)) continue;
+
+            foreach (var next in sure.Where(l => l.From?.Contains(at) == true && (l.Role is null || l.Name is not null)))
+            {
+                queue.Enqueue([.. way, next]);
+            }
+        }
+        return null;
+    }
+
+    private LocalPlan BuildPlan(List<Lesson> way, ScreenObservation screen, List<string> words, State goal)
+    {
+        var actions = new List<AgentAction>();
+        var descriptions = new List<string>();
+
+        for (int i = 0; i < way.Count; i++)
+        {
+            var lesson = way[i];
+            var here = Here(lesson, screen);
+            var target = here.Count > 0 ? new Hyperglide.Target.Element(here[0].Id) : null;
+
+            if (target is not null)
+            {
+                var action = lesson.Way switch
+                {
+                    "click" => new AgentAction.Click(target),
+                    "double-click" => new AgentAction.Click(target, MouseButton.Left, 2),
+                    "right-click" => new AgentAction.Click(target, MouseButton.Right),
+                    _ => null
+                };
+                if (action is not null)
+                {
+                    actions.Add(action);
+                    descriptions.Add($"{lesson.Way} {string.Join(' ', here.Take(1).Select(e => "#" + e.Id))} ({lesson.Name ?? lesson.Role})");
+                }
+            }
+            else if (lesson.Role is null) // shortcut
+            {
+                if (KeyCodes.ParseCombo(lesson.Way) is { } combo)
+                {
+                    actions.Add(new AgentAction.Key([combo]));
+                    descriptions.Add($"{lesson.Way} (shortcut)");
+                }
+            }
+        }
+
+        if (actions.Count == 0) return null;
+
+        double confidence = way.All(l => l.Worked >= Enough && l.Failed == 0 && IsStillThere(l, screen)) ? 1.0
+            : way.Any(l => l.Failed > 0 || !IsStillThere(l, screen)) ? 0.5 : 0.8;
+
+        return new LocalPlan(actions, descriptions, goal.Names.FirstOrDefault(n => words.Any(w => InterfaceTerms.IsNamedIn(n, [w]))) ?? "local knowledge", confidence);
+    }
+
+    private double ScorePlan(LocalPlan plan, List<string> words)
+    {
+        double baseScore = plan.Confidence;
+        // Boost if plan descriptions contain user's words
+        int wordMatches = plan.Descriptions.Count(d => words.Any(w => d.Contains(w, StringComparison.OrdinalIgnoreCase)));
+        return Math.Min(1.0, baseScore + wordMatches * 0.1);
     }
 }

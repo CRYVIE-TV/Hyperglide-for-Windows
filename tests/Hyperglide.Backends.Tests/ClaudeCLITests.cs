@@ -116,7 +116,10 @@ public sealed class ClaudeCLITests : IDisposable
         ClaudeStatus S(CommandOutput? auth, bool key = false, bool saved = false, bool runs = true) => ClaudeCLI.InterpretStatus("/c", runs ? Out("2.1.337 (Claude Code)") : null, auth, key, saved);
         var signedOut = Out(SignedOutJson, 1);
         Assert.Equal(new ClaudeStatus("/c", "2.1.337", false, "none", L10n.Tr("claude.status.not_signed_in_detail")), S(signedOut));
-        Assert.Equal((true, "claude.ai", "Using your Claude Code sign-in"), (S(signedOut, saved: true).LoggedIn, S(signedOut, saved: true).AuthMethod, S(signedOut, saved: true).Detail));
+        Assert.Equal(S(signedOut), S(signedOut, saved: true)); // A sign-in that has run out leaves its file behind.
+        Assert.False(S(Out("", 1) with { Stderr = "Not logged in" }, saved: true).LoggedIn);
+        foreach (var unclear in new[] { null, Out("", -1, timedOut: true), Out("error: unknown command", 1) })
+            Assert.Equal((true, "claude.ai", "Using your Claude Code sign-in"), (S(unclear, saved: true).LoggedIn, S(unclear, saved: true).AuthMethod, S(unclear, saved: true).Detail));
         Assert.Equal((true, "api_key", "Using an Anthropic API key"), (S(signedOut, true).LoggedIn, S(signedOut, true).AuthMethod, S(signedOut, true).Detail));
         var noisy = S(Out("Warning: update available\n" + SignedInJson + "\n"));
         Assert.Equal((true, "Signed in with claude.ai"), (noisy.LoggedIn, noisy.Detail));
@@ -160,7 +163,7 @@ public sealed class ClaudeCLITests : IDisposable
         Assert.Equal((false, L10n.Tr("claude.status.not_installed_detail")), (wrong.IsInstalled, wrong.Detail));
         Assert.Empty(ran);
         var everyday = await l.StatusAsync(home["missing.exe"]);
-        Assert.Equal((installed, true), (everyday.CliPath, everyday.LoggedIn)); // The fallback and its stored sign-in.
+        Assert.Equal((installed, false), (everyday.CliPath, everyday.LoggedIn)); // The fallback, and what it says itself.
         ran.Clear();
         Assert.False((await l.StatusAsync(chosen, true)).LoggedIn);
         Assert.Equal([chosen + " --version", chosen + " auth status"], ran);

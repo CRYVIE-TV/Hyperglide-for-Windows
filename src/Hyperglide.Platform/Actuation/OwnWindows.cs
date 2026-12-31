@@ -17,9 +17,16 @@ internal static class OwnWindows
         const WINDOW_EX_STYLE through = WINDOW_EX_STYLE.WS_EX_TRANSPARENT | WINDOW_EX_STYLE.WS_EX_LAYERED;
         var changed = Win.TopLevel(h => Win.Pid(h) == Win.OwnPid && Win.IsShown(h) && !Win.ExStyle(h).HasFlag(WINDOW_EX_STYLE.WS_EX_TRANSPARENT) && points.Any(Win.Frame(h).Contains))
             .Select(h => (Window: h, Before: Win.ExStyle(h))).ToList();
-        if (changed.Count == 0) return null;
+        if (changed.Count == 0)
+        {
+            System.Diagnostics.Debug.WriteLine($"[OwnWindows.LetMouseThrough] No windows to make transparent for points: {string.Join(", ", points)}");
+            return null;
+        }
         foreach (var (h, before) in changed)
         {
+            var frame = Win.Frame(h);
+            var title = Win.Title(h);
+            System.Diagnostics.Debug.WriteLine($"[OwnWindows.LetMouseThrough] Making HWND {h} transparent (was {before}), frame={frame}, title='{title}'");
             PInvoke.SetWindowLong(h, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, (int)(before | through));
             // A window that wasn't layered shows nothing until its opacity is set.
             if (!before.HasFlag(WINDOW_EX_STYLE.WS_EX_LAYERED)) PInvoke.SetLayeredWindowAttributes(h, default, 255, LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_ALPHA);
@@ -32,7 +39,19 @@ internal static class OwnWindows
         public void Dispose()
         {
             foreach (var (h, before) in windows)
-                if (PInvoke.IsWindow(h)) PInvoke.SetWindowLong(h, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, (int)before);
+            {
+                if (PInvoke.IsWindow(h))
+                {
+                    var frame = Win.Frame(h);
+                    var title = Win.Title(h);
+                    System.Diagnostics.Debug.WriteLine($"[OwnWindows.Restore] Restoring HWND {h} to {before}, frame={frame}, title='{title}'");
+                    PInvoke.SetWindowLong(h, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, (int)before);
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine($"[OwnWindows.Restore] HWND {h} no longer exists");
+                }
+            }
         }
     }
 }

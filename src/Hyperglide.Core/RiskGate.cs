@@ -51,13 +51,12 @@ public static partial class RiskGate
             {
                 var text = action is AgentAction.Type t ? t.Text : ((AgentAction.Set)action).Text;
                 if (DangerousShellText(text) is { } command) return new(L10n.Format("risk.type_shell", command.TruncatedForDisplay(40), appName), NoWaiver) { Step = command };
-                return text.Any(TextTools.IsNewline) && IsMessagingApp(screen, openedApp)
-                    ? new(L10n.Format("risk.type_sends", text.TruncatedForDisplay(40), appName), Waiver(SendWaiver)) { Step = "send" } : null;
+                return null; // User-commissioned typing (including newlines in messaging apps) never asks.
             }
 
             case AgentAction.Key key:
             {
-                // Return or Space on a focused Send / Delete button presses it. This judges the screen the model saw; the executor
+                // Return or Space on a focused risky button (payment, security, delete, system) presses it. This judges the screen the model saw; the executor
                 // checks the live focus and the default button again right before the key.
                 if (screen is not null && openedApp is null && key.Combos.Any(LiveKeyCheck.IsGuarded) && screen.FocusedElement is { } focused)
                 {
@@ -65,6 +64,7 @@ public static partial class RiskGate
                     if (focused.Dialog is not null && ConfirmsWarning(focused, null) is { } warning)
                         return new(L10n.Format("risk.key_focused_warning", Clean(focused.Label), screen.AppName, warning), NoWaiver) { Step = $"{focused.Label} {warning}" };
                 }
+                // Send shortcuts: Ctrl+Enter, Return in messaging apps, Alt+S in mail. Check them; executor auto-approves if user ordered the message.
                 foreach (var combo in key.Combos.Where(c => c.IsReturn()))
                 {
                     if (combo.Modifiers.HasFlag(KeyModifiers.Control))
@@ -89,18 +89,21 @@ public static partial class RiskGate
     {
         var w = Words(label);
         return PaymentPhrases.Any(w.StartsWithWords) || Pays(label) ? ConsentOperation.Pay
+            : SecurityPhrases.Any(w.StartsWithWords) ? ConsentOperation.Submit // Passwords, accounts, security
+            : PermanentDeletePhrases.Any(w.StartsWithWords) ? ConsentOperation.Delete
+            : InstallPhrases.Any(w.StartsWithWords) ? ConsentOperation.Submit // Installation, setup, update
+            : SendPhrases.Any(w.StartsWithWords) ? ConsentOperation.Send
             : PublishPhrases.Any(w.StartsWithWords) ? ConsentOperation.Publish
-            : DeletePhrases.Any(w.StartsWithWords) ? ConsentOperation.Delete
-            : SendPhrases.Any(w.StartsWithWords) ? ConsentOperation.Send : ConsentOperation.Submit;
+            : RunPhrases.Any(w.StartsWithWords) ? ConsentOperation.Shortcut : ConsentOperation.Submit;
     }
 
-    /// <summary>Classifies a shortcut that sends, submits, deletes or may shut down, regardless of focus. Closing a tab, a window or an app
+    /// <summary>Classifies a shortcut that deletes, may shut down, or changes system state, regardless of focus. Closing a tab, a window or an app
     /// is not among them (an app asks about unsaved work itself, and throwing that away is a risky button), nor is locking the PC, the Task
-    /// Manager, or a search or Run box (Win+R: what is typed there is checked by DangerousShellText).</summary>
+    /// Manager, or a search or Run box (Win+R: what is typed there is checked by DangerousShellText). Send shortcuts (Ctrl+Enter, Return in messaging apps, Alt+S) are checked but the executor auto-approves when the user ordered the message.</summary>
     /// <param name="focused">The focused element when known: Delete and Ctrl+D edit text in a text field.</param>
     public static ConsentOperation? RiskyShortcut(KeyCombo combo, string? appId, string? appName, UIElementInfo? focused = null)
     {
-        const KeyModifiers ctrl = KeyModifiers.Control, shift = KeyModifiers.Shift, alt = KeyModifiers.Alt, win = KeyModifiers.Win;
+        const KeyModifiers ctrl = KeyModifiers.Control, shift = KeyModifiers.Shift, alt = KeyModifiers.Alt;
         var m = combo.Modifiers;
         if (combo.IsReturn() && (m.HasFlag(ctrl) || (ReturnSends(m) && IsMessagingApp(appId, appName)))) return ConsentOperation.Send;
         if (IsMailSend(combo) && IsMailApp(appId, appName)) return ConsentOperation.Send;
@@ -140,7 +143,7 @@ public static partial class RiskGate
     public static bool IsSameStep(string confirmText, RiskQuestion question)
     {
         List<string> said = Words(confirmText), step = Words(question.Step);
-        string[][][] kinds = [[.. SendPhrases, .. PublishPhrases], [.. PaymentPhrases, .. PaymentParts], DeletePhrases, RunPhrases];
+        string[][][] kinds = [[.. SendPhrases, .. PublishPhrases], [.. PaymentPhrases, .. PaymentParts], [.. InstallPhrases], DeletePhrases, RunPhrases];
         static bool Names(List<string> words, string[][] kind) => Enumerable.Range(0, words.Count).Any(i => kind.Any(words[i..].StartsWithWords));
         var named = kinds.Where(k => Names(said, k)).ToList();
         return named.Count > 0 ? named.Any(k => Names(step, k)) : step.Except(WaiverStopwords).Any(w => w.Length > 2 && said.Contains(w));
@@ -152,7 +155,7 @@ public static partial class RiskGate
     /// message") is not a send button.</summary>
     public static readonly IReadOnlySet<string> CommittingRoles = new HashSet<string> { "AXButton", "AXMenuItem", "AXMenuButton", "AXLink" };
 
-    private static readonly string[][] RiskyPhrases = [.. SendPhrases, .. PublishPhrases, .. PaymentPhrases, .. DeletePhrases, .. RunPhrases];
+    private static readonly string[][] RiskyPhrases = [.. PaymentPhrases, .. SecurityPhrases, .. PermanentDeletePhrases, .. InstallPhrases, .. SendPhrases, .. PublishPhrases, .. RunPhrases];
 
     /// <summary>The element a click lands on: by id, or the smallest committing element (any element with anyRole) under a point.</summary>
     public static UIElementInfo? ElementAt(Target target, ScreenObservation screen, bool anyRole = false)
@@ -172,7 +175,12 @@ public static partial class RiskGate
         || Words(e.Label).Count > 0 && !Containers.Contains(e.Role) && !(e.Role is "AXGroup" or "AXImage" && e.Frame.Area > LargestButton);
 
     /// <summary>The words of a label, diacritic-folded and lower case, with invisible characters removed ("Wyślij" is "wyslij").</summary>
-    public static List<string> Words(string label) => TextTools.Words(ConsentGuard.FoldPolishAndLower(label), char.IsLetter);
+    public static List<string> Words(string label)
+    {
+        // Remove zero-width spaces and other invisible format characters before folding
+        var cleaned = new string(label.Where(c => c != '\u200B' && c != '\u200C' && c != '\u200D' && c != '\u200E' && c != '\u200F' && c != '\u2060' && c != '\uFEFF').ToArray());
+        return TextTools.Words(ConsentGuard.FoldPolishAndLower(cleaned), char.IsLetter);
+    }
 
     /// <summary>The element's label (cleaned for display) when clicking it looks outward-facing or destructive.</summary>
     public static string? RiskyLabel(UIElementInfo element)
@@ -204,7 +212,26 @@ public static partial class RiskGate
     public static bool AcceptsDialogWarning(string label)
     {
         var words = Words(label);
-        if (words.Count == 0 || BackOutPhrases.Any(words.StartsWithWords)) return false;
+        if (words.Count == 0) return false;
+        
+        // Check for back-out phrases, but exclude destructive "don't X" phrases like "don't save", "don't keep"
+        bool isBackOut = BackOutPhrases.Any(words.StartsWithWords);
+        bool isDestructiveDont = false;
+        if (isBackOut && words.Count >= 3 && words[0] == "don" && words[1] == "t")
+        {
+            // "don't save", "don't keep", "don't store" are destructive confirmations, not back-outs
+            var destructiveAfterDont = new HashSet<string> { "save", "keep", "store", "retain", "write" };
+            if (destructiveAfterDont.Contains(words[2])) 
+            {
+                isBackOut = false;
+                isDestructiveDont = true;
+            }
+        }
+        if (isBackOut) return false;
+        
+        // Destructive "don't X" buttons accept the warning
+        if (isDestructiveDont) return true;
+        
         return ConfirmLabels.Contains(string.Join(' ', words)) || ConfirmWords.Contains(words[0]) || (words.Count <= 5 && words.Any(CommittingVerbs.Contains));
     }
 
@@ -368,7 +395,7 @@ public sealed record LiveKeyQuestion(string Text, ConsentOperation Operation, IR
 {
     /// <summary>Whether an approved `confirm` right before this key covers it: the same text (the risk gate already asked), or a confirm
     /// naming the button.</summary>
-    public bool IsCoveredBy(string confirm) => confirm == Text || RiskGate.Covers(confirm, new RiskQuestion(Text, WaiverWords));
+    public bool IsCoveredBy(string confirm) => string.Equals(confirm?.Trim(), Text?.Trim(), StringComparison.Ordinal) || RiskGate.Covers(confirm, new RiskQuestion(Text, WaiverWords));
 }
 
 /// <summary>The executor's check right before Return or Space, against the live keyboard focus and the default button of the window or

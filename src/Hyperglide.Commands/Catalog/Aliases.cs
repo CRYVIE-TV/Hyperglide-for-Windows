@@ -111,7 +111,7 @@ public static class Aliases
         if (alias.Target() is { AcceptsText: true } target)
         {
             int end = tokens[key.Count - 1].End;
-            if (CommandText.ContainsQuotes(text[..end])) return null;
+            if (CommandText.ContainsQuotes(text.AsSpan()[..end])) return null;
             var tail = CommandText.CleanDictation(text[end..]);
             if (tail is "" or ".") return null;
             var expanded = target.CopyText + tail;

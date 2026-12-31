@@ -36,7 +36,8 @@ public static partial class ClaudeCLI
         var parsed = auth is { TimedOut: false } ? ParseAuthStatus(auth.Stdout, auth.Stderr) : null;
         var status = new ClaudeStatus(path, ran ? ParseVersion(version!.Stdout) : null, parsed?.LoggedIn ?? false, parsed?.AuthMethod);
         if (!status.LoggedIn && hasAPIKey) status = status with { LoggedIn = true, AuthMethod = "api_key" };
-        if (!status.LoggedIn && hasSavedLogin) return status with { LoggedIn = true, AuthMethod = "claude.ai", Detail = L10n.Tr("claude.status.saved_login") };
+        // Only while the CLI gives no clear answer: after a sign-in has run out its file is still there, with nothing in it.
+        if (!status.LoggedIn && parsed?.LoggedIn is null && hasSavedLogin) return status with { LoggedIn = true, AuthMethod = "claude.ai", Detail = L10n.Tr("claude.status.saved_login") };
         return status with
         {
             Detail = status.LoggedIn ? DescribeSignIn(status.AuthMethod, parsed?.ApiProvider)
@@ -174,8 +175,8 @@ public sealed class ClaudeLocator
             : ClaudeCLI.InterpretStatus(path, version.Result, auth.Result, !string.IsNullOrWhiteSpace(env.GetValueOrDefault("ANTHROPIC_API_KEY")), HasSavedLogin());
     }
 
-    /// <summary>Whether Claude Code has a stored sign-in: a credentials file (never opened) or an account in .claude.json. A real auth
-    /// failure still shows up as an error on the first request.</summary>
+    /// <summary>Whether Claude Code has a stored sign-in: a credentials file (never opened) or an account in .claude.json. It may have
+    /// run out, so a clear "not signed in" from the CLI goes before it.</summary>
     internal bool HasSavedLogin()
     {
         var folder = environment.Variables().GetValueOrDefault("CLAUDE_CONFIG_DIR") is { Length: > 0 } d ? d : Path.Combine(environment.Home, ".claude");
