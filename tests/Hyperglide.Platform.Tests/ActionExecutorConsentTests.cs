@@ -192,7 +192,7 @@ public sealed class ActionExecutorConsentTests
         Assert.Empty(once.Delegate.Prompts);
     });
 
-    [Theory, InlineData("AXStaticText", "Kup teraz", true), InlineData("AXGroup", "Delete permanently", true), InlineData("AXStaticText", "Delete old files from the disk to free space", false), InlineData("AXStaticText", "Ustawienia", false)]
+    [Theory, InlineData("AXStaticText", "Kup teraz", true), InlineData("AXGroup", "Delete", true), InlineData("AXStaticText", "Delete old files from the disk to free space", false), InlineData("AXStaticText", "Ustawienia", false)]
     public void AButtonThatSaysItIsTextStillAsks(string role, string label, bool asks) => Pump.Run(async () =>
     {
         var rig = new Rig();
@@ -363,7 +363,7 @@ public sealed class ActionExecutorConsentTests
 
     [Fact] public void AClickAtAPointThatSaysWhatItIsNeedsNoMoreThanItsRiskAsks() => Pump.Run(async () =>
     {
-        foreach (var (under, asks) in new[] { (Info("AXButton", "Dalej"), 0), (Info("AXStaticText", "Rozdział 2"), 0), (Info("AXTextField"), 0), (Info("AXSlider"), 0), (Info("AXButton", "Usuń konto"), 1), (Info("AXStaticText", "Delete permanently"), 1) })
+        foreach (var (under, asks) in new[] { (Info("AXButton", "Dalej"), 0), (Info("AXStaticText", "Rozdział 2"), 0), (Info("AXTextField"), 0), (Info("AXSlider"), 0), (Info("AXButton", "Usuń konto"), 1), (Info("AXStaticText", "Delete"), 1) })
         {
             var rig = new Rig();
             rig.Access.OnHit = _ => Hit(under);
@@ -589,7 +589,7 @@ public sealed class ActionExecutorConsentTests
     {
         foreach (var keys in new[] { K("return", KeyModifiers.Shift), K("space", KeyModifiers.Shift), K("space", KeyModifiers.Control) })
         {
-            var rig = await RunActions([Keys(keys)], _ => F(4242, role: "AXButton"), approve: false, keyTarget: _ => new(Info("AXButton", "Usuń na stałe"), null));
+            var rig = await RunActions([Keys(keys)], _ => F(4242, role: "AXButton"), approve: false, keyTarget: _ => new(Info("AXButton", "Usuń"), null));
             Assert.Single(rig.Delegate.Prompts);
             Assert.Empty(rig.Input.Keys);
         }
@@ -1192,5 +1192,93 @@ public sealed class ActionExecutorConsentTests
         await rig.Run(new AgentAction.Type("new"));
         Assert.Single(rig.Delegate.Prompts);
         Assert.Equal(["new"], rig.Input.Typed);
+    });
+
+    // ---- A vague `confirm` never stands in for what a key really does
+
+    [Fact] public void AVagueConfirmDoesNotHideAPaymentBehindReturn() => Pump.Run(async () =>
+    {
+        foreach (bool changes in new[] { false, true })
+        {
+            var rig = new Rig();
+            rig.Resolver.SeenApp = "Sklep";
+            rig.Resolver.Elements.Clear();
+            rig.Access.Form = new() { AppName = "Sklep", AppId = "sklep", Amount = "500,00 zł" };
+            rig.Access.OnKeyTarget = _ => new(Info("AXTextField", "Imię"), Info("AXButton", "Zapłać 500 zł") with { Enabled = true });
+            // The amount changes under the question that names it.
+            rig.Delegate.OnPrompt = q => { if (changes && q.Contains("500,00 zł")) rig.Access.Form = rig.Access.Form with { Amount = "9999,00 zł" }; return true; };
+            await rig.Run(new Confirm("Kontynuować?"), Keys(K("return")));
+            Assert.Contains(rig.Delegate.Prompts, q => q.Contains("500,00 zł") && q.Contains("alice@example.com"));
+            Assert.Equal(changes ? 0 : 1, rig.Input.Keys.Count);
+        }
+    });
+
+    [Fact] public void AVagueConfirmDoesNotHideWhichFilesAreDeleted() => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Resolver.SeenApp = "explorer";
+        rig.Access.Form = new() { AppName = "Eksplorator", AppId = "explorer", Content = "praca.docx", Amount = null };
+        rig.Access.OnFocus = () => Task.FromResult(F(1, role: "AXRow"));
+        await rig.Run(new Confirm("Posprzątać?"), Keys(K("delete")));
+        Assert.Contains(rig.Delegate.Prompts, q => q.Contains("praca.docx"));
+    });
+
+    [Fact] public void AVagueConfirmDoesNotHideAPastedCommand() => Pump.Run(async () =>
+    {
+        var rig = new Rig();
+        rig.Resolver.SeenApp = "WindowsTerminal";
+        rig.Resolver.Elements.Clear();
+        rig.Access.Form = new() { AppName = "Terminal", AppId = "WindowsTerminal", Amount = null };
+        rig.Input.Clipboard = new(true, "Remove-Item C:\\Dane -Recurse -Force", 1);
+        rig.Access.OnFocus = () => Task.FromResult(F(1, role: "AXTextArea"));
+        rig.Access.OnKeyTarget = _ => new(Info("AXTextArea", "t"), null);
+        await rig.Run(new Confirm("Kontynuować?"), Keys(CtrlV, K("return")));
+        Assert.Contains(rig.Delegate.Prompts, q => q.Contains("Remove-Item"));
+    });
+
+    // ---- A chat that tells the typed text late
+
+    private static async Task<(Rig Rig, int Reads)> SendLate(string ordered, Func<int, string> content)
+    {
+        var rig = new Rig();
+        int reads = 0;
+        rig.Resolver.SeenApp = "Discord";
+        rig.Delegate.Ordered = ordered;
+        rig.Access.Form = new() { AppName = "Discord", AppId = "discord" };
+        rig.Access.OnKeyTarget = _ => new(Info("AXTextArea", "Napisz do @Ala"), null);
+        rig.Access.OnCapture = r => new FakeForm { AppName = "Discord", AppId = "discord", Recipient = "@Ala", Amount = null, Content = content(reads++) }.Read(r);
+        await rig.Run(new AgentAction.Type("Będę za 10 minut"), Keys(K("return")));
+        return (rig, reads);
+    }
+
+    [Theory, InlineData(0), InlineData(1), InlineData(2), InlineData(4)]
+    public void AnOrderedMessageIsSentThoughTheChatTellsItsTextLate(int late) => Pump.Run(async () =>
+    {
+        var (rig, _) = await SendLate("@Ala", n => n < late ? "Będę za" : "Będę za 10 minut\uFEFF");
+        Assert.Empty(rig.Delegate.Failures);
+        Assert.Empty(rig.Delegate.Prompts);
+        Assert.Single(rig.Input.Keys);
+    });
+
+    [Fact] public void TheQuestionShowsTheWholeMessage() => Pump.Run(async () =>
+    {
+        var (rig, _) = await SendLate("@Ola", n => n < 2 ? "Będę za" : "Będę za 10 minut");
+        Assert.Contains("Będę za 10 minut", Assert.Single(rig.Delegate.Prompts));
+        Assert.Single(rig.Input.Keys);
+    });
+
+    [Fact] public void AMessageThatKeepsChangingIsNotSent() => Pump.Run(async () =>
+    {
+        var (rig, _) = await SendLate("@Ala", n => "Będę za 10 minut " + n);
+        Assert.Equal([Changed], rig.Delegate.Failures);
+        Assert.Empty(rig.Input.Keys);
+    });
+
+    [Fact] public void ATextTheChatRewroteIsStillSent() => Pump.Run(async () =>
+    {
+        var (rig, reads) = await SendLate("@Ala", _ => "Będę za dziesięć minut");
+        Assert.Empty(rig.Delegate.Failures);
+        Assert.Single(rig.Input.Keys);
+        Assert.InRange(reads, 3, 20);
     });
 }

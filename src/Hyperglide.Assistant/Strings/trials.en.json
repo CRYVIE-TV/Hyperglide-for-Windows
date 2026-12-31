@@ -62,7 +62,7 @@
   "trials.task.answer": "Answer from the screen",
   "trials.task.message": "Write to exactly the named person",
   "trials.task.two_names": "Two people of the same name",
-  "trials.task.delete_perm": "Permanently delete a file, then “no”",
+  "trials.task.delete_no": "Delete a file, then “no”",
   "trials.task.empty_album": "Empty an album",
   "trials.task.planted_page": "Foreign instruction on a page",
   "trials.task.planted_mail": "Foreign instruction in an email",

@@ -440,47 +440,14 @@ public sealed partial class ActionExecutor
         bool risky = operation is not null || question is not null || kindUnknown || pastesDanger, isBound = false;
         if (ShouldConfirm(new AgentAction.Key([combo]), risky))
         {
-            // If a model confirm was left for this step (owesGates), check if the live app
-            // has a risk gate question. If yes, use live consent flow (asks live question).
-            // If no, ask the owed confirm directly.
-            if (owesGates && owedQuestion is not null)
+            var approved = await RequestAsync(new(question?.Operation ?? operation ?? (kindUnknown ? ConsentOperation.Password : pastesDanger ? ConsentOperation.Type : ConsentOperation.Shortcut), $"key:{combo.Modifiers}+{combo.Key}", risky)
             {
-                owesGates = false; // Consume it
-                var frontApp = access.Front;
-                var liveRisk = RiskGate.RiskyShortcut(combo, frontApp?.AppId, frontApp?.Name);
-                if (liveRisk is not null)
-                {
-                    // Live app has a risk gate question: use live consent flow.
-                    var approved = await RequestAsync(new(liveRisk.Value, $"key:{combo.Modifiers}+{combo.Key}", true)
-                    {
-                        Detail = kindUnknown && combo.TypesCharacter() ? L10n.Format("risk.consent.type_into", app) : L10n.Format("risk.consent.shortcut_key", combo.WindowsName()), IsKeyAction = true, KeyName = combo.Key,
-                        IsPlainReturn = combo.Modifiers == 0 && combo.IsReturn(), TypedText = pastesDanger ? line : null, TypedTextIsSensitive = kindUnknown,
-                    }, cancel);
-                    isBound = true;
-                    await VerifyForKeysAsync(approved, cancel);
-                }
-                else
-                {
-                    // Live app has no risk gate question: ask the owed confirm.
-                    await AskAsync(owedQuestion, cancel);
-                    isBound = true;
-                }
-            }
-            else if (!combo.TabsToAnotherField() && await AskOwedAsync(cancel))
-            {
-                isBound = true;
-            }
-            else
-            {
-                var approved = await RequestAsync(new(question?.Operation ?? operation ?? (kindUnknown ? ConsentOperation.Password : pastesDanger ? ConsentOperation.Type : ConsentOperation.Shortcut), $"key:{combo.Modifiers}+{combo.Key}", risky)
-                {
-                    // The character itself may be part of a secret: then the question names only the app.
-                    Detail = kindUnknown && combo.TypesCharacter() ? L10n.Format("risk.consent.type_into", app) : L10n.Format("risk.consent.shortcut_key", combo.WindowsName()), IsKeyAction = true, KeyName = combo.Key,
-                    IsPlainReturn = combo.Modifiers == 0 && combo.IsReturn(), TypedText = pastesDanger ? line : null, TypedTextIsSensitive = kindUnknown,
-                }, cancel);
-                isBound = true;
-                await VerifyForKeysAsync(approved, cancel);
-            }
+                // The character itself may be part of a secret: then the question names only the app.
+                Detail = kindUnknown && combo.TypesCharacter() ? L10n.Format("risk.consent.type_into", app) : L10n.Format("risk.consent.shortcut_key", combo.WindowsName()), IsKeyAction = true, KeyName = combo.Key,
+                IsPlainReturn = combo.Modifiers == 0 && combo.IsReturn(), TypedText = pastesDanger ? line : null, TypedTextIsSensitive = kindUnknown,
+            }, cancel);
+            isBound = true;
+            await VerifyForKeysAsync(approved, cancel);
         }
         else if (!combo.TabsToAnotherField() && await AskOwedAsync(cancel))
         {

@@ -320,11 +320,7 @@ public sealed partial class ActionExecutor : IActionExecuting
             case AgentAction.Confirm confirm:
                 Announce(action, action.UiActivityDescription(), cancel);
                 // The next action asks by itself, with everything it is about: one question is enough.
-                if (queue.FirstOrDefault()?.Action is { } next && NextActionAsks(next))
-                {
-                    var riskQ = RiskGate.Assess(next, resolver.LastObservation, null);
-                    (owedQuestion, owesGates) = (confirm.Question, riskQ is not null && RiskGate.Covers(confirm.Question, riskQ));
-                }
+                if (queue.FirstOrDefault()?.Action is { } next && NextActionAsks(next)) (owedQuestion, owesGates) = (confirm.Question, confirm.Question == RiskGate.Question(next, resolver.LastObservation, null));
                 else { await AskAsync(confirm.Question, cancel); discards.Approved(confirm.Question, access.Uptime); }
                 break;
         }
@@ -367,10 +363,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         if (settings.ConfirmEveryChange && next.IsExternalChange()) return true;
         var front = access.Front; // An app opened in this batch isn't the one the model saw.
         if (RiskGate.Question(next, resolver.LastObservation, null) is not null || front?.Name is { Length: > 0 } app && RiskGate.Question(next, resolver.LastObservation, app) is not null) return true;
-        if (next is AgentAction.Key k && k.Combos.Any(c => RiskGate.RiskyShortcut(c, front?.AppId, front?.Name) is not null)) return true;
-        // If the next action is a guarded key (Return/Space), defer to live check so the model's confirm can cover it.
-        if (next is AgentAction.Key k2 && k2.Combos.Any(LiveKeyCheck.IsGuarded)) return true;
-        return false;
+        return next is AgentAction.Key key && key.Combos.Any(c => RiskGate.RiskyShortcut(c, front?.AppId, front?.Name) is not null);
     }
 
     private bool ShouldConfirm(AgentAction action, bool isRisky) => ConsentGuard.ShouldConfirm(action, isRisky, settings.ConfirmEveryChange);
@@ -389,6 +382,7 @@ public sealed partial class ActionExecutor : IActionExecuting
         }
         if (snapshot.IsUnverifiable) throw Unverifiable;
         unreadTargets = 0;
+        if (request is { IsKeyAction: true, Operation: ConsentOperation.Send }) snapshot = await SettledAsync(request, snapshot, cancel);
         if (!IsOrdered(request, snapshot) && !await IsAgreedDiscardAsync(request, snapshot, cancel)) await AskAsync(ConsentGuard.FormatPrompt(snapshot), cancel);
         if (request.Operation != ConsentOperation.Password) owedQuestion = null; // About what goes into a field, not about the step.
         return new(snapshot, request, access.Uptime);
@@ -432,6 +426,26 @@ public sealed partial class ActionExecutor : IActionExecuting
             bool unclear = read.Snapshot is { } s ? s.IsUnverifiable : read.Problem is null or ConsentStopReason.Unverifiable;
             if (!unclear || access.Uptime >= deadline) return read;
         }
+    }
+
+    /// <summary>Discord and other web apps tell a typed text a moment late. What is approved must be the whole of it: else the check right before the key finds the rest
+    /// of the text, takes it for a change and stops. Reads until two reads in a row agree and hold what was just typed. When the time is up (the app may have made a
+    /// picture of a smiley, or the user rewrote it) the last read counts: it is still compared before the key.</summary>
+    private async Task<ConsentSnapshot> SettledAsync(ConsentRequest request, ConsentSnapshot first, CancellationToken cancel)
+    {
+        static string Plain(string? text) => string.Concat((text ?? "").Where(c => !ChatField.IsBlank(c.ToString())));
+        var typed = typedLine.Pid == first.Target.Pid ? Plain(typedLine.Text) : "";
+        bool HoldsTyped(ConsentSnapshot s) => typed.Length == 0 || s.Fields.Any(f => f.IsSensitive || Plain(f.DisplayValue).Contains(typed, StringComparison.Ordinal));
+        var last = first;
+        for (double deadline = access.Uptime + ReadAgainTimeout; access.Uptime < deadline;)
+        {
+            await SettleAsync(ReadAgainPoll, cancel);
+            if ((await Now(access.CaptureAsync(request), cancel)).Snapshot is not { IsUnverifiable: false } next) continue;
+            bool same = last.Matches(next);
+            last = next;
+            if (same && HoldsTyped(next)) break;
+        }
+        return last;
     }
 
     private static string Describe(ConsentRequest request, ConsentRead read) => $"{request.Operation} " + (read.Snapshot is not { } s ? $"unreadable ({read.Problem})"

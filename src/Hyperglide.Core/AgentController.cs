@@ -274,7 +274,6 @@ public sealed partial class AgentController : IActionExecutorDelegate
         batchFailure = null;
         ClearSteer();
         unsentTaskInstruction = returnableInstruction = null;
-        pendingLocalActivationInstruction = null;
         taskAwaitsCli = false;
         phaseBeforeConfirm = null;
         handoff = Handoff.None;
@@ -502,7 +501,6 @@ public sealed partial class AgentController : IActionExecutorDelegate
     /// installed, say), the request goes to the model with that feedback.</summary>
     private void RunInstant(IReadOnlyList<AgentAction> actions, string instruction)
     {
-        pendingLocalActivationInstruction = null;
         Perf.AgentRunsInstantly();
         int gen = ++generation;
         CancelLook();
@@ -552,55 +550,6 @@ public sealed partial class AgentController : IActionExecutorDelegate
         });
     }
 
-    /// <summary>Runs a plan derived from local interface knowledge, without a model turn. Every step still goes through RiskGate.
-    /// If any step fails, the task falls back to the model with that feedback.</summary>
-    private void RunLocalPlan(InterfaceMemory.LocalPlan plan, string instruction)
-    {
-        pendingLocalActivationInstruction = null;
-        Perf.AgentRunsInstantly(); // Same perf category: no model tokens
-        int gen = ++generation;
-        CancelLook();
-        ResetProgressTracking();
-        ClearSteer();
-        ResetOutcome();
-        foreach (var action in plan.Actions) NoteWork(action);
-        phaseBeforeConfirm = null;
-        executor.IsPaused = false;
-        instantRunFailed = false;
-        runsInstantly = true; // Runs without model
-        executor.TakeFeedback();
-        keepsFeedback = false;
-        ui.AgentTaskStarted(instruction);
-        OnLog?.Invoke(LogKind.Step, $"Local plan ({plan.Confidence:P0} confidence): {string.Join(" → ", plan.Descriptions)}");
-        Phase = AgentPhase.Acting;
-        string? openedApp = null;
-        foreach (var action in plan.Actions)
-        {
-            if (RiskGate.Question(action, screenForGate, openedApp) is { } question) executor.Enqueue(new AgentAction.Confirm(question));
-            if (action is AgentAction.Open open) openedApp = open.What;
-            executor.EnqueueInstant(action);
-        }
-        var connection = settings().Connection;
-        bool accountHadChanged = session.AccountHasChanged;
-        int losses = processLosses;
-        Launch(gen, async () =>
-        {
-            await executor.DrainAsync();
-            if (gen != generation) return;
-            if (!instantRunFailed)
-            {
-                executor.TakeFeedback();
-                FinishTask(new(OutcomeKind.Done));
-            }
-            else if (!ConnectionIdentity.Continues(connection, settings().Connection) || (session.AccountHasChanged && !accountHadChanged) || processLosses != losses)
-            {
-                unsentTaskInstruction = instruction;
-                EndTaskAfterConnectionChange();
-            }
-            else StartTask(instruction, allowInstant: false); // Fall back to model
-        });
-    }
-
     private void StartTask(string instruction, bool allowInstant = true)
     {
         var current = settings();
@@ -617,7 +566,6 @@ public sealed partial class AgentController : IActionExecutorDelegate
         }
         lastInstantScroll = null; // "again" after a model task is not about the old scroll.
         runsInstantly = false;
-
         if (!ModelMayStart(current))
         {
             RefuseModelRequest(instruction);
@@ -673,13 +621,8 @@ public sealed partial class AgentController : IActionExecutorDelegate
             ignoredTurns = outstandingTurns;
             session.Interrupt();
         }
-        // Instruction is stored for potential local activation check after observation.
-        pendingLocalActivationInstruction = instruction;
         LookAndSend(new Outgoing.Task());
     }
-
-    /// <summary>Instruction pending local activation check after observation. Null when none pending.</summary>
-    private string? pendingLocalActivationInstruction;
 
     /// <summary>Launches the session for a new task, or restarts it for a fresh conversation when the current one is stale, too long, may
     /// belong to another account, or runs with other launch settings than `current` (e.g. a model picked just before submitting).</summary>
