@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.24.6
 
 - Fixed: Parakeet and Jarvis' voice could no longer be downloaded (“The download server didn't answer as expected”). Their archives on GitHub had been replaced by other ones under the same address, so they no longer fitted the size and checksum in the program. The same files as before now come from a fixed revision on Hugging Face, as Whisper does. The download of Parakeet is bigger for it, about 670 MB instead of 490, because the files aren't packed.
 - If a file on the server is ever replaced again, he says so at once instead of fetching all of it and blaming the server.
+- Buttons for passwords, accounts, permissions and protection, and those that install a program, are recognised by many more names in English and Polish, and ask first.
+- Fixed: a message typed into Discord or another web app could be read for the question before all of it had arrived, and the step then stopped as changed. The field is now read until the text stands still.
+- A click under one of Hyperglide's own windows waits a little longer, so that it reaches the window below.
 
 ## 0.24.5
 
