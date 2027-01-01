@@ -20,14 +20,16 @@ public sealed class ModelTests : IDisposable
         using (var tar = new TarWriter(bz))
             foreach (var (name, data) in entries) tar.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, name) { DataStream = new MemoryStream(data) });
         var archive = packed.ToArray();
-        return (new(VoiceAccuracy.ParakeetV3, "Test", "test-model", new("https://example.test/m.tar.bz2"), new("m.tar.bz2", archive.Length, Hash(archive)), true,
+        return (new(VoiceAccuracy.ParakeetV3, "Test", "test-model", new("https://example.test/m.tar.bz2"), new("m.tar.bz2", archive.Length, Hash(archive)),
             [.. entries.Where(e => !e.Name.Contains("..") && !e.Name.EndsWith("extra")).Select(e => new ModelFile(e.Name.Split('/')[^1], e.Data.Length, Hash(e.Data)))], "", ""), archive);
     }
 
     /// <summary>Serves bytes, with ranges, and breaks off when told to.</summary>
-    private sealed class Server(byte[] data) : HttpMessageHandler
+    private sealed class Server(byte[] all) : HttpMessageHandler
     {
         public readonly List<long> From = [];
+        public readonly List<Uri> Asked = [];
+        public Dictionary<string, byte[]>? Files;
         public Queue<int> BreakAfter = new();
         public bool IgnoresRanges, Resets;
         public HttpStatusCode? Refuses;
@@ -36,11 +38,15 @@ public sealed class ModelTests : IDisposable
         {
             long from = IgnoresRanges ? 0 : request.Headers.Range?.Ranges.First().From ?? 0;
             From.Add(from);
+            Asked.Add(request.RequestUri!);
+            var data = Files?[request.RequestUri!.Segments[^1]] ?? all;
             if (Refuses is { } code) return new(code);
             if (Gate is not null) await Gate.Task.WaitAsync(cancel);
+            if (from >= data.Length && from > 0) return new(HttpStatusCode.RequestedRangeNotSatisfiable) { Content = new ByteArrayContent([]) { Headers = { ContentRange = new(data.Length) } } };
             int length = (int)(data.Length - from);
             if (BreakAfter.TryDequeue(out int n)) length = Math.Min(length, n);
             var response = new HttpResponseMessage(from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = new StreamContent(Resets && from + length < data.Length ? new ResetStream(data, (int)from, length) : new MemoryStream(data, (int)from, length)) };
+            response.Content.Headers.ContentLength = data.Length - from; // Also when it breaks off.
             if (from > 0) response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, data.Length - 1, data.Length);
             return response;
         }
@@ -146,8 +152,46 @@ public sealed class ModelTests : IDisposable
         var server = new Server(archive) { Refuses = HttpStatusCode.NotFound };
         Assert.Equal(ModelProblem.Server, (await Assert.ThrowsAsync<VoiceModelException>(() => Installer(server).InstallAsync(spec, _ => { }, () => { }, default))).Problem);
         Assert.Equal(5, server.From.Count);
-        spec = spec with { Download = spec.Download with { Size = long.MaxValue / 4 } };
+        spec = spec with { Archive = spec.Archive! with { Size = long.MaxValue / 4 } };
         Assert.Equal(ModelProblem.DiskSpace, (await Assert.ThrowsAsync<VoiceModelException>(() => Installer(server).InstallAsync(spec, _ => { }, () => { }, default))).Problem);
+    }
+
+    private static (VoiceModelSpec Spec, Dictionary<string, byte[]> Data) MakeFolder(string folder, params (string Name, byte[] Data)[] files) =>
+        (new(null, "Test", folder, new($"https://example.test/{folder}/resolve/abc/"), null, [.. files.Select(f => new ModelFile(f.Name, f.Data.Length, Hash(f.Data)))], "", ""), files.ToDictionary(f => f.Name, f => f.Data));
+
+    [Fact]
+    public async Task AModelOfSeveralFilesIsFetchedFileByFileAndGoesOnWhereItStopped()
+    {
+        var (spec, data) = MakeFolder("folder-model", ("encoder.onnx", Bytes(200_000, 1)), ("tokens.txt", Bytes(100, 2)));
+        Directory.CreateDirectory(root);
+        File.WriteAllBytes(Path.Combine(root, "folder-model.encoder.onnx.part"), data["encoder.onnx"][..5000]);
+        File.WriteAllBytes(Path.Combine(root, "folder-model.tar.bz2.part"), Bytes(300, 3)); // Left by a version that fetched an archive.
+        var server = new Server([]) { Files = data, BreakAfter = new([1000]) };
+        var progress = new List<double>();
+        await Installer(server).InstallAsync(spec, progress.Add, () => { }, default);
+        Assert.Equal([5000, 6000, 0], server.From);
+        Assert.Equal(["/folder-model/resolve/abc/encoder.onnx", "/folder-model/resolve/abc/encoder.onnx", "/folder-model/resolve/abc/tokens.txt"], server.Asked.Select(u => u.AbsolutePath));
+        Assert.Equal(progress.Order(), progress);
+        Assert.Equal(1, progress[^1]);
+        Assert.True(Installer(server).IsInstalled(spec));
+        Assert.All(data, f => Assert.Equal(f.Value, File.ReadAllBytes(Path.Combine(root, "folder-model", f.Key))));
+        Assert.Equal([Path.Combine(root, "folder-model")], Directory.GetFileSystemEntries(root));
+    }
+
+    [Theory]
+    [InlineData(150_000, 0), InlineData(250_000, 0)] // Replaced by a smaller or a bigger one.
+    [InlineData(150_000, 150_000), InlineData(150_000, 5000)] // And with a part of it already here, as 0.24.5 left it.
+    public async Task AFileReplacedOnTheServerIsSaidAtOnce(int size, int have)
+    {
+        var (spec, data) = MakeFolder("folder-model", ("encoder.onnx", Bytes(200_000, 1)), ("tokens.txt", Bytes(100, 2)));
+        data["encoder.onnx"] = Bytes(size, 5);
+        Directory.CreateDirectory(root);
+        if (have > 0) File.WriteAllBytes(Path.Combine(root, "folder-model.encoder.onnx.part"), data["encoder.onnx"][..have]);
+        var server = new Server([]) { Files = data };
+        var e = await Assert.ThrowsAsync<VoiceModelException>(() => Installer(server).InstallAsync(spec, _ => { }, () => { }, default));
+        Assert.Equal(ModelProblem.Changed, e.Problem);
+        Assert.Single(server.From);
+        Assert.Empty(Directory.GetFileSystemEntries(root));
     }
 
     [Fact]

@@ -1,11 +1,12 @@
 {
  "voice.model.size": "ok. {0} MB",
  "voice.model.size.best": "ok. 570 MB",
- "voice.model.size.parakeet": "ok. 490 MB",
+ "voice.model.size.parakeet": "ok. 670 MB",
  "voice.model.detail.installed": "Zainstalowany na tym komputerze",
  "voice.model.detail.preparing": "Przygotowuję model na tym komputerze…",
  "voice.model.detail.ready": "Gotowy · działa na tym komputerze",
  "voice.model.failed.server": "Serwer pobierania nie odpowiedział prawidłowo. Spróbuj później.",
+ "voice.model.failed.changed": "Serwer wysłał inny plik, niż oczekuje ta wersja Hyperglide. Sprawdź, czy jest nowsza wersja.",
  "voice.model.failed.checksum": "Pobrany plik był uszkodzony i został usunięty. Spróbuj ponownie.",
  "voice.model.failed.disk_space": "Za mało wolnego miejsca na dysku na model mowy.",
  "voice.model.failed.disk": "Nie udało się zapisać lub usunąć plików modelu. Sprawdź dysk i spróbuj ponownie.",

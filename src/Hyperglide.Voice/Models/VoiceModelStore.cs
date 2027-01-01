@@ -61,7 +61,7 @@ public sealed class VoiceModelStore : IVoiceModelStore, IDisposable
 
     public VoiceModelState State(VoiceAccuracy model) => states[model];
     public string SizeText(VoiceAccuracy model) =>
-        L10n.Format("voice.model.size", Math.Round(VoiceModelSpec.For(model).Download.Size / 1e6 / 10) * 10);
+        L10n.Format("voice.model.size", Math.Round(VoiceModelSpec.For(model).DownloadSize / 1e6 / 10) * 10);
     /// <summary>In memory: the first transcript doesn't wait.</summary>
     public bool IsLoaded(VoiceAccuracy model) => loadedModel == model && engine is not null;
     public bool IsInstalled(VoiceAccuracy model) => states[model].Phase is VoiceModelPhase.Ready or VoiceModelPhase.Preparing || isInstalled(model);

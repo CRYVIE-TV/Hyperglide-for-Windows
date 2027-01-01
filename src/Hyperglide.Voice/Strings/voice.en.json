@@ -1,11 +1,12 @@
 {
  "voice.model.size": "approx. {0} MB",
  "voice.model.size.best": "approx. 570 MB",
- "voice.model.size.parakeet": "approx. 490 MB",
+ "voice.model.size.parakeet": "approx. 670 MB",
  "voice.model.detail.installed": "Installed on this PC",
  "voice.model.detail.preparing": "Preparing the model on this PC…",
  "voice.model.detail.ready": "Ready · runs on this PC",
  "voice.model.failed.server": "The download server didn't answer as expected. Try again later.",
+ "voice.model.failed.changed": "The server sent a different file than this version of Hyperglide expects. Look for a newer version.",
  "voice.model.failed.checksum": "The downloaded file was damaged and has been removed. Try again.",
  "voice.model.failed.disk_space": "Not enough free disk space for the voice model.",
  "voice.model.failed.disk": "Couldn't write or delete the model files. Check the disk and try again.",

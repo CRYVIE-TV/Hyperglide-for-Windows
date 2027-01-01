@@ -17,7 +17,7 @@ public sealed class JarvisVoice : IJarvisVoice, IDisposable
 
     public event Action? Changed;
     public VoiceModelState State { get; private set; }
-    public string SizeText => L10n.Format("voice.model.size", Math.Round(VoiceModelSpec.Kokoro.Download.Size / 1e6 / 10) * 10);
+    public string SizeText => L10n.Format("voice.model.size", Math.Round(VoiceModelSpec.Kokoro.DownloadSize / 1e6 / 10) * 10);
 
     public JarvisVoice(AppSettings settings, string? root = null, HttpMessageHandler? http = null)
     {

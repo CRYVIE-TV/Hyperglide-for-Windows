@@ -36,7 +36,7 @@ public sealed class OwnerVoice : IOwnerVoice, IDisposable
 
     public event Action? Changed;
     public VoiceModelState State { get; private set; }
-    public string SizeText => L10n.Format("voice.model.size", Math.Round(VoiceModelSpec.Voices.Download.Size / 1e6));
+    public string SizeText => L10n.Format("voice.model.size", Math.Round(VoiceModelSpec.Voices.DownloadSize / 1e6));
     public bool HasSample => owner is not null;
     /// <summary>The sample is being spoken: it isn't an instruction. Any thread.</summary>
     public bool IsRecording { get; private set; }

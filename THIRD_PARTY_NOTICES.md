@@ -59,11 +59,11 @@ The program contains no models. It downloads the one you choose.
 | Model | Source | License |
 | --- | --- | --- |
 | Parakeet TDT 0.6B v3 by NVIDIA | https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) |
-| Its int8 ONNX conversion by the sherpa-onnx project, the file the program downloads | https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models | CC BY 4.0, as the original; separate terms for the conversion to be confirmed (licencja do potwierdzenia). Changed: converted to ONNX and quantized to 8 bits |
+| Its int8 ONNX conversion by the sherpa-onnx project, the files the program downloads | https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 | CC BY 4.0, as the original; separate terms for the conversion to be confirmed (licencja do potwierdzenia). Changed: converted to ONNX and quantized to 8 bits |
 | Whisper large-v3-turbo by OpenAI | https://huggingface.co/openai/whisper-large-v3-turbo | MIT ([text](#mit-license)), Copyright (c) 2022 OpenAI |
 | Its GGML conversion (q5_0) by the whisper.cpp project, the file the program downloads | https://huggingface.co/ggerganov/whisper.cpp | MIT ([text](#mit-license)), Copyright (c) 2023-2026 The ggml authors |
 | Kokoro 82M v1.0 by hexgrad, the voice of Jarvis, with its British word list from misaki | https://huggingface.co/hexgrad/Kokoro-82M | Apache-2.0 ([text](#apache-license-20)) |
-| Its ONNX conversion by the sherpa-onnx project, the file the program downloads | https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models | Apache-2.0 ([text](#apache-license-20)), as the original. Changed: converted to ONNX |
+| Its ONNX conversion by the sherpa-onnx project, the files the program downloads | https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0 | Apache-2.0 ([text](#apache-license-20)), as the original. Changed: converted to ONNX |
 | CAM++ (`speech_campplus_sv_zh_en_16k-common_advanced`) by the 3D-Speaker project, which tells voices apart | https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced | Apache-2.0 ([text](#apache-license-20)) |
 | Its ONNX conversion by the sherpa-onnx project, the file the program downloads | https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models | Apache-2.0 ([text](#apache-license-20)), as the original. Changed: converted to ONNX |
 

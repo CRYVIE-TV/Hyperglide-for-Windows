@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Parakeet and Jarvis' voice could no longer be downloaded (“The download server didn't answer as expected”). Their archives on GitHub had been replaced by other ones under the same address, so they no longer fitted the size and checksum in the program. The same files as before now come from a fixed revision on Hugging Face, as Whisper does. The download of Parakeet is bigger for it, about 670 MB instead of 490, because the files aren't packed.
+- If a file on the server is ever replaced again, he says so at once instead of fetching all of it and blaming the server.
+
 ## 0.24.5
 
 - Fixed: when the Claude Code sign-in had run out, Hyperglide still took it for a good one, and only the first request failed. Now it says at once that you have to sign in again.
